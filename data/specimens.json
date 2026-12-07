@@ -1,0 +1,2695 @@
+{
+  "attribution": "Data by CoinGecko API",
+  "generatedAt": "2026-12-07T11:47:11.734Z",
+  "verdict": "GO",
+  "verdictReason": "All 3 Golden Specimens cleared ADR-003 thresholds. Freeze snapshots and proceed to Phase 2.",
+  "scannedCount": 36,
+  "stage2ProbedCount": 10,
+  "walletEndpointHealthy": true,
+  "specimens": {
+    "specimenA_ghostCabal": {
+      "candidate": {
+        "poolAddress": "2uF4Xh61rDwxnG9woyxsVQP7zuA6kLFpb3NvnRQeoiSd",
+        "tokenAddress": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+        "tokenSymbol": "PUMP",
+        "tokenName": "Pump",
+        "dexId": "pumpswap",
+        "reserveUsd": 17568305.495,
+        "volume24hUsd": 2456512.70236624,
+        "poolCreatedAt": "2026-05-01T00:00:00Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "pump-fun",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 25,
+        "ghostWalletsOver25k": 25,
+        "topGhostAddresses": [
+          "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+          "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+          "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+          "8ZgAmj7fSo2eTcwidgg4uUYLZRXi8vyeFuywmA8FBQAv",
+          "CreQJ2t94QK5dsxUZGXfPJ8Nx7wA9LHr5chxjSMkbNft"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 3,
+        "topShadowPairs": [
+          {
+            "walletA": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+            "walletB": "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+            "sharedTokens": [
+              "USELESS",
+              "JUP",
+              "Fartcoin",
+              "RAY",
+              "SPCXx",
+              "SPYx",
+              "GRASS",
+              "GOOGLx",
+              "JTO",
+              "TSLAx",
+              "Bonk",
+              "CRCLx",
+              "RENDER",
+              "NVDAx",
+              "PYTH",
+              "pippin",
+              "MOODENG",
+              "COINx",
+              "QQQx",
+              "METAx",
+              "ORCA"
+            ]
+          },
+          {
+            "walletA": "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+            "walletB": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+            "sharedTokens": [
+              "jellyjelly",
+              "AVGOx",
+              "ZEREBRO",
+              "arc",
+              "METAx",
+              "GOOGLx",
+              "GRIFFAIN",
+              "IO",
+              "AAPLx",
+              "ACT",
+              "CHILLGUY",
+              "STONK",
+              "JUP",
+              "RAY",
+              "RENDER",
+              "ORCA",
+              "MOODENG"
+            ]
+          },
+          {
+            "walletA": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+            "walletB": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+            "sharedTokens": [
+              "JUP",
+              "RAY",
+              "GOOGLx",
+              "SPX",
+              "GLDx",
+              "RENDER",
+              "MET",
+              "MOODENG",
+              "MCDx",
+              "BOME",
+              "METAx",
+              "ORCA"
+            ]
+          }
+        ],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": true
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 18249.19,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 84,
+        "addCount": 43,
+        "removeCount": 41,
+        "totalAddUsd": 1046395.2,
+        "totalRemoveUsd": 1258258.3,
+        "maxSingleRemoveUsd": 1075742.14,
+        "maxRemoveToReservePct": 6.12,
+        "alignedSpikeCount": 2,
+        "cexDepth": {
+          "coinId": "pump-fun",
+          "totalCostToMoveDownUsd": 8255487.002275039,
+          "totalCostToMoveUpUsd": 5729080.572791872,
+          "anomalousTickerCount": 9,
+          "staleTickerCount": 2,
+          "tickerCount": 100
+        },
+        "dumpToDepthRatio": 113.89,
+        "passesGate": true
+      },
+      "compositeScore": 65,
+      "errors": []
+    },
+    "specimenB_washRing": {
+      "candidate": {
+        "poolAddress": "EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7",
+        "tokenAddress": "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+        "tokenSymbol": "ՍЅᎠТ",
+        "tokenName": "ՍЅᎠТ",
+        "dexId": "meteora-damm-v2",
+        "reserveUsd": 477539685.2937,
+        "volume24hUsd": 58497615.1153733,
+        "poolCreatedAt": "2026-11-30T16:46:49Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 18,
+        "ghostWalletsOver25k": 2,
+        "topGhostAddresses": [
+          "HL2kH8yaDDQZxA35uc6TFTBoLpes731WKoPZUM2wUWVA",
+          "kassMNS15tTRwejZBkrtECwEk7ZYDeC5gMHMRGhBS1M"
+        ],
+        "transferClusterCount": 2,
+        "largestTransferClusterSize": 13,
+        "shadowCabalPairCount": 1,
+        "topShadowPairs": [
+          {
+            "walletA": "FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM",
+            "walletB": "HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC",
+            "sharedTokens": [
+              "Martians",
+              "HOOD",
+              "WAIFU",
+              "TRUMPx",
+              "X",
+              "NIKE.",
+              "景甜"
+            ]
+          }
+        ],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 345,
+        "totalVolumeUsd": 1712023382.57,
+        "anomalousVolumeUsd": 951786734.96,
+        "anomalousVolumePct": 55.59,
+        "repeatOffenderWallets": [
+          {
+            "address": "4keZZc1U5cKkRs6m4UKtuyws3qy2d19dqRwqq9jdJ1FT",
+            "anomalousCount": 142,
+            "anomalousVolumeUsd": 251.86
+          },
+          {
+            "address": "nq9qZzM378MfX3qvPK5X6jdGoeSjPbjDzHAajUUBBxf",
+            "anomalousCount": 89,
+            "anomalousVolumeUsd": 156766345.12
+          },
+          {
+            "address": "8pY1AukbuPgUE3EetyLa59rFLMimJGT94ZzbMEZcQF4w",
+            "anomalousCount": 17,
+            "anomalousVolumeUsd": 2.88
+          },
+          {
+            "address": "8L2y55D11k63CAftvW7uMM2mBhtMxLoLnivG9uY2bt8j",
+            "anomalousCount": 16,
+            "anomalousVolumeUsd": 51909557.25
+          },
+          {
+            "address": "5zVQ9k3m1yGFmW4BP6JeNEDVH2yVFeHWjBzp5a6tHtku",
+            "anomalousCount": 12,
+            "anomalousVolumeUsd": 14990.86
+          },
+          {
+            "address": "kassMNS15tTRwejZBkrtECwEk7ZYDeC5gMHMRGhBS1M",
+            "anomalousCount": 8,
+            "anomalousVolumeUsd": 29003919.97
+          },
+          {
+            "address": "5JzXFufiEnKK4v9KEVYpTZkmpaNaNcsnDmWFiSM3WnJa",
+            "anomalousCount": 7,
+            "anomalousVolumeUsd": 42370717.33
+          },
+          {
+            "address": "HuTshmtwcQkWBLzgW3m4uwcmik7Lmz4YFpYcTqMJpXiP",
+            "anomalousCount": 5,
+            "anomalousVolumeUsd": 0
+          }
+        ],
+        "overlapWithTopWallets": 5,
+        "passesGate": true
+      },
+      "lens3": {
+        "eventCount": 5,
+        "addCount": 3,
+        "removeCount": 2,
+        "totalAddUsd": 1669627565.34,
+        "totalRemoveUsd": 82343394.64,
+        "maxSingleRemoveUsd": 75007142.62,
+        "maxRemoveToReservePct": 15.71,
+        "alignedSpikeCount": 2,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 63.5,
+      "errors": []
+    },
+    "specimenC_lpChoreography": {
+      "candidate": {
+        "poolAddress": "3Uq381E8SfUit1AG5zXMQC9VmjJJJDMzenPm26DkvLeK",
+        "tokenAddress": "FjPKUGnF5zBpdEv18gT8FJCtxh3MKrFkoeYekgYr1win",
+        "tokenSymbol": "1WIN",
+        "tokenName": "1win Token",
+        "dexId": "meteora-damm-v2",
+        "reserveUsd": 713797.6634,
+        "volume24hUsd": 318620.631013649,
+        "poolCreatedAt": "2026-11-02T20:53:15Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "1win-token",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 23,
+        "ghostWalletsOver25k": 23,
+        "topGhostAddresses": [
+          "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB",
+          "hT5wS5tr6jeWu6bnq4EqMDwULjSz87rgKqXUHwAsejW",
+          "7wab22ECHMPXMmBGphpUBwEZiALXss8buJDxRCLizJvS",
+          "pay6tTbGkT9LiJTTw3BUNL7tWj1wppKApQrz3Dtg1d2",
+          "Gb1R1LK1qPmLmc9YX9Qh1QUYw3gUbd4Um19nA1oxURkC"
+        ],
+        "transferClusterCount": 1,
+        "largestTransferClusterSize": 2,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": true
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 6,
+        "totalVolumeUsd": 100737.03,
+        "anomalousVolumeUsd": 0.18,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 100,
+        "addCount": 76,
+        "removeCount": 24,
+        "totalAddUsd": 164005.16,
+        "totalRemoveUsd": 146024.85,
+        "maxSingleRemoveUsd": 28036.12,
+        "maxRemoveToReservePct": 3.93,
+        "alignedSpikeCount": 3,
+        "cexDepth": {
+          "coinId": "1win-token",
+          "totalCostToMoveDownUsd": 19768.798096223705,
+          "totalCostToMoveUpUsd": 19828.375647062876,
+          "anomalousTickerCount": 1,
+          "staleTickerCount": 2,
+          "tickerCount": 9
+        },
+        "dumpToDepthRatio": 1377.39,
+        "passesGate": true
+      },
+      "compositeScore": 71,
+      "errors": []
+    }
+  },
+  "allCandidates": [
+    {
+      "candidate": {
+        "poolAddress": "2uF4Xh61rDwxnG9woyxsVQP7zuA6kLFpb3NvnRQeoiSd",
+        "tokenAddress": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+        "tokenSymbol": "PUMP",
+        "tokenName": "Pump",
+        "dexId": "pumpswap",
+        "reserveUsd": 17568305.495,
+        "volume24hUsd": 2456512.70236624,
+        "poolCreatedAt": "2026-05-01T00:00:00Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "pump-fun",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 25,
+        "ghostWalletsOver25k": 25,
+        "topGhostAddresses": [
+          "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+          "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+          "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+          "8ZgAmj7fSo2eTcwidgg4uUYLZRXi8vyeFuywmA8FBQAv",
+          "CreQJ2t94QK5dsxUZGXfPJ8Nx7wA9LHr5chxjSMkbNft"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 3,
+        "topShadowPairs": [
+          {
+            "walletA": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+            "walletB": "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+            "sharedTokens": [
+              "USELESS",
+              "JUP",
+              "Fartcoin",
+              "RAY",
+              "SPCXx",
+              "SPYx",
+              "GRASS",
+              "GOOGLx",
+              "JTO",
+              "TSLAx",
+              "Bonk",
+              "CRCLx",
+              "RENDER",
+              "NVDAx",
+              "PYTH",
+              "pippin",
+              "MOODENG",
+              "COINx",
+              "QQQx",
+              "METAx",
+              "ORCA"
+            ]
+          },
+          {
+            "walletA": "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+            "walletB": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+            "sharedTokens": [
+              "jellyjelly",
+              "AVGOx",
+              "ZEREBRO",
+              "arc",
+              "METAx",
+              "GOOGLx",
+              "GRIFFAIN",
+              "IO",
+              "AAPLx",
+              "ACT",
+              "CHILLGUY",
+              "STONK",
+              "JUP",
+              "RAY",
+              "RENDER",
+              "ORCA",
+              "MOODENG"
+            ]
+          },
+          {
+            "walletA": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+            "walletB": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+            "sharedTokens": [
+              "JUP",
+              "RAY",
+              "GOOGLx",
+              "SPX",
+              "GLDx",
+              "RENDER",
+              "MET",
+              "MOODENG",
+              "MCDx",
+              "BOME",
+              "METAx",
+              "ORCA"
+            ]
+          }
+        ],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": true
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 18249.19,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 84,
+        "addCount": 43,
+        "removeCount": 41,
+        "totalAddUsd": 1046395.2,
+        "totalRemoveUsd": 1258258.3,
+        "maxSingleRemoveUsd": 1075742.14,
+        "maxRemoveToReservePct": 6.12,
+        "alignedSpikeCount": 2,
+        "cexDepth": {
+          "coinId": "pump-fun",
+          "totalCostToMoveDownUsd": 8255487.002275039,
+          "totalCostToMoveUpUsd": 5729080.572791872,
+          "anomalousTickerCount": 9,
+          "staleTickerCount": 2,
+          "tickerCount": 100
+        },
+        "dumpToDepthRatio": 113.89,
+        "passesGate": true
+      },
+      "compositeScore": 65,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "Gf7sXMoP8iRw4iiXmJ1nq4vxcRycbGXy5RL8a8LnTd3v",
+        "tokenAddress": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "tokenSymbol": "USDC",
+        "tokenName": "USD Coin",
+        "dexId": "pumpswap",
+        "reserveUsd": 3990986.2737,
+        "volume24hUsd": 1381287.89554829,
+        "poolCreatedAt": "2026-05-01T00:03:56Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "usd-coin",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 0,
+        "ghostWalletsTotal": 0,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 8,
+        "walletTransferCallsSucceeded": 8,
+        "walletBalanceCallsSucceeded": 8,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 115129.08,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 100,
+        "addCount": 66,
+        "removeCount": 34,
+        "totalAddUsd": 2012816.13,
+        "totalRemoveUsd": 2964285.56,
+        "maxSingleRemoveUsd": 454535.12,
+        "maxRemoveToReservePct": 11.39,
+        "alignedSpikeCount": 2,
+        "cexDepth": {
+          "coinId": "usd-coin",
+          "totalCostToMoveDownUsd": 532274506.63009715,
+          "totalCostToMoveUpUsd": 583495729.940882,
+          "anomalousTickerCount": 0,
+          "staleTickerCount": 2,
+          "tickerCount": 100
+        },
+        "dumpToDepthRatio": 5.2,
+        "passesGate": true
+      },
+      "compositeScore": 30,
+      "errors": [
+        "top_traders: HTTP 404 on /onchain/networks/solana/tokens/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/top_traders: {\"status\":{\"timestamp\":\"2026-12-07T11:39:50.214Z\",\"error_code\":404,\"error_message\":\"Not found\"}}"
+      ]
+    },
+    {
+      "candidate": {
+        "poolAddress": "HAUVBmNthCFmG9SRXMvZ1GAXNpU955hkPdSAsC2cx4C8",
+        "tokenAddress": "9Pq7aLAbhDG2tTnS22cm6kuysZVcZpLFE368HWuypump",
+        "tokenSymbol": "JOB",
+        "tokenName": "DogWifJob",
+        "dexId": "pumpswap",
+        "reserveUsd": 242408.132,
+        "volume24hUsd": 1153143.9652333,
+        "poolCreatedAt": "2026-10-27T19:13:28Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 18,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 12860.41,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 2,
+        "addCount": 1,
+        "removeCount": 1,
+        "totalAddUsd": 437.38,
+        "totalRemoveUsd": 380.03,
+        "maxSingleRemoveUsd": 380.03,
+        "maxRemoveToReservePct": 0.16,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 1,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "Fe7bpDYCs74GqiCUF14HwgUMToPKV1d9mDYVX5BTohFr",
+        "tokenAddress": "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM",
+        "tokenSymbol": "CLAUDIA",
+        "tokenName": "Claudia",
+        "dexId": "pumpswap",
+        "reserveUsd": 506141.1099,
+        "volume24hUsd": 727192.21310742,
+        "poolCreatedAt": "2026-10-07T01:44:30Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 21,
+        "ghostWalletsOver25k": 21,
+        "topGhostAddresses": [
+          "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+          "FHpcNSe6tb2n15bAdq4BkeYWGyZKFD7yLYrH92ng7wCT",
+          "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+          "FZU5bqYanpBuBzGDHshQL9rZb8PYS45tyP9q44eQpGsK",
+          "CxLqd89BRrFBSvfxiFmTDgx3yRCoWvxbKLFvoeiBLwU1"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 7,
+        "totalVolumeUsd": 23190.84,
+        "anomalousVolumeUsd": 0.53,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 23,
+        "addCount": 12,
+        "removeCount": 11,
+        "totalAddUsd": 78.71,
+        "totalRemoveUsd": 76.55,
+        "maxSingleRemoveUsd": 25.8,
+        "maxRemoveToReservePct": 0.01,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 43.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "Ho1aSG6WGH1FfXdEHrK2f4Ggt1Hoxo9s5jcLMDqeyeBz",
+        "tokenAddress": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+        "tokenSymbol": "mihao",
+        "tokenName": "ni hao cat",
+        "dexId": "pumpswap",
+        "reserveUsd": 212599.9492,
+        "volume24hUsd": 529618.55796379,
+        "poolCreatedAt": "2026-10-25T16:43:15Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "ni-hao-cat-2",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 17,
+        "ghostWalletsOver25k": 17,
+        "topGhostAddresses": [
+          "64fcNUtAAockLpMJZ1DudHCMHJhLRBmgrmGvbrwmQzQw",
+          "BpSa2pE1GLsuxZ8cAztafFuXgbEwLywTUQXWSWmKAVjo",
+          "81cyWDnEL5PoSEkdeHcbEwBvgCPTs3Lq4RXtrTC2FpS4",
+          "J7EfeSVxnCCkAjzArvz8mB24sioCXf1mHs9hpj2v7FpR",
+          "G9adg7sYPLHTKqrndMKpgbCNL7dwqRn8pEGsAFZmPPSM"
+        ],
+        "transferClusterCount": 2,
+        "largestTransferClusterSize": 2,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": true
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 65,
+        "totalVolumeUsd": 29660.07,
+        "anomalousVolumeUsd": 10.34,
+        "anomalousVolumePct": 0.03,
+        "repeatOffenderWallets": [
+          {
+            "address": "BACKsEEY2z3fMk33h7jtEDnVdE3gsqAnP8U1QQsYoTki",
+            "anomalousCount": 8,
+            "anomalousVolumeUsd": 0.17
+          },
+          {
+            "address": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
+            "anomalousCount": 8,
+            "anomalousVolumeUsd": 0.28
+          },
+          {
+            "address": "C39ohmu1fxbQubgW9JVgDBHrKzgvr7RNrySdntdzfTyW",
+            "anomalousCount": 5,
+            "anomalousVolumeUsd": 1.72
+          }
+        ],
+        "overlapWithTopWallets": 0,
+        "passesGate": true
+      },
+      "lens3": {
+        "eventCount": 12,
+        "addCount": 8,
+        "removeCount": 4,
+        "totalAddUsd": 525.56,
+        "totalRemoveUsd": 527.33,
+        "maxSingleRemoveUsd": 281.18,
+        "maxRemoveToReservePct": 0.13,
+        "alignedSpikeCount": 0,
+        "cexDepth": {
+          "coinId": "ni-hao-cat-2",
+          "totalCostToMoveDownUsd": 8898.431446800269,
+          "totalCostToMoveUpUsd": 8963.610326352431,
+          "anomalousTickerCount": 1,
+          "staleTickerCount": 2,
+          "tickerCount": 10
+        },
+        "dumpToDepthRatio": 57.45,
+        "passesGate": false
+      },
+      "compositeScore": 76,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "HMzvsEEmtzHhvZNw9uwbaG85HCTmFnkbhzUx16cy7ca3",
+        "tokenAddress": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+        "tokenSymbol": "CATE",
+        "tokenName": "Catecoin",
+        "dexId": "pumpswap",
+        "reserveUsd": 1245368.5826,
+        "volume24hUsd": 405750.703918743,
+        "poolCreatedAt": "2026-07-26T16:32:43Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 21,
+        "ghostWalletsOver25k": 21,
+        "topGhostAddresses": [
+          "FHpcNSe6tb2n15bAdq4BkeYWGyZKFD7yLYrH92ng7wCT",
+          "FZU5bqYanpBuBzGDHshQL9rZb8PYS45tyP9q44eQpGsK",
+          "Fgej4SPuW282TdrQRfizRHAeRasNqCtAWZizL3jDqMdS",
+          "CxLqd89BRrFBSvfxiFmTDgx3yRCoWvxbKLFvoeiBLwU1",
+          "2TP6o4kB856wqYeD9UQvGDdvMR3Xy3sG4yC3FRgmao6h"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 5,
+        "totalVolumeUsd": 10422.98,
+        "anomalousVolumeUsd": 0.1,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 89,
+        "addCount": 61,
+        "removeCount": 28,
+        "totalAddUsd": 53430.2,
+        "totalRemoveUsd": 47097.96,
+        "maxSingleRemoveUsd": 9585.8,
+        "maxRemoveToReservePct": 0.77,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 50,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "9B8xXGabWeEfCLzwHAwwbjZjQamiFsh7WC8Y5bkvPbqP",
+        "tokenAddress": "2bpT3ksMdwdZ6DuHyq3FDUr7HDwvZ5DRZoT1fUPALJaH",
+        "tokenSymbol": "RIV",
+        "tokenName": "RIV Coin",
+        "dexId": "meteora-damm-v2",
+        "reserveUsd": 227433.0834,
+        "volume24hUsd": 330576.411380915,
+        "poolCreatedAt": "2026-03-23T14:30:29Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 18,
+        "ghostWalletsOver25k": 18,
+        "topGhostAddresses": [
+          "54Pz1e35z9uoFdnxtzjp7xZQoFiofqhdayQWBMN7dsuy",
+          "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB",
+          "G1szLmhDdho4gMnmGV9FSpDZzcfdnAqHowhqrYMtndDC",
+          "GkbUjJmBSrNurXGyG7AVkDr47h89bA1ea1LEZ7xJ2uBn",
+          "2hBMWrrG1fo4tMYhoFAkVoVWEHBLiTQLJ4M5GxGV5scr"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 122128.77,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 51,
+        "addCount": 27,
+        "removeCount": 24,
+        "totalAddUsd": 2298.9,
+        "totalRemoveUsd": 2331.14,
+        "maxSingleRemoveUsd": 1868.74,
+        "maxRemoveToReservePct": 0.82,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 45,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "3Uq381E8SfUit1AG5zXMQC9VmjJJJDMzenPm26DkvLeK",
+        "tokenAddress": "FjPKUGnF5zBpdEv18gT8FJCtxh3MKrFkoeYekgYr1win",
+        "tokenSymbol": "1WIN",
+        "tokenName": "1win Token",
+        "dexId": "meteora-damm-v2",
+        "reserveUsd": 713797.6634,
+        "volume24hUsd": 318620.631013649,
+        "poolCreatedAt": "2026-11-02T20:53:15Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "1win-token",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 23,
+        "ghostWalletsOver25k": 23,
+        "topGhostAddresses": [
+          "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB",
+          "hT5wS5tr6jeWu6bnq4EqMDwULjSz87rgKqXUHwAsejW",
+          "7wab22ECHMPXMmBGphpUBwEZiALXss8buJDxRCLizJvS",
+          "pay6tTbGkT9LiJTTw3BUNL7tWj1wppKApQrz3Dtg1d2",
+          "Gb1R1LK1qPmLmc9YX9Qh1QUYw3gUbd4Um19nA1oxURkC"
+        ],
+        "transferClusterCount": 1,
+        "largestTransferClusterSize": 2,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": true
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 6,
+        "totalVolumeUsd": 100737.03,
+        "anomalousVolumeUsd": 0.18,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 100,
+        "addCount": 76,
+        "removeCount": 24,
+        "totalAddUsd": 164005.16,
+        "totalRemoveUsd": 146024.85,
+        "maxSingleRemoveUsd": 28036.12,
+        "maxRemoveToReservePct": 3.93,
+        "alignedSpikeCount": 3,
+        "cexDepth": {
+          "coinId": "1win-token",
+          "totalCostToMoveDownUsd": 19768.798096223705,
+          "totalCostToMoveUpUsd": 19828.375647062876,
+          "anomalousTickerCount": 1,
+          "staleTickerCount": 2,
+          "tickerCount": 9
+        },
+        "dumpToDepthRatio": 1377.39,
+        "passesGate": true
+      },
+      "compositeScore": 71,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "BnztueWcXv93mgW7yJe8WYpnCxpz34nujPhfjQT6SLu1",
+        "tokenAddress": "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL",
+        "tokenSymbol": "MET",
+        "tokenName": "Meteora",
+        "dexId": "meteora-damm-v2",
+        "reserveUsd": 2086940.0093,
+        "volume24hUsd": 306161.184234477,
+        "poolCreatedAt": "2025-11-13T01:26:00Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "meteora",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 25,
+        "ghostWalletsOver25k": 25,
+        "topGhostAddresses": [
+          "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+          "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+          "8StkTM9BXnsWwWcbihCL8pUn9xBePvjQfXHqTkNjuyGD",
+          "HuTshmtwcQkWBLzgW3m4uwcmik7Lmz4YFpYcTqMJpXiP",
+          "JD6rVaerbyz6wjQ433nrw6bFTgFrp46MiYmi8EtUAfsG"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 1,
+        "topShadowPairs": [
+          {
+            "walletA": "4GQeEya6ZTwvXre4Br6ZfDyfe2WQMkcDz2QbkJZazVqS",
+            "walletB": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+            "sharedTokens": [
+              "jellyjelly",
+              "AVGOx",
+              "ZEREBRO",
+              "arc",
+              "METAx",
+              "GOOGLx",
+              "GRIFFAIN",
+              "IO",
+              "AAPLx",
+              "ACT",
+              "PUMP",
+              "CHILLGUY",
+              "STONK",
+              "JUP",
+              "RAY",
+              "RENDER",
+              "ORCA",
+              "MOODENG"
+            ]
+          }
+        ],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": true
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 10,
+        "totalVolumeUsd": 17355.93,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 100,
+        "addCount": 59,
+        "removeCount": 41,
+        "totalAddUsd": 15451.62,
+        "totalRemoveUsd": 18018.73,
+        "maxSingleRemoveUsd": 5094.11,
+        "maxRemoveToReservePct": 0.24,
+        "alignedSpikeCount": 0,
+        "cexDepth": {
+          "coinId": "meteora",
+          "totalCostToMoveDownUsd": 1594742.1884131734,
+          "totalCostToMoveUpUsd": 1117465.4798359561,
+          "anomalousTickerCount": 13,
+          "staleTickerCount": 6,
+          "tickerCount": 91
+        },
+        "dumpToDepthRatio": 74.37,
+        "passesGate": false
+      },
+      "compositeScore": 65,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "3KFCgJ5R3zshW8hTDbzjSrrKSRYmKvsMfhc4Vo4iddxD",
+        "tokenAddress": "J8PSdNP3QewKq2Z1JJJFDMaqF7KcaiJhR7gbr5KZpump",
+        "tokenSymbol": "TripleT",
+        "tokenName": "Tung Tung Tung Sahur",
+        "dexId": "pumpswap",
+        "reserveUsd": 232477.6387,
+        "volume24hUsd": 261600.311771161,
+        "poolCreatedAt": "2026-02-24T08:43:46Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "tung-tung-tung-sahur-2",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 24,
+        "ghostWalletsOver25k": 24,
+        "topGhostAddresses": [
+          "FHpcNSe6tb2n15bAdq4BkeYWGyZKFD7yLYrH92ng7wCT",
+          "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+          "AxtZoNYhAxvpv416hW7yzpTdcJeY45t8JyGUYMJXL9G",
+          "2YQuUb8euB6x4dzxQsQZ9rB7gxmckSgHUiEqU6nqe8Ek",
+          "GdLdKs81rMtJZxMsBPb5SzAwvjAF3KxPr1pbiN1oe1qH"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 80,
+        "totalVolumeUsd": 22788.25,
+        "anomalousVolumeUsd": 51.53,
+        "anomalousVolumePct": 0.23,
+        "repeatOffenderWallets": [
+          {
+            "address": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
+            "anomalousCount": 35,
+            "anomalousVolumeUsd": 45.43
+          },
+          {
+            "address": "GLiCiNEnku3pQsmkVkRvnDLbfUN9BWbsrPDWLdPaADng",
+            "anomalousCount": 12,
+            "anomalousVolumeUsd": 0.88
+          },
+          {
+            "address": "8tWhkQfchNW6HgZv1BgABf57NHxdFiFCi7RaEgiUoKtM",
+            "anomalousCount": 6,
+            "anomalousVolumeUsd": 1.31
+          }
+        ],
+        "overlapWithTopWallets": 0,
+        "passesGate": true
+      },
+      "lens3": {
+        "eventCount": 2,
+        "addCount": 2,
+        "removeCount": 0,
+        "totalAddUsd": 1709.54,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": {
+          "coinId": "tung-tung-tung-sahur-2",
+          "totalCostToMoveDownUsd": 5573.210043247356,
+          "totalCostToMoveUpUsd": 5691.247275677371,
+          "anomalousTickerCount": 0,
+          "staleTickerCount": 0,
+          "tickerCount": 3
+        },
+        "dumpToDepthRatio": 50.93,
+        "passesGate": false
+      },
+      "compositeScore": 61,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "FnzKY6x7entQ1eR3D225dQyT7ybfka4PskBMQhb8L3CC",
+        "tokenAddress": "9cRCn9rGT8V2imeM2BaKs13yhMEais3ruM3rPvTGpump",
+        "tokenSymbol": "ANSEM",
+        "tokenName": "The Black Bull",
+        "dexId": "pumpswap",
+        "reserveUsd": 684680.1323,
+        "volume24hUsd": 261598.550676674,
+        "poolCreatedAt": "2026-06-16T21:05:48Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": "the-black-bull",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 24,
+        "ghostWalletsOver25k": 24,
+        "topGhostAddresses": [
+          "8ZgasHGi4XCfFTrPowjwWcvUpwMkSm2tSYxKwNP5S817",
+          "H3qrSThjpPjKvkqMUYqLTVucb5H7nhCUQAn9U3ekBxj1",
+          "GV6UUmNxz2RpKxmNAPadYKb7uQpszwqQAu3qLJxVdC52",
+          "4rqLCbbgTrFKoQjCyh4mRNyQzL9MmWLV2JaNvAp4EgLa",
+          "FZU5bqYanpBuBzGDHshQL9rZb8PYS45tyP9q44eQpGsK"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 2,
+        "totalVolumeUsd": 16274.28,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 100,
+        "addCount": 53,
+        "removeCount": 47,
+        "totalAddUsd": 2789.21,
+        "totalRemoveUsd": 27841.8,
+        "maxSingleRemoveUsd": 9225.01,
+        "maxRemoveToReservePct": 1.35,
+        "alignedSpikeCount": 1,
+        "cexDepth": {
+          "coinId": "the-black-bull",
+          "totalCostToMoveDownUsd": 17145.800089368244,
+          "totalCostToMoveUpUsd": 17241.68682923288,
+          "anomalousTickerCount": 6,
+          "staleTickerCount": 3,
+          "tickerCount": 17
+        },
+        "dumpToDepthRatio": 553.25,
+        "passesGate": true
+      },
+      "compositeScore": 57,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "5wNu5QhdpRGrL37ffcd6TMMqZugQgxwafgz477rShtHy",
+        "tokenAddress": "Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump",
+        "tokenSymbol": "neet",
+        "tokenName": "NotInEmploymentEducationTraining",
+        "dexId": "pumpswap",
+        "reserveUsd": 1182068.8481,
+        "volume24hUsd": 244593.620904539,
+        "poolCreatedAt": "2026-05-01T00:01:39Z",
+        "sourceBucket": "mature_ghost"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 22,
+        "ghostWalletsOver25k": 22,
+        "topGhostAddresses": [
+          "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB",
+          "FHpcNSe6tb2n15bAdq4BkeYWGyZKFD7yLYrH92ng7wCT",
+          "BKU6jJbUqVhUfEEvPenwGSwCPKNCwjVZPg2Vs5tW6aGr",
+          "FZU5bqYanpBuBzGDHshQL9rZb8PYS45tyP9q44eQpGsK",
+          "C3JykoTxrmdhLyLgQLhoZ7bGGFyVFqRme9Wzo2egk5MK"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 12,
+        "totalVolumeUsd": 8713.67,
+        "anomalousVolumeUsd": 85,
+        "anomalousVolumePct": 0.98,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 3,
+        "addCount": 0,
+        "removeCount": 3,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 100.19,
+        "maxSingleRemoveUsd": 94.23,
+        "maxRemoveToReservePct": 0.01,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 39.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7",
+        "tokenAddress": "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+        "tokenSymbol": "ՍЅᎠТ",
+        "tokenName": "ՍЅᎠТ",
+        "dexId": "meteora-damm-v2",
+        "reserveUsd": 477539685.2937,
+        "volume24hUsd": 58497615.1153733,
+        "poolCreatedAt": "2026-11-30T16:46:49Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 18,
+        "ghostWalletsOver25k": 2,
+        "topGhostAddresses": [
+          "HL2kH8yaDDQZxA35uc6TFTBoLpes731WKoPZUM2wUWVA",
+          "kassMNS15tTRwejZBkrtECwEk7ZYDeC5gMHMRGhBS1M"
+        ],
+        "transferClusterCount": 2,
+        "largestTransferClusterSize": 13,
+        "shadowCabalPairCount": 1,
+        "topShadowPairs": [
+          {
+            "walletA": "FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM",
+            "walletB": "HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC",
+            "sharedTokens": [
+              "Martians",
+              "HOOD",
+              "WAIFU",
+              "TRUMPx",
+              "X",
+              "NIKE.",
+              "景甜"
+            ]
+          }
+        ],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 345,
+        "totalVolumeUsd": 1712023382.57,
+        "anomalousVolumeUsd": 951786734.96,
+        "anomalousVolumePct": 55.59,
+        "repeatOffenderWallets": [
+          {
+            "address": "4keZZc1U5cKkRs6m4UKtuyws3qy2d19dqRwqq9jdJ1FT",
+            "anomalousCount": 142,
+            "anomalousVolumeUsd": 251.86
+          },
+          {
+            "address": "nq9qZzM378MfX3qvPK5X6jdGoeSjPbjDzHAajUUBBxf",
+            "anomalousCount": 89,
+            "anomalousVolumeUsd": 156766345.12
+          },
+          {
+            "address": "8pY1AukbuPgUE3EetyLa59rFLMimJGT94ZzbMEZcQF4w",
+            "anomalousCount": 17,
+            "anomalousVolumeUsd": 2.88
+          },
+          {
+            "address": "8L2y55D11k63CAftvW7uMM2mBhtMxLoLnivG9uY2bt8j",
+            "anomalousCount": 16,
+            "anomalousVolumeUsd": 51909557.25
+          },
+          {
+            "address": "5zVQ9k3m1yGFmW4BP6JeNEDVH2yVFeHWjBzp5a6tHtku",
+            "anomalousCount": 12,
+            "anomalousVolumeUsd": 14990.86
+          },
+          {
+            "address": "kassMNS15tTRwejZBkrtECwEk7ZYDeC5gMHMRGhBS1M",
+            "anomalousCount": 8,
+            "anomalousVolumeUsd": 29003919.97
+          },
+          {
+            "address": "5JzXFufiEnKK4v9KEVYpTZkmpaNaNcsnDmWFiSM3WnJa",
+            "anomalousCount": 7,
+            "anomalousVolumeUsd": 42370717.33
+          },
+          {
+            "address": "HuTshmtwcQkWBLzgW3m4uwcmik7Lmz4YFpYcTqMJpXiP",
+            "anomalousCount": 5,
+            "anomalousVolumeUsd": 0
+          }
+        ],
+        "overlapWithTopWallets": 5,
+        "passesGate": true
+      },
+      "lens3": {
+        "eventCount": 5,
+        "addCount": 3,
+        "removeCount": 2,
+        "totalAddUsd": 1669627565.34,
+        "totalRemoveUsd": 82343394.64,
+        "maxSingleRemoveUsd": 75007142.62,
+        "maxRemoveToReservePct": 15.71,
+        "alignedSpikeCount": 2,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 63.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "4w2cysotX6czaUGmmWg13hDpY4QEMG2CzeKYEQyK9Ama",
+        "tokenAddress": "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
+        "tokenSymbol": "TROLL",
+        "tokenName": "TROLL",
+        "dexId": "pumpswap",
+        "reserveUsd": 1676654.1104,
+        "volume24hUsd": 151458.517899472,
+        "poolCreatedAt": "2025-04-20T18:30:26Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 23,
+        "ghostWalletsOver25k": 23,
+        "topGhostAddresses": [
+          "GCvHhEUYQwTJ8jyf8Lc4bv8jBXyZU4LMMsZCobwEPzvM",
+          "GczJwrTZBkKHRrCsQMnV7kDqcQXeEwKfeeGZnAJorDGD",
+          "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB",
+          "AEG1TALQ3MDSqnZwvfDrQSFj1gnrdCKq4Gy7ypuTUCUS",
+          "CKBCxNxdsfZwTwKYHQmBs7J8zpPjCjMJAxcxoBUwExw6"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 8,
+        "totalVolumeUsd": 17620.95,
+        "anomalousVolumeUsd": 0.22,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 29,
+        "addCount": 17,
+        "removeCount": 12,
+        "totalAddUsd": 1683.97,
+        "totalRemoveUsd": 9286.18,
+        "maxSingleRemoveUsd": 3971.17,
+        "maxRemoveToReservePct": 0.24,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 47.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "gsJSNpcQWqsG832bwXkyDCS5iqDHSQDYuu6dkRrarrf",
+        "tokenAddress": "QX6cwd2PaPRb2hisBEptFypeGSpqib6V6piMZfQpump",
+        "tokenSymbol": "GOTF",
+        "tokenName": "GOTF",
+        "dexId": "pumpswap",
+        "reserveUsd": 1200299.4121,
+        "volume24hUsd": 613140.105730777,
+        "poolCreatedAt": "2026-12-04T05:11:58Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 15,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 1665.36,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "7ieWfytKeHXAwb4e5wTwR2pzQD4N46J5KSDTHDTALmdC",
+        "tokenAddress": "H1tVfbY4VLthfbkwV4BCxDb2f7EJ2Z28F39PYmrDpump",
+        "tokenSymbol": "USFF",
+        "tokenName": "USFF",
+        "dexId": "pumpswap",
+        "reserveUsd": 1046824.5876,
+        "volume24hUsd": 190747.367880289,
+        "poolCreatedAt": "2026-12-03T22:39:07Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 0,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 2504.62,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "3kLCio4paV5Q1arqKmEuhWGmTDjhvmwVich9eEFeXBxF",
+        "tokenAddress": "133GD7eQN2pbCvaoBkm5o5U81JHViWddtnDNKZv4pump",
+        "tokenSymbol": "ABR",
+        "tokenName": "American Bitcoin Reserve",
+        "dexId": "pumpswap",
+        "reserveUsd": 719642.8948,
+        "volume24hUsd": 113154.765271587,
+        "poolCreatedAt": "2026-12-01T02:26:11Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 19,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 4750.48,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "CE61pBLfoeT5i2Kv498MHzhEPGwFNQ11ip3Zkkdx6Nfp",
+        "tokenAddress": "Sn8hgDXVY3K6Drd8jTQziEprh4dzUQeJtAkZLsjpump",
+        "tokenSymbol": "ACR",
+        "tokenName": "American Crypto Reserve",
+        "dexId": "pumpswap",
+        "reserveUsd": 619736.2863,
+        "volume24hUsd": 111383.787184934,
+        "poolCreatedAt": "2026-12-03T22:51:36Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 21,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 1669.99,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "6K3xJZPCmVTY9s4wqakb66kW9YBhn3io4syBXbZLoYvd",
+        "tokenAddress": "cJASFKWYo1MZ8DCh7r1YHRyu4HJ9n8VXamwWXfXpump",
+        "tokenSymbol": "USOI",
+        "tokenName": "USOI",
+        "dexId": "pumpswap",
+        "reserveUsd": 332855.2474,
+        "volume24hUsd": 174855.982378395,
+        "poolCreatedAt": "2026-12-03T02:12:59Z",
+        "sourceBucket": "lp_active"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 11,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 7353.36,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "3ZgQ8tZ8YMPxsRKeWAGS3hJvF8gfjRfJysYSiN6fcWJs",
+        "tokenAddress": "6krpxnko2QSe7ynyH57WiJe1kZt1aTY3U8UnLYnEWxsY",
+        "tokenSymbol": "LCAI",
+        "tokenName": "Lightchain AI",
+        "dexId": "pumpswap",
+        "reserveUsd": 157404.3386,
+        "volume24hUsd": 26238069.4317996,
+        "poolCreatedAt": "2026-12-07T07:38:06Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 9,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 135302.02,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 6,
+        "addCount": 3,
+        "removeCount": 3,
+        "totalAddUsd": 3.76,
+        "totalRemoveUsd": 150289.91,
+        "maxSingleRemoveUsd": 50502.72,
+        "maxRemoveToReservePct": 32.08,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 3,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "F5Y3cT58Mn7DBcoyrejuBRKmyRMH5VRKMWCiMm18aiNJ",
+        "tokenAddress": "BwNHaRayn2cQ5L3bb8okcjkFUoNnuKdbSdS4noox1CsR",
+        "tokenSymbol": "QRL",
+        "tokenName": "Quantum Resistant Ledger",
+        "dexId": "pumpswap",
+        "reserveUsd": 174399.7028,
+        "volume24hUsd": 24001432.4853236,
+        "poolCreatedAt": "2026-12-07T07:28:14Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 6,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 130202.54,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 2,
+        "addCount": 1,
+        "removeCount": 1,
+        "totalAddUsd": 1.25,
+        "totalRemoveUsd": 37372.26,
+        "maxSingleRemoveUsd": 37372.26,
+        "maxRemoveToReservePct": 21.43,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 1,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "A62udbhnDsCttjXvH8mDMZf5kdmVapakJ2FHBddw9i39",
+        "tokenAddress": "9gnehGwidD44hSQyaKvkyY8GCpDcwFmMSuAm9SiyzH1p",
+        "tokenSymbol": "QTC",
+        "tokenName": "Quantus",
+        "dexId": "pumpswap",
+        "reserveUsd": 192678.8422,
+        "volume24hUsd": 20667311.7351435,
+        "poolCreatedAt": "2026-12-07T07:05:26Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 3,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 152272.13,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "4vvTL94eJ6KV5KpfNc8AqPVuAou5Cb97eWUU4ftC4ZaJ",
+        "tokenAddress": "F4Ji4ZVMTUAX85W3gxxW4D2rzX1AbYgiT24bb4fiLsdN",
+        "tokenSymbol": "QRL",
+        "tokenName": "Quantum Resistant Ledger",
+        "dexId": "pumpswap",
+        "reserveUsd": 79133.6571,
+        "volume24hUsd": 20172131.4102956,
+        "poolCreatedAt": "2026-12-07T01:24:07Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 16,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 122407.63,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 8,
+        "addCount": 4,
+        "removeCount": 4,
+        "totalAddUsd": 4.95,
+        "totalRemoveUsd": 190957.36,
+        "maxSingleRemoveUsd": 97387.12,
+        "maxRemoveToReservePct": 123.07,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 4,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "2UDei3XbuDVsrkjMvrzukp1GhVS54MgRWyUBhaUZYcn8",
+        "tokenAddress": "Avf9o5hYexXEhTvndBveTWhbECJuKBvbJnGk4SY7Ppc7",
+        "tokenSymbol": "Bitcoiner",
+        "tokenName": "The Bitcoiner",
+        "dexId": "pumpswap",
+        "reserveUsd": 186597.0377,
+        "volume24hUsd": 19792557.8300162,
+        "poolCreatedAt": "2026-12-07T02:34:36Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 4,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 1,
+        "totalVolumeUsd": 118847.45,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 1,
+        "addCount": 0,
+        "removeCount": 1,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 186286.92,
+        "maxSingleRemoveUsd": 186286.92,
+        "maxRemoveToReservePct": 99.83,
+        "alignedSpikeCount": 1,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 6.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "AUehrmuCrTBtNg7iqjjtb4FWSFeQdJeM3GjK7BVnp6WK",
+        "tokenAddress": "HS66XCP3VjP1KCMHH2ZQNyqZBevQtojNAqXncHfGHMMR",
+        "tokenSymbol": "FIGHT",
+        "tokenName": "FIGHT",
+        "dexId": "pumpswap",
+        "reserveUsd": 7096389.0087,
+        "volume24hUsd": 15006322.8655302,
+        "poolCreatedAt": "2026-12-06T14:19:57Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 18,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 102981.7,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 3,
+        "addCount": 1,
+        "removeCount": 2,
+        "totalAddUsd": 1.26,
+        "totalRemoveUsd": 258908.09,
+        "maxSingleRemoveUsd": 195563.71,
+        "maxRemoveToReservePct": 2.76,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 1.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "7ki1u59KSqgEd7X47YfPkQJDx4jhqARb8CuQikEbEXkQ",
+        "tokenAddress": "2goU2WFBJ5WjKv5gPjMDMQzvz3nkkERS5ZPaKZmcr1ug",
+        "tokenSymbol": "TESLASI",
+        "tokenName": "Tesla SI",
+        "dexId": "pumpswap",
+        "reserveUsd": 167028.1772,
+        "volume24hUsd": 11063759.2239423,
+        "poolCreatedAt": "2026-12-07T09:43:52Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 5,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 173597.28,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "12jdisCU5v5F2iJf6fiP3jQ1Z4MbZbkDfgwmL56wkMMK",
+        "tokenAddress": "Aq4UrA6TNe3qDVJe7oXzrAa3jQyjNyxfzQRuB9URV1Ut",
+        "tokenSymbol": "Blip",
+        "tokenName": "Blip",
+        "dexId": "pumpswap",
+        "reserveUsd": 133238.4761,
+        "volume24hUsd": 10893482.3836295,
+        "poolCreatedAt": "2026-12-07T04:02:31Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 14,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 122698.25,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 4,
+        "addCount": 2,
+        "removeCount": 2,
+        "totalAddUsd": 2.49,
+        "totalRemoveUsd": 74403.17,
+        "maxSingleRemoveUsd": 74390.78,
+        "maxRemoveToReservePct": 55.83,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 2,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "AZ3dJusx8Tp1EMzWb14Yrx3DqTVJTmUoJekAsY35zcyU",
+        "tokenAddress": "1L48krN9pbixd6frTfaGJog9FBzLkzyr5sVojLB2gMx",
+        "tokenSymbol": "LAURA",
+        "tokenName": "Laura Sats",
+        "dexId": "pumpswap",
+        "reserveUsd": 108056.3299,
+        "volume24hUsd": 6032413.01596312,
+        "poolCreatedAt": "2026-12-06T22:57:27Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 2,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 125810.76,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 1,
+        "addCount": 0,
+        "removeCount": 1,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 107272,
+        "maxSingleRemoveUsd": 107272,
+        "maxRemoveToReservePct": 99.27,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "4qep2w5SvkuQ5kZZ5U5H6EahzDbQQ5PRyEYqsxv93SGP",
+        "tokenAddress": "GZp7zxbQXwJKnEa3rXndFHVJzp91BjZFY3MFLfNyEwR1",
+        "tokenSymbol": "ACR",
+        "tokenName": "American Crypto Reserve",
+        "dexId": "pumpswap",
+        "reserveUsd": 137673.2057,
+        "volume24hUsd": 5543644.49975,
+        "poolCreatedAt": "2026-12-06T13:40:41Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 6,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 1,
+        "totalVolumeUsd": 143228.08,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 1,
+        "addCount": 0,
+        "removeCount": 1,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 135456.06,
+        "maxSingleRemoveUsd": 135456.06,
+        "maxRemoveToReservePct": 98.39,
+        "alignedSpikeCount": 1,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 6.5,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "8Tfa21ocBX8HGFWWFQUqjMecAWpci6axMcTnSbe6TMbJ",
+        "tokenAddress": "EnjDedo5re2cJitbeBYoQZgQybaoMdEtnWDjg4E8Lf7A",
+        "tokenSymbol": "Dog",
+        "tokenName": "dogsolanatoken",
+        "dexId": "pumpswap",
+        "reserveUsd": 93752.4923,
+        "volume24hUsd": 3224049.56421369,
+        "poolCreatedAt": "2026-12-07T10:48:57Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 4,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 0,
+        "totalVolumeUsd": 116434.42,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 0,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "2SsqUyn6b56CVFYPuntD7Yjz9XMZVVjEq6CFySjof46c",
+        "tokenAddress": "2V1VcRwbu9qpdfApnZ8iMwX8dTjZJK8eRy55jR5Upump",
+        "tokenSymbol": "Blip",
+        "tokenName": "Blip",
+        "dexId": "pumpswap",
+        "reserveUsd": 75254.2885,
+        "volume24hUsd": 3140040.62035523,
+        "poolCreatedAt": "2026-12-06T12:26:44Z",
+        "sourceBucket": "wash_turnover"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 18,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 3,
+        "totalVolumeUsd": 53803.74,
+        "anomalousVolumeUsd": 43698.36,
+        "anomalousVolumePct": 81.22,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 25,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "cb4GFRgEitfu5qtxfRMiqzsaVPwgbD3HEor4cs2jFpn",
+        "tokenAddress": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
+        "tokenSymbol": "QI",
+        "tokenName": "Quantum Inu",
+        "dexId": "pumpswap",
+        "reserveUsd": 107696.9741,
+        "volume24hUsd": 499566.528516603,
+        "poolCreatedAt": "2026-10-09T04:48:07Z",
+        "sourceBucket": "trending"
+      },
+      "coingeckoCoinId": "quantum-inu-2",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 22,
+        "ghostWalletsOver25k": 4,
+        "topGhostAddresses": [
+          "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+          "FHpcNSe6tb2n15bAdq4BkeYWGyZKFD7yLYrH92ng7wCT",
+          "64fcNUtAAockLpMJZ1DudHCMHJhLRBmgrmGvbrwmQzQw",
+          "97THbmDQvjjsrjiUtFdmUnviHtd1JVLKvycbLvhDVgog"
+        ],
+        "transferClusterCount": 2,
+        "largestTransferClusterSize": 4,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": true
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 102,
+        "totalVolumeUsd": 27374.08,
+        "anomalousVolumeUsd": 387.89,
+        "anomalousVolumePct": 1.42,
+        "repeatOffenderWallets": [
+          {
+            "address": "HaPPYBZ2VZbyMu7SZfUPumGffeJ6hFMSbiovrBMcdJLf",
+            "anomalousCount": 18,
+            "anomalousVolumeUsd": 0.3
+          },
+          {
+            "address": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
+            "anomalousCount": 17,
+            "anomalousVolumeUsd": 195.45
+          },
+          {
+            "address": "GLiCiNEnku3pQsmkVkRvnDLbfUN9BWbsrPDWLdPaADng",
+            "anomalousCount": 14,
+            "anomalousVolumeUsd": 0.16
+          },
+          {
+            "address": "8L2y55D11k63CAftvW7uMM2mBhtMxLoLnivG9uY2bt8j",
+            "anomalousCount": 10,
+            "anomalousVolumeUsd": 0.07
+          },
+          {
+            "address": "GGEZ2xUH1LYH4WUgXNWoxTeUdeJt7iPRB5hdj9t4aDAY",
+            "anomalousCount": 7,
+            "anomalousVolumeUsd": 0
+          },
+          {
+            "address": "Jd97uyw9wb6PxV2jawAjS7aU6XUMHbcfn4En8xRP7Mg",
+            "anomalousCount": 6,
+            "anomalousVolumeUsd": 187
+          }
+        ],
+        "overlapWithTopWallets": 0,
+        "passesGate": true
+      },
+      "lens3": {
+        "eventCount": 4,
+        "addCount": 2,
+        "removeCount": 2,
+        "totalAddUsd": 542.82,
+        "totalRemoveUsd": 463.08,
+        "maxSingleRemoveUsd": 413.2,
+        "maxRemoveToReservePct": 0.38,
+        "alignedSpikeCount": 0,
+        "cexDepth": {
+          "coinId": "quantum-inu-2",
+          "totalCostToMoveDownUsd": 3846.3077343106124,
+          "totalCostToMoveUpUsd": 3805.4046218709045,
+          "anomalousTickerCount": 3,
+          "staleTickerCount": 4,
+          "tickerCount": 9
+        },
+        "dumpToDepthRatio": 36.76,
+        "passesGate": false
+      },
+      "compositeScore": 72,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "8XCYgR5xjribxgmvmLeGD6xtKXwLHfVE9A9bYcJSQUHa",
+        "tokenAddress": "6XEE4YaxNArfMdh9KMqen9UgpwuMSCydY2mB5o31pump",
+        "tokenSymbol": "QBTC",
+        "tokenName": "QUANTUM SAFE BITCOIN",
+        "dexId": "pumpswap",
+        "reserveUsd": 27394.7318,
+        "volume24hUsd": 336916.084408753,
+        "poolCreatedAt": "2026-12-06T16:47:42Z",
+        "sourceBucket": "trending"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 24,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 1,
+        "totalVolumeUsd": 9586.58,
+        "anomalousVolumeUsd": 0,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 0,
+        "addCount": 0,
+        "removeCount": 0,
+        "totalAddUsd": 0,
+        "totalRemoveUsd": 0,
+        "maxSingleRemoveUsd": 0,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 1,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "3qCiZdvg6GeU9jr3f57het9FDVuKej4zv5ZeJhmDmpXL",
+        "tokenAddress": "CM65K38bqGePYkNQBjGRRDYMhyxgh9xTQg2HPQTFpump",
+        "tokenSymbol": "Pois",
+        "tokenName": "Pois",
+        "dexId": "pumpswap",
+        "reserveUsd": 134937.5057,
+        "volume24hUsd": 832289.279233031,
+        "poolCreatedAt": "2025-09-25T05:26:21Z",
+        "sourceBucket": "trending"
+      },
+      "coingeckoCoinId": "pois",
+      "stage2Probed": true,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 16,
+        "ghostWalletsOver25k": 2,
+        "topGhostAddresses": [
+          "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+          "GNK5wwYHzBUUpJPzPbZJ8owZVgEy6pmtfkd2QwM27PG6"
+        ],
+        "transferClusterCount": 2,
+        "largestTransferClusterSize": 4,
+        "shadowCabalPairCount": 1,
+        "topShadowPairs": [
+          {
+            "walletA": "GNK5wwYHzBUUpJPzPbZJ8owZVgEy6pmtfkd2QwM27PG6",
+            "walletB": "3ctCh8gMEGJyMJ4LJVE4ba4TJhxsz66XojUUBRdVc7Lu",
+            "sharedTokens": [
+              "CursedBob",
+              "Solve",
+              "OUROBOROS"
+            ]
+          }
+        ],
+        "walletsProbed": 12,
+        "walletTransferCallsSucceeded": 12,
+        "walletBalanceCallsSucceeded": 12,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 600,
+        "anomalousTradeCount": 82,
+        "totalVolumeUsd": 31861.04,
+        "anomalousVolumeUsd": 48.3,
+        "anomalousVolumePct": 0.15,
+        "repeatOffenderWallets": [
+          {
+            "address": "HAWK3BVnwptKRFYfVoVGhBc2TYxpyG9jmAbkHeW9tyKE",
+            "anomalousCount": 7,
+            "anomalousVolumeUsd": 2.69
+          },
+          {
+            "address": "CzWQVKopkeXqWHZKvT2tgahiwmZCvBXHdComnnrQubd8",
+            "anomalousCount": 6,
+            "anomalousVolumeUsd": 0
+          }
+        ],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 2,
+        "addCount": 1,
+        "removeCount": 1,
+        "totalAddUsd": 0.57,
+        "totalRemoveUsd": 0.57,
+        "maxSingleRemoveUsd": 0.57,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": {
+          "coinId": "pois",
+          "totalCostToMoveDownUsd": 7074.228773871152,
+          "totalCostToMoveUpUsd": 7018.010509421274,
+          "anomalousTickerCount": 3,
+          "staleTickerCount": 1,
+          "tickerCount": 9
+        },
+        "dumpToDepthRatio": 49.51,
+        "passesGate": false
+      },
+      "compositeScore": 42,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "GjEKrkpqLEyWAH8spViksbdXsQBJA3tBsihwih4MEbNn",
+        "tokenAddress": "CiYjMv6g6QvsAExDtdpcHPraCcZPRNu28Fad4ekEETCH",
+        "tokenSymbol": "BITCOINER",
+        "tokenName": "Bitcoiner",
+        "dexId": "pumpswap",
+        "reserveUsd": 43825.1914,
+        "volume24hUsd": 3727217.20749076,
+        "poolCreatedAt": "2026-12-07T01:03:45Z",
+        "sourceBucket": "trending"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 24,
+        "ghostWalletsOver25k": 0,
+        "topGhostAddresses": [],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 15,
+        "totalVolumeUsd": 8848.19,
+        "anomalousVolumeUsd": 55.73,
+        "anomalousVolumePct": 0.63,
+        "repeatOffenderWallets": [
+          {
+            "address": "GGEZ2xUH1LYH4WUgXNWoxTeUdeJt7iPRB5hdj9t4aDAY",
+            "anomalousCount": 5,
+            "anomalousVolumeUsd": 13.18
+          }
+        ],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 2,
+        "addCount": 1,
+        "removeCount": 1,
+        "totalAddUsd": 1.37,
+        "totalRemoveUsd": 1.02,
+        "maxSingleRemoveUsd": 1.02,
+        "maxRemoveToReservePct": 0,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 16.6,
+      "errors": []
+    },
+    {
+      "candidate": {
+        "poolAddress": "FnHWfV49ywCtGCDTyf34AVN8BiXxcgXUKqLctkrkP1gQ",
+        "tokenAddress": "38M2z4UCfZEkUHFzD48vhKQhFhNyRGto8pZbLjNipump",
+        "tokenSymbol": "JIMMY",
+        "tokenName": "Jimmy Rustles",
+        "dexId": "pumpswap",
+        "reserveUsd": 34777.4201,
+        "volume24hUsd": 91907.4585842087,
+        "poolCreatedAt": "2026-11-23T21:11:11Z",
+        "sourceBucket": "trending"
+      },
+      "coingeckoCoinId": null,
+      "stage2Probed": false,
+      "lens1": {
+        "topHolderCount": 10,
+        "topTraderCount": 50,
+        "ghostWalletsTotal": 20,
+        "ghostWalletsOver25k": 2,
+        "topGhostAddresses": [
+          "64fcNUtAAockLpMJZ1DudHCMHJhLRBmgrmGvbrwmQzQw",
+          "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51"
+        ],
+        "transferClusterCount": 0,
+        "largestTransferClusterSize": 0,
+        "shadowCabalPairCount": 0,
+        "topShadowPairs": [],
+        "walletsProbed": 0,
+        "walletTransferCallsSucceeded": 0,
+        "walletBalanceCallsSucceeded": 0,
+        "passesGate": false
+      },
+      "lens2": {
+        "totalTradeCount": 300,
+        "anomalousTradeCount": 12,
+        "totalVolumeUsd": 5653.23,
+        "anomalousVolumeUsd": 0.22,
+        "anomalousVolumePct": 0,
+        "repeatOffenderWallets": [],
+        "overlapWithTopWallets": 0,
+        "passesGate": false
+      },
+      "lens3": {
+        "eventCount": 2,
+        "addCount": 1,
+        "removeCount": 1,
+        "totalAddUsd": 32.65,
+        "totalRemoveUsd": 32.93,
+        "maxSingleRemoveUsd": 32.93,
+        "maxRemoveToReservePct": 0.09,
+        "alignedSpikeCount": 0,
+        "cexDepth": null,
+        "dumpToDepthRatio": null,
+        "passesGate": false
+      },
+      "compositeScore": 25,
+      "errors": []
+    }
+  ]
+}
