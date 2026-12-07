@@ -194,6 +194,12 @@ export function renderGlassSelectHtml({
   `;
 }
 
+
+export function setGlassSelectDisplay(container, id, displayText) {
+  const valEl = container.querySelector(`[data-lg-select="${id}"] .lg-select-value`);
+  if (valEl) valEl.textContent = displayText;
+}
+
 export function bindGlassSelect(container, id, onValueChange) {
   const root = container.querySelector(`[data-lg-select="${id}"]`);
   if (!root) return;
@@ -249,6 +255,7 @@ export function bindGlassSelect(container, id, onValueChange) {
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       const val = btn.getAttribute("data-lg-option");
+      const isReselect = btn.classList.contains("is-selected");
       const label = btn.querySelector(".lg-select-item-label")?.textContent || val;
       if (valueEl) valueEl.textContent = label;
       optionBtns.forEach((other) => {
@@ -263,7 +270,7 @@ export function bindGlassSelect(container, id, onValueChange) {
         }
       });
       closeAllGlassSelects();
-      onValueChange(val);
+      onValueChange(val, isReselect);
     });
   });
 }

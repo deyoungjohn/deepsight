@@ -9,6 +9,7 @@ import {
   renderGlassSearchHtml,
   renderGlassSelectHtml,
   renderGlassTabsHtml,
+  setGlassSelectDisplay,
 } from "./liquid-glass.js";
 
 ensureThemeTransitionStyles();
@@ -114,6 +115,7 @@ const appState = {
   memeMinVol: "0",
   memeMinAge: "0",
   memeSort: "mcap",
+  memeSortDir: "desc",
   memePage: 1,
   tradersPage: 1,
   washPage: 1,
@@ -241,56 +243,52 @@ function navigate(path) {
   renderRoute();
 }
 
+// Exact BeUI ThemeToggle (beui.dev/components/motion/theme-toggle):
+// Circular icon button with ActionSwapIcon (blur animation) wired to rectangle View Transition.
 function beuiSwitchControlHtml() {
-  const isLight = getTheme() === "light";
-  const nextLabel = isLight ? "Switch to dark mode" : "Switch to light mode";
+  const isDark = getTheme() === "dark";
+  const label = isDark ? "Switch to light mode" : "Switch to dark mode";
   return `
     <button
       type="button"
-      role="switch"
-      aria-checked="${isLight ? "true" : "false"}"
-      aria-label="${nextLabel}"
-      title="${nextLabel}"
-      class="beui-switch"
+      class="beui-theme-toggle"
       data-action="toggle-theme"
-      data-beui-switch
+      data-beui-theme-toggle
+      aria-label="${label}"
+      title="${label}"
     >
-      <span class="beui-switch-track-icons" aria-hidden="true">
-        ${ICONS.moon}
-        ${ICONS.sun}
-      </span>
-      <span class="beui-switch-thumb" data-theme-thumb-icon>
-        ${isLight ? ICONS.sun : ICONS.moon}
+      <span class="beui-action-swap" data-theme-swap-icon>
+        ${isDark ? ICONS.sun : ICONS.moon}
       </span>
     </button>
   `;
 }
 
 function themeButtonHtml() {
-  const isLight = getTheme() === "light";
+  const isDark = getTheme() === "dark";
   return `
     <div class="beui-theme-row">
-      <span class="beui-theme-label sidebar-text">
-        <span data-theme-mode-text>${isLight ? "Light" : "Dark"} mode</span>
-      </span>
+      <span class="sidebar-text" data-theme-mode-text>${isDark ? "Dark" : "Light"} mode</span>
       ${beuiSwitchControlHtml()}
     </div>
   `;
 }
 
 function syncThemeButtonsInPlace() {
-  const isLight = getTheme() === "light";
-  const nextLabel = isLight ? "Switch to dark mode" : "Switch to light mode";
-  document.querySelectorAll("[data-beui-switch]").forEach((sw) => {
-    sw.setAttribute("aria-checked", isLight ? "true" : "false");
-    sw.setAttribute("aria-label", nextLabel);
-    sw.setAttribute("title", nextLabel);
+  const isDark = getTheme() === "dark";
+  const label = isDark ? "Switch to light mode" : "Switch to dark mode";
+  document.querySelectorAll("[data-beui-theme-toggle]").forEach((btn) => {
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
   });
-  document.querySelectorAll("[data-theme-thumb-icon]").forEach((el) => {
-    el.innerHTML = isLight ? ICONS.sun : ICONS.moon;
+  document.querySelectorAll("[data-theme-swap-icon]").forEach((el) => {
+    el.classList.remove("is-swapping");
+    el.innerHTML = isDark ? ICONS.sun : ICONS.moon;
+    void el.offsetWidth;
+    el.classList.add("is-swapping");
   });
   document.querySelectorAll("[data-theme-mode-text]").forEach((el) => {
-    el.textContent = isLight ? "Light mode" : "Dark mode";
+    el.textContent = isDark ? "Dark mode" : "Light mode";
   });
 }
 
@@ -1716,6 +1714,7 @@ async function renderMemeExplorerPage() {
       minVolume: appState.memeMinVol,
       minAgeHours: appState.memeMinAge,
       sort: appState.memeSort,
+      sortDir: appState.memeSortDir,
     });
     const res = await fetch(`/api/explorer/tokens?${qs.toString()}`).then((r) => r.json());
     const tokens = res.tokens || [];
@@ -1797,6 +1796,11 @@ async function renderMemeExplorerPage() {
 
   bindGlassTabs(rootEl, "meme-main-tabs", (nextTab) => {
     appState.memeTab = nextTab;
+    if (nextTab === "latest") {
+      appState.memeSort = "age";
+      appState.memeSortDir = "asc";
+      setGlassSelectDisplay(rootEl, "meme-sort", formatSortDisplay("age", "asc"));
+    }
     appState.memePage = 1;
     appState.tradersPage = 1;
     loadFeed();
@@ -1829,8 +1833,27 @@ async function renderMemeExplorerPage() {
     appState.memePage = 1;
     loadFeed();
   });
-  bindGlassSelect(rootEl, "meme-sort", (val) => {
-    appState.memeSort = val;
+  const formatSortDisplay = (field, dir) => {
+    if (field === "age") return dir === "asc" ? "Sort: Newest ↓" : "Sort: Oldest ↑";
+    const names = {
+      mcap: "Market Cap",
+      change: "Window Return",
+      volume: "24h Volume",
+      liquidity: "Liquidity",
+      activity: "24h Txns",
+    };
+    return `Sort: ${names[field] || field} ${dir === "desc" ? "↓" : "↑"}`;
+  };
+  setGlassSelectDisplay(rootEl, "meme-sort", formatSortDisplay(appState.memeSort, appState.memeSortDir));
+
+  bindGlassSelect(rootEl, "meme-sort", (val, isReselect) => {
+    if (isReselect || appState.memeSort === val) {
+      appState.memeSortDir = appState.memeSortDir === "desc" ? "asc" : "desc";
+    } else {
+      appState.memeSort = val;
+      appState.memeSortDir = val === "age" ? "asc" : "desc";
+    }
+    setGlassSelectDisplay(rootEl, "meme-sort", formatSortDisplay(appState.memeSort, appState.memeSortDir));
     appState.memePage = 1;
     loadFeed();
   });

@@ -7,6 +7,7 @@ import {
   MemeExplorerService,
   parseExplorerWindow,
   type ExplorerSort,
+  type ExplorerSortDir,
   type ExplorerTab,
 } from "./memeExplorer.js";
 
@@ -146,6 +147,9 @@ export function createApiServer(
           minVolume: parseOptionalNumber(url.searchParams.get("minVolume")),
           minAgeHours: parseOptionalNumber(url.searchParams.get("minAgeHours")),
           sort,
+          sortDir: (url.searchParams.get("sortDir") === "asc" || url.searchParams.get("sortDir") === "desc"
+            ? url.searchParams.get("sortDir")
+            : undefined) as ExplorerSortDir | undefined,
           limit: parseOptionalNumber(url.searchParams.get("limit")) || 100,
         });
         sendJson(res, 200, result);

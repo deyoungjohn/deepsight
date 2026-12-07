@@ -4,6 +4,7 @@ import type { DeepsightAnalyzer } from "./liveAnalyzer.js";
 export type ExplorerWindow = "24h" | "7d" | "30d" | "90d" | "mtd" | "ytd";
 export type ExplorerTab = "top" | "og_memes" | "latest" | "og" | "all";
 export type ExplorerSort = "mcap" | "volume" | "liquidity" | "change" | "age" | "activity";
+export type ExplorerSortDir = "asc" | "desc";
 
 export interface ExplorerToken {
   mint: string;
@@ -47,6 +48,7 @@ export interface ExplorerTokenQuery {
   minVolume?: number;
   minAgeHours?: number;
   sort?: ExplorerSort;
+  sortDir?: ExplorerSortDir;
   limit?: number;
 }
 
@@ -208,22 +210,22 @@ const CURATED_SOLANA_TOKENS: SeedRow[] = [
   { mint: "AZsHEMXd36Bj1EMNXhowJajpUXzrKcK57wW4ZGXVa7yR", symbol: "GUAC", name: "Guacamole", category: "og_meme", dexId: "raydium", coingeckoId: "guacamole", priceUsd: 0.000000048, marketCapUsd: 4_750_000, liquidityUsd: 1_150_000, volume24hUsd: 2_800_000, txns24h: 3400, ageHours: 31200, c24: 2.2, c7: 6.1, c30: 14.8, c90: 31.2, cmtd: 4.1, cytd: 45.6 },
 
   // Latest & High-Velocity Solana Memes (PumpSwap / Meteora DAMM v2)
-  { mint: "6AJcP7wuLwmRYLBNbi825wgguaW31BEjosH56145pump", symbol: "VINE", name: "Vine Coin", category: "latest_meme", dexId: "pumpswap", coingeckoId: "vine", priceUsd: 0.165, marketCapUsd: 165_000_000, liquidityUsd: 8_400_000, volume24hUsd: 94_000_000, txns24h: 34200, ageHours: 16400, c24: 18.4, c7: 39.2, c30: 76.5, c90: 142.0, cmtd: 26.8, cytd: 198.0 },
-  { mint: "FeR8vbqNRSUD5NtXAj2n3j1dAHkZHfyDktKuLXD4pump", symbol: "JELLYJELLY", name: "jelly-my-jelly", category: "latest_meme", dexId: "pumpswap", coingeckoId: "jelly-my-jelly", priceUsd: 0.048, marketCapUsd: 48_000_000, liquidityUsd: 3_600_000, volume24hUsd: 42_000_000, txns24h: 24900, ageHours: 16200, c24: 22.6, c7: 48.1, c30: 84.0, c90: 156.0, cmtd: 31.2, cytd: 184.0 },
-  { mint: "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2", symbol: "TROLL", name: "TROLL (Solana)", category: "latest_meme", dexId: "pumpswap", coingeckoId: "troll-2", priceUsd: 0.029, marketCapUsd: 29_000_000, liquidityUsd: 2_100_000, volume24hUsd: 24_500_000, txns24h: 19400, ageHours: 5400, c24: 31.4, c7: 64.8, c30: 118.2, c90: 210.0, cmtd: 42.5, cytd: 285.0 },
-  { mint: "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk", symbol: "USELESS", name: "Useless Coin", category: "latest_meme", dexId: "pumpswap", coingeckoId: "useless-coin-3", priceUsd: 0.064, marketCapUsd: 64_000_000, liquidityUsd: 4_100_000, volume24hUsd: 38_000_000, txns24h: 22600, ageHours: 4800, c24: 19.7, c7: 44.3, c30: 92.6, c90: 178.0, cmtd: 29.4, cytd: 240.0 },
-  { mint: "DitHyRMQiSDhn5cnKMJV2CDDt6sVct96YrECiM49pump", symbol: "HOUSE", name: "Housecoin", category: "latest_meme", dexId: "pumpswap", coingeckoId: "housecoin", priceUsd: 0.052, marketCapUsd: 52_000_000, liquidityUsd: 3_200_000, volume24hUsd: 31_000_000, txns24h: 18700, ageHours: 5200, c24: 14.9, c7: 33.7, c30: 69.4, c90: 134.0, cmtd: 21.6, cytd: 176.0 },
-  { mint: "DtR4D9FtVoTX2569gaL837ZgrB6wNjj6tkmnX9Rdk9B2", symbol: "AURA", name: "aura", category: "latest_meme", dexId: "pumpswap", coingeckoId: "aura-on-sol", priceUsd: 0.071, marketCapUsd: 68_500_000, liquidityUsd: 3_900_000, volume24hUsd: 27_400_000, txns24h: 16800, ageHours: 4200, c24: 12.1, c7: 29.5, c30: 61.8, c90: 118.5, cmtd: 18.2, cytd: 162.0 },
-  { mint: "FjPKUGnF5zBpdEv18gT8FJCtxh3MKrFkoeYekgYr1win", symbol: "1WIN", name: "1WIN Token", category: "latest_meme", dexId: "meteora-damm-v2", coingeckoId: "1win-token", specimenSlug: "specimen-c-lp-choreography", priceUsd: 0.032, marketCapUsd: 32_000_000, liquidityUsd: 1_240_000, volume24hUsd: 18_600_000, txns24h: 14100, ageHours: 1480, c24: -4.6, c7: 8.2, c30: 21.5, c90: 44.0, cmtd: 5.8, cytd: 62.0 },
+  { mint: "6AJcP7wuLwmRYLBNbi825wgguaW31BEjosH56145pump", symbol: "VINE", name: "Vine Coin", category: "og_meme", dexId: "pumpswap", coingeckoId: "vine", priceUsd: 0.165, marketCapUsd: 165_000_000, liquidityUsd: 8_400_000, volume24hUsd: 94_000_000, txns24h: 34200, ageHours: 16400, c24: 18.4, c7: 39.2, c30: 76.5, c90: 142.0, cmtd: 26.8, cytd: 198.0 },
+  { mint: "FeR8vbqNRSUD5NtXAj2n3j1dAHkZHfyDktKuLXD4pump", symbol: "JELLYJELLY", name: "jelly-my-jelly", category: "og_meme", dexId: "pumpswap", coingeckoId: "jelly-my-jelly", priceUsd: 0.048, marketCapUsd: 48_000_000, liquidityUsd: 3_600_000, volume24hUsd: 42_000_000, txns24h: 24900, ageHours: 16200, c24: 22.6, c7: 48.1, c30: 84.0, c90: 156.0, cmtd: 31.2, cytd: 184.0 },
+  { mint: "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2", symbol: "TROLL", name: "TROLL (Solana)", category: "og_meme", dexId: "pumpswap", coingeckoId: "troll-2", priceUsd: 0.029, marketCapUsd: 29_000_000, liquidityUsd: 2_100_000, volume24hUsd: 24_500_000, txns24h: 19400, ageHours: 5400, c24: 31.4, c7: 64.8, c30: 118.2, c90: 210.0, cmtd: 42.5, cytd: 285.0 },
+  { mint: "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk", symbol: "USELESS", name: "Useless Coin", category: "og_meme", dexId: "pumpswap", coingeckoId: "useless-coin-3", priceUsd: 0.064, marketCapUsd: 64_000_000, liquidityUsd: 4_100_000, volume24hUsd: 38_000_000, txns24h: 22600, ageHours: 4800, c24: 19.7, c7: 44.3, c30: 92.6, c90: 178.0, cmtd: 29.4, cytd: 240.0 },
+  { mint: "DitHyRMQiSDhn5cnKMJV2CDDt6sVct96YrECiM49pump", symbol: "HOUSE", name: "Housecoin", category: "og_meme", dexId: "pumpswap", coingeckoId: "housecoin", priceUsd: 0.052, marketCapUsd: 52_000_000, liquidityUsd: 3_200_000, volume24hUsd: 31_000_000, txns24h: 18700, ageHours: 5200, c24: 14.9, c7: 33.7, c30: 69.4, c90: 134.0, cmtd: 21.6, cytd: 176.0 },
+  { mint: "DtR4D9FtVoTX2569gaL837ZgrB6wNjj6tkmnX9Rdk9B2", symbol: "AURA", name: "aura", category: "og_meme", dexId: "pumpswap", coingeckoId: "aura-on-sol", priceUsd: 0.071, marketCapUsd: 68_500_000, liquidityUsd: 3_900_000, volume24hUsd: 27_400_000, txns24h: 16800, ageHours: 4200, c24: 12.1, c7: 29.5, c30: 61.8, c90: 118.5, cmtd: 18.2, cytd: 162.0 },
+  { mint: "FjPKUGnF5zBpdEv18gT8FJCtxh3MKrFkoeYekgYr1win", symbol: "1WIN", name: "1WIN Token", category: "og_meme", dexId: "meteora-damm-v2", coingeckoId: "1win-token", specimenSlug: "specimen-c-lp-choreography", priceUsd: 0.032, marketCapUsd: 32_000_000, liquidityUsd: 1_240_000, volume24hUsd: 18_600_000, txns24h: 14100, ageHours: 1480, c24: -4.6, c7: 8.2, c30: 21.5, c90: 44.0, cmtd: 5.8, cytd: 62.0 },
   { mint: "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv", symbol: "ՍЅᎠТ", name: "Unicode USDT Homoglyph", category: "latest_meme", dexId: "meteora-damm-v2", coingeckoId: null, specimenSlug: "specimen-b-wash-ring", priceUsd: 0.86, marketCapUsd: 477_540_000, liquidityUsd: 477_540_000, volume24hUsd: 58_497_615, txns24h: 19200, ageHours: 168, c24: 0.1, c7: 0.4, c30: 0.6, c90: 0.6, cmtd: 0.2, cytd: 0.6 },
-  { mint: "3B5wuUrMEi5yATD7on46hKfej3pfmd7t1RKgrsN3pump", symbol: "BILLY", name: "Billy", category: "latest_meme", dexId: "pumpswap", coingeckoId: "billy", priceUsd: 0.024, marketCapUsd: 24_000_000, liquidityUsd: 2_300_000, volume24hUsd: 11_800_000, txns24h: 9400, ageHours: 21500, c24: 7.3, c7: 16.2, c30: 32.4, c90: 66.8, cmtd: 10.9, cytd: 94.0 },
-  { mint: "5LafQUrVco6o7KMz42eqVEJ9LW31StPyGjeeu5sKoMtA", symbol: "MUMU", name: "Mumu the Bull", category: "latest_meme", dexId: "raydium", coingeckoId: "mumu-the-bull-3", priceUsd: 0.000019, marketCapUsd: 44_200_000, liquidityUsd: 3_100_000, volume24hUsd: 13_400_000, txns24h: 8900, ageHours: 23900, c24: 5.4, c7: 12.9, c30: 26.3, c90: 54.1, cmtd: 8.6, cytd: 88.2 },
-  { mint: "25hAyBQfoDhfWx9ay6rarbgvWGwDdNqcHsXS3jQ3mTDJ", symbol: "MANEKI", name: "MANEKI", category: "latest_meme", dexId: "raydium", coingeckoId: "maneki", priceUsd: 0.0041, marketCapUsd: 36_400_000, liquidityUsd: 2_800_000, volume24hUsd: 10_600_000, txns24h: 7800, ageHours: 23100, c24: 3.8, c7: 9.1, c30: 19.5, c90: 40.2, cmtd: 6.2, cytd: 63.4 },
-  { mint: "5SVG3T9CNQsm2kEwzbRq6hASqh1oGfjqTtLXYUibpump", symbol: "SIGMA", name: "SIGMA", category: "latest_meme", dexId: "pumpswap", coingeckoId: "sigma", priceUsd: 0.038, marketCapUsd: 34_200_000, liquidityUsd: 2_400_000, volume24hUsd: 12_900_000, txns24h: 9200, ageHours: 19400, c24: 9.4, c7: 20.8, c30: 43.1, c90: 85.4, cmtd: 14.1, cytd: 126.5 },
-  { mint: "8Ki8DpuWNxu9VsS3kQbarsCWMcFGWkzzA8pUPto9zBd5", symbol: "LOCKIN", name: "LOCK IN", category: "latest_meme", dexId: "raydium", coingeckoId: "lock-in", priceUsd: 0.031, marketCapUsd: 30_800_000, liquidityUsd: 1_950_000, volume24hUsd: 9_800_000, txns24h: 7400, ageHours: 21200, c24: 6.7, c7: 15.4, c30: 31.8, c90: 62.0, cmtd: 10.2, cytd: 96.8 },
-  { mint: "Fch1oixTPri8zxBnmdCEADoJW2toyFHxqDZacQkwdvSP", symbol: "HARAMBE", name: "Harambe on Solana", category: "latest_meme", dexId: "raydium", coingeckoId: "harambe-on-solana", priceUsd: 0.018, marketCapUsd: 18_000_000, liquidityUsd: 1_750_000, volume24hUsd: 5_900_000, txns24h: 4800, ageHours: 25600, c24: 2.9, c7: 7.2, c30: 16.4, c90: 34.5, cmtd: 4.9, cytd: 52.3 },
-  { mint: "4Cnk9EPnW5ixfLZatCPJjDB1PUtcRpVVzTQukm9epump", symbol: "DADDY", name: "DADDY TATE", category: "latest_meme", dexId: "pumpswap", coingeckoId: "daddy-tate", priceUsd: 0.056, marketCapUsd: 33_600_000, liquidityUsd: 2_600_000, volume24hUsd: 11_400_000, txns24h: 8200, ageHours: 21800, c24: 4.5, c7: 10.6, c30: 22.9, c90: 47.1, cmtd: 7.2, cytd: 71.5 },
-  { mint: "2qDstBuxtqWD2cC74ZfpfFPoLnRDf5697A6x7j32pump", symbol: "MINI", name: "mini", category: "latest_meme", dexId: "pumpswap", coingeckoId: "mini", priceUsd: 0.022, marketCapUsd: 19_400_000, liquidityUsd: 1_620_000, volume24hUsd: 7_200_000, txns24h: 6100, ageHours: 20800, c24: 5.8, c7: 13.1, c30: 28.4, c90: 57.2, cmtd: 8.9, cytd: 84.6 },
+  { mint: "3B5wuUrMEi5yATD7on46hKfej3pfmd7t1RKgrsN3pump", symbol: "BILLY", name: "Billy", category: "og_meme", dexId: "pumpswap", coingeckoId: "billy", priceUsd: 0.024, marketCapUsd: 24_000_000, liquidityUsd: 2_300_000, volume24hUsd: 11_800_000, txns24h: 9400, ageHours: 21500, c24: 7.3, c7: 16.2, c30: 32.4, c90: 66.8, cmtd: 10.9, cytd: 94.0 },
+  { mint: "5LafQUrVco6o7KMz42eqVEJ9LW31StPyGjeeu5sKoMtA", symbol: "MUMU", name: "Mumu the Bull", category: "og_meme", dexId: "raydium", coingeckoId: "mumu-the-bull-3", priceUsd: 0.000019, marketCapUsd: 44_200_000, liquidityUsd: 3_100_000, volume24hUsd: 13_400_000, txns24h: 8900, ageHours: 23900, c24: 5.4, c7: 12.9, c30: 26.3, c90: 54.1, cmtd: 8.6, cytd: 88.2 },
+  { mint: "25hAyBQfoDhfWx9ay6rarbgvWGwDdNqcHsXS3jQ3mTDJ", symbol: "MANEKI", name: "MANEKI", category: "og_meme", dexId: "raydium", coingeckoId: "maneki", priceUsd: 0.0041, marketCapUsd: 36_400_000, liquidityUsd: 2_800_000, volume24hUsd: 10_600_000, txns24h: 7800, ageHours: 23100, c24: 3.8, c7: 9.1, c30: 19.5, c90: 40.2, cmtd: 6.2, cytd: 63.4 },
+  { mint: "5SVG3T9CNQsm2kEwzbRq6hASqh1oGfjqTtLXYUibpump", symbol: "SIGMA", name: "SIGMA", category: "og_meme", dexId: "pumpswap", coingeckoId: "sigma", priceUsd: 0.038, marketCapUsd: 34_200_000, liquidityUsd: 2_400_000, volume24hUsd: 12_900_000, txns24h: 9200, ageHours: 19400, c24: 9.4, c7: 20.8, c30: 43.1, c90: 85.4, cmtd: 14.1, cytd: 126.5 },
+  { mint: "8Ki8DpuWNxu9VsS3kQbarsCWMcFGWkzzA8pUPto9zBd5", symbol: "LOCKIN", name: "LOCK IN", category: "og_meme", dexId: "raydium", coingeckoId: "lock-in", priceUsd: 0.031, marketCapUsd: 30_800_000, liquidityUsd: 1_950_000, volume24hUsd: 9_800_000, txns24h: 7400, ageHours: 21200, c24: 6.7, c7: 15.4, c30: 31.8, c90: 62.0, cmtd: 10.2, cytd: 96.8 },
+  { mint: "Fch1oixTPri8zxBnmdCEADoJW2toyFHxqDZacQkwdvSP", symbol: "HARAMBE", name: "Harambe on Solana", category: "og_meme", dexId: "raydium", coingeckoId: "harambe-on-solana", priceUsd: 0.018, marketCapUsd: 18_000_000, liquidityUsd: 1_750_000, volume24hUsd: 5_900_000, txns24h: 4800, ageHours: 25600, c24: 2.9, c7: 7.2, c30: 16.4, c90: 34.5, cmtd: 4.9, cytd: 52.3 },
+  { mint: "4Cnk9EPnW5ixfLZatCPJjDB1PUtcRpVVzTQukm9epump", symbol: "DADDY", name: "DADDY TATE", category: "og_meme", dexId: "pumpswap", coingeckoId: "daddy-tate", priceUsd: 0.056, marketCapUsd: 33_600_000, liquidityUsd: 2_600_000, volume24hUsd: 11_400_000, txns24h: 8200, ageHours: 21800, c24: 4.5, c7: 10.6, c30: 22.9, c90: 47.1, cmtd: 7.2, cytd: 71.5 },
+  { mint: "2qDstBuxtqWD2cC74ZfpfFPoLnRDf5697A6x7j32pump", symbol: "MINI", name: "mini", category: "og_meme", dexId: "pumpswap", coingeckoId: "mini", priceUsd: 0.022, marketCapUsd: 19_400_000, liquidityUsd: 1_620_000, volume24hUsd: 7_200_000, txns24h: 6100, ageHours: 20800, c24: 5.8, c7: 13.1, c30: 28.4, c90: 57.2, cmtd: 8.9, cytd: 84.6 },
 ];
 
 function seedToExplorerToken(row: SeedRow): ExplorerToken {
@@ -319,10 +321,13 @@ export class MemeExplorerService {
       // Fallback to curated baseline silently
     }
 
-    // 2. Live latest / trending Solana meme pools via CoinGecko megafilter
+    // 2. Live latest Solana meme pools (<= 30d old) via CoinGecko megafilter + new_pools
+    const liveLatestUrls = [
+      "https://pro-api.coingecko.com/api/v3/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=15000&h24_volume_usd_min=25000&sort=pool_created_at_desc&include=base_token,dex&page=1",
+      "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/new_pools?include=base_token,dex&page=1",
+    ];
+    for (const latestUrl of liveLatestUrls) {
     try {
-      const latestUrl =
-        "https://pro-api.coingecko.com/api/v3/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=25000&h24_volume_usd_min=50000&sort=pool_created_at_desc&include=base_token,dex&page=1";
       const res = await fetch(latestUrl, { headers });
       if (res.ok) {
         const payload = (await res.json()) as any;
@@ -395,6 +400,7 @@ export class MemeExplorerService {
     } catch {
       // Fallback to curated baseline silently
     }
+    }
 
     return [...byMint.values()];
   }
@@ -410,6 +416,7 @@ export class MemeExplorerService {
     const window = query.window ?? "24h";
     const tab = query.tab ?? "og";
     const sort = query.sort ?? (tab === "latest" ? "age" : "mcap");
+    const sortDir: ExplorerSortDir = query.sortDir ?? (sort === "age" ? "asc" : "desc");
     const minMcap = Math.max(0, query.minMcap ?? 0);
     const minLiquidity = Math.max(0, query.minLiquidity ?? 0);
     const minVolume = Math.max(0, query.minVolume ?? 0);
@@ -424,7 +431,7 @@ export class MemeExplorerService {
       if (isExcludedExplorerToken(t)) return false;
       if (tab === "og_memes" && t.category !== "og_meme" && t.category !== "ai_meme" && !q) return false;
       if (tab === "og" && t.category === "latest_meme" && !q) return false;
-      if (tab === "latest" && t.category !== "latest_meme" && !q) return false;
+      if (tab === "latest" && (t.ageHours > 720 || (t.category !== "latest_meme" && t.ageHours > 720))) return false;
       if (t.marketCapUsd < minMcap) return false;
       if (t.liquidityUsd < minLiquidity) return false;
       if (t.volume24hUsd < minVolume) return false;
@@ -436,22 +443,31 @@ export class MemeExplorerService {
       return true;
     });
 
+    const dirSign = sortDir === "asc" ? 1 : -1;
     filtered = [...filtered].sort((a, b) => {
+      let cmp = 0;
       switch (sort) {
         case "volume":
-          return b.volume24hUsd - a.volume24hUsd;
+          cmp = a.volume24hUsd - b.volume24hUsd;
+          break;
         case "liquidity":
-          return b.liquidityUsd - a.liquidityUsd;
+          cmp = a.liquidityUsd - b.liquidityUsd;
+          break;
         case "change":
-          return (b.changes[window] ?? 0) - (a.changes[window] ?? 0);
+          cmp = (a.changes[window] ?? 0) - (b.changes[window] ?? 0);
+          break;
         case "age":
-          return a.ageHours - b.ageHours;
+          cmp = a.ageHours - b.ageHours;
+          break;
         case "activity":
-          return b.txns24h - a.txns24h;
+          cmp = a.txns24h - b.txns24h;
+          break;
         case "mcap":
         default:
-          return b.marketCapUsd - a.marketCapUsd;
+          cmp = a.marketCapUsd - b.marketCapUsd;
+          break;
       }
+      return cmp * dirSign;
     });
 
     return {
