@@ -343,7 +343,7 @@ export class GraphCanvasController {
     }
 
     // Central Pool Core in LP lens
-    if (this.lens === "lp" && this.graph) {
+    if (this.lens === "lp" && this.graph && this.nodes.length > 0) {
       if (activeBucketWallets) {
         for (const node of this.nodes) {
           if (!activeBucketWallets.has(node.id)) continue;
@@ -450,10 +450,17 @@ export class GraphCanvasController {
       const inCluster = !this.selectedClusterId || node.clusterId === this.selectedClusterId;
       const inBucket = !activeBucketWallets || activeBucketWallets.has(node.id);
 
+      const hasWashActors =
+        (this.graph?.metrics?.washActorCount ?? 0) > 0 ||
+        (this.graph?.metrics?.anomalousVolumeUsd ?? 0) >= 1;
+      const hasLpEvents = (this.graph?.metrics?.lpEventCount ?? 0) > 0;
+
       let alpha = 1;
       if (!inCluster) alpha = 0.14;
-      if (this.lens === "lp" && activeBucketWallets && !inBucket) alpha = 0.18;
-      if (this.lens === "wash" && node.anomalousTxCount === 0 && !isSelected) alpha = 0.12;
+      if (this.lens === "lp" && hasLpEvents && activeBucketWallets && !inBucket) alpha = 0.18;
+      if (this.lens === "wash" && node.anomalousTxCount === 0 && !isSelected) {
+        alpha = hasWashActors ? 0.12 : 0.78;
+      }
 
       const isWashHit = this.lens === "wash" && node.anomalousTxCount > 0;
       const isLpHit = this.lens === "lp" && activeBucketWallets && inBucket;
