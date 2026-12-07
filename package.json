@@ -1,0 +1,22 @@
+{
+  "name": "deepsight",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bubblemaps-style behavioral analytics for Solana powered by hidden CoinGecko Analyst+ API signals.",
+  "type": "module",
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "smoke": "npm run build && node dist/src/smoke.js",
+    "discover": "npm run build && node dist/src/discover.js"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}
