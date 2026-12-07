@@ -2,6 +2,7 @@ import { fmtPct, fmtUsd, GraphCanvasController } from "./graph-engine.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
+  bindGlassSearch,
   bindGlassSelect,
   bindGlassTabs,
   bindGlobalGlassSearchClear,
@@ -104,7 +105,8 @@ const appState = {
   explorerLiveMint: null,
   activeGraph: null,
   canvasCtrl: null,
-  memeTab: "og",
+  memeTab: "top",
+  searchCatalog: [],
   memeWindow: "24h",
   memeQuery: "",
   memeMinMcap: "0",
@@ -143,6 +145,88 @@ async function fetchLiveMint(mint) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
+}
+
+async function ensureSearchCatalog() {
+  if (appState.searchCatalog.length > 0) return appState.searchCatalog;
+  try {
+    const res = await fetch("/api/explorer/tokens?tab=all&limit=100").then((r) => r.json());
+    appState.searchCatalog = res.tokens || [];
+  } catch (_) {}
+  return appState.searchCatalog;
+}
+
+function buildSearchLayers(includePages = true) {
+  const tokenItems = (appState.searchCatalog || []).map((t) => ({
+    value: t.mint,
+    label: t.symbol,
+    description: `${t.name} · ${t.dexId}`,
+    keywords: [t.name, t.mint, t.dexId],
+    href: tokenBubbleUrl(t.mint),
+  }));
+  const specimenItems = [
+    { value: "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn", label: "PUMP", description: "Ghost & Shadow Cabal Specimen", keywords: ["ghost", "cabal", "pumpswap"], href: tokenBubbleUrl("pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn", "ghost") },
+    { value: "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv", label: "ՍЅᎠТ", description: "Anomalous Wash-Ring Specimen", keywords: ["usdt", "wash", "meteora"], href: tokenBubbleUrl("8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv", "wash") },
+    { value: "FjPKUGnF5zBpdEv18gT8FJCtxh3MKrFkoeYekgYr1win", label: "1WIN", description: "LP Choreography & Overhang Specimen", keywords: ["lp", "overhang", "meteora"], href: tokenBubbleUrl("FjPKUGnF5zBpdEv18gT8FJCtxh3MKrFkoeYekgYr1win", "lp") },
+  ];
+  const layers = [
+    { value: "tokens", label: "Tokens", icon: ICONS.tokens, items: tokenItems },
+    { value: "specimens", label: "Specimens", icon: ICONS.specimens, items: specimenItems },
+  ];
+  if (includePages) {
+    layers.push({
+      value: "pages",
+      label: "Pages",
+      icon: ICONS.overview,
+      items: [...MAIN_NAV, ...FOOTER_NAV].map((p) => ({
+        value: p.href,
+        label: p.label,
+        description: p.href,
+        href: p.href,
+      })),
+    });
+  }
+  return layers;
+}
+
+function bindSiteGlassSearch(inputId, { includePages = true, showDroplets = true, onQueryChange = null } = {}) {
+  const attach = () => {
+    bindGlassSearch(rootEl, inputId, {
+      layers: buildSearchLayers(includePages),
+      showDroplets,
+      onQueryChange,
+      onSelect: (item) => {
+        if (item.href) navigate(item.href);
+      },
+      onSubmitRaw: (val) => {
+        if (isSolanaMint(val)) {
+          navigate(tokenBubbleUrl(val));
+          return;
+        }
+        const match = (appState.searchCatalog || []).find(
+          (t) => t.symbol.toLowerCase() === val.toLowerCase() || t.name.toLowerCase() === val.toLowerCase()
+        );
+        if (match) {
+          navigate(tokenBubbleUrl(match.mint));
+          return;
+        }
+        const pageMatch = [...MAIN_NAV, ...FOOTER_NAV].find((p) =>
+          p.label.toLowerCase().includes(val.toLowerCase())
+        );
+        if (pageMatch) navigate(pageMatch.href);
+      },
+    });
+  };
+
+  if (appState.searchCatalog.length > 0) {
+    attach();
+  } else {
+    attach();
+    ensureSearchCatalog().then(() => {
+      // Refresh layers once catalog finishes loading if input still exists
+      if (document.getElementById(inputId)) attach();
+    });
+  }
 }
 
 function navigate(path) {
@@ -676,6 +760,10 @@ function renderAppShell(pathname, contentHtml) {
         : ""
     }
   `;
+  bindSiteGlassSearch("desktop-side-search", { includePages: true, showDroplets: false });
+  if (appState.mobileDrawerOpen) {
+    bindSiteGlassSearch("mobile-side-search", { includePages: true, showDroplets: false });
+  }
 }
 
 function toggleSidebarInPlace(forceExpand = false) {
@@ -700,7 +788,7 @@ async function renderOverviewPage() {
   renderAppShell("/app/overview", `<div class="page-header-card"><h1 class="page-header-title">Loading overview…</h1></div>`);
   const [[pump, wash, win], memeRes] = await Promise.all([
     fetchAllSpecimens(),
-    fetch("/api/explorer/tokens?tab=og&window=24h&limit=8").then((r) => r.json()).catch(() => ({ tokens: [] })),
+    fetch("/api/explorer/tokens?tab=og_memes&window=24h&limit=8").then((r) => r.json()).catch(() => ({ tokens: [] })),
   ]);
   const quickMemes = memeRes.tokens || [];
 
@@ -836,11 +924,7 @@ async function renderOverviewPage() {
 
   renderAppShell("/app/overview", html);
 
-  document.getElementById("overview-scan-form")?.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const val = document.getElementById("overview-mint-input")?.value.trim();
-    if (val) navigate(tokenBubbleUrl(val));
-  });
+  bindSiteGlassSearch("overview-mint-input", { includePages: true, showDroplets: true });
 }
 
 async function renderTokenBubblePage(mint) {
@@ -1237,11 +1321,7 @@ async function renderTokenBubblePage(mint) {
     ctrl.physicsRunning = !ctrl.physicsRunning;
     ev.target.textContent = ctrl.physicsRunning ? "Pause" : "Resume";
   });
-  document.getElementById("explorer-mint-form")?.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const val = document.getElementById("explorer-mint-input")?.value.trim();
-    if (val) navigate(tokenBubbleUrl(val));
-  });
+  bindSiteGlassSearch("explorer-mint-input", { includePages: false, showDroplets: false });
 
   syncLensUI(lensParam);
 }
@@ -1465,12 +1545,12 @@ async function renderMemeExplorerPage() {
         size: "md",
         value: appState.memeTab,
         options: [
-          { value: "og", label: "Top 100 OG Tokens" },
-          { value: "latest", label: "Latest Solana Memes" },
+          { value: "top", label: "Top Tokens" },
+          { value: "og_memes", label: "OG Memes" },
+          { value: "latest", label: "Latest Memes" },
           { value: "traders", label: "Top Traders" },
         ],
       })}
-      <a href="/app/specimens" data-link class="pill-btn">View Golden Specimens ↗</a>
     </div>
 
     <section class="section-card">
@@ -1756,19 +1836,16 @@ async function renderMemeExplorerPage() {
   });
 
   let searchTimer = null;
-  document.getElementById("meme-search-input")?.addEventListener("input", (ev) => {
-    appState.memeQuery = ev.target.value;
-    appState.memePage = 1;
-    appState.tradersPage = 1;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(loadFeed, 140);
-  });
-  document.getElementById("meme-search-form")?.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const val = document.getElementById("meme-search-input")?.value.trim();
-    if (val && isSolanaMint(val)) {
-      navigate(tokenBubbleUrl(val));
-    }
+  bindSiteGlassSearch("meme-search-input", {
+    includePages: false,
+    showDroplets: false,
+    onQueryChange: (q) => {
+      appState.memeQuery = q;
+      appState.memePage = 1;
+      appState.tradersPage = 1;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadFeed, 140);
+    },
   });
 
   await loadFeed();
