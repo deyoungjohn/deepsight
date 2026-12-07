@@ -1,4 +1,6 @@
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 import { loadLocalEnv } from "./env.js";
 import { DeepsightAnalyzer } from "./liveAnalyzer.js";
 
@@ -6,6 +8,14 @@ loadLocalEnv();
 
 const PORT = Number(process.env.PORT ?? "8787");
 const analyzer = new DeepsightAnalyzer();
+
+const STATIC_MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+};
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, {
@@ -18,7 +28,27 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
   res.end(JSON.stringify(body));
 }
 
-export function createApiServer(customAnalyzer = analyzer): http.Server {
+function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: string): boolean {
+  const targetRel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  if (targetRel.includes("..")) return false;
+  const fullPath = path.join(publicDir, targetRel);
+  if (!fullPath.startsWith(publicDir) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    return false;
+  }
+  const ext = path.extname(fullPath).toLowerCase();
+  const mime = STATIC_MIME[ext] ?? "application/octet-stream";
+  res.writeHead(200, {
+    "Content-Type": mime,
+    "Cache-Control": "public, max-age=60",
+  });
+  res.end(fs.readFileSync(fullPath));
+  return true;
+}
+
+export function createApiServer(
+  customAnalyzer = analyzer,
+  publicDir = path.resolve(process.cwd(), "public")
+): http.Server {
   return http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
@@ -80,6 +110,10 @@ export function createApiServer(customAnalyzer = analyzer): http.Server {
         return;
       }
 
+      if (tryServeStatic(res, pathname, publicDir)) {
+        return;
+      }
+
       sendJson(res, 404, { error: "Not found" });
     } catch (err) {
       const message = (err as Error).message || "Internal server error";
@@ -89,7 +123,6 @@ export function createApiServer(customAnalyzer = analyzer): http.Server {
   });
 }
 
-// Start listening when invoked directly
 const isDirectRun =
   process.argv[1] &&
   (process.argv[1].endsWith("/server.js") || process.argv[1].endsWith("\\server.js"));
@@ -97,6 +130,6 @@ const isDirectRun =
 if (isDirectRun) {
   const server = createApiServer();
   server.listen(PORT, () => {
-    console.log(`Deepsight API listening on http://localhost:${PORT} (Data by CoinGecko API)`);
+    console.log(`Deepsight app listening on http://localhost:${PORT} (Data by CoinGecko API)`);
   });
 }
