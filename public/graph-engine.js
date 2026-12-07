@@ -124,7 +124,7 @@ export class GraphCanvasController {
       if (n.y - pad < minY) minY = n.y - pad;
       if (n.y + pad > maxY) maxY = n.y + pad;
     }
-    if (this.lens === "lp") {
+    if (this.lens === "lp" && this.nodes.length > 0) {
       minX = Math.min(minX, -70);
       maxX = Math.max(maxX, 70);
       minY = Math.min(minY, -70);
