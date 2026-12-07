@@ -2234,3 +2234,102 @@ html[data-theme="light"] {
   opacity: 1;
   transform: scale(1);
 }
+
+/* ==========================================================================
+   REBUILT PER-TOKEN BUBBLE EXPLORER (/app/bubble/<token-contract>)
+   ========================================================================== */
+
+.bubble-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  transition: color 150ms var(--ease-out);
+}
+
+.bubble-breadcrumb:hover {
+  color: var(--accent-text);
+}
+
+.bubble-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.contract-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.contract-copy-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.bubble-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bubble-kpi-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bubble-kpi-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.bubble-kpi-val {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bubble-kpi-sub {
+  font-size: 0.72rem;
+  color: var(--text-subtle);
+}
+
+.explorer-mint-search {
+  max-width: 300px;
+  flex: 0 1 300px;
+}
+
+.bubble-canvas-viewport {
+  height: 540px;
+}
+
+@media (max-width: 960px) {
+  .bubble-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bubble-canvas-viewport {
+    height: 440px;
+  }
+}

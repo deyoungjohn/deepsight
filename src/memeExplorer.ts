@@ -59,6 +59,42 @@ export function parseExplorerWindow(raw: string | null): ExplorerWindow {
   return "24h";
 }
 
+
+const EXCLUDED_MINTS = new Set([
+  "So11111111111111111111111111111111111111112", // wSOL
+  "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", // mSOL
+  "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", // JitoSOL
+  "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1", // bSOL
+  "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v", // jupSOL
+  "BNso1VUJnh4zcfpZa6986Ea66P6TCp59hvtNJ8b1X85", // BNSOL
+  "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm", // INF
+]);
+
+const EXCLUDED_SYMBOLS = new Set([
+  "SOL", "WSOL", "MSOL", "JITOSOL", "BSOL", "JUPSOL", "BNSOL", "STSOL", "INF", "DSOL", "HSOL",
+  "TSLAX", "NVDAX", "AAPLX", "MSFTX", "AMZNX", "METAX", "GOOGLX", "COINX", "SPYX", "QQQX",
+  "MSTRX", "HOODX", "CRCLX", "GLDX", "SLVX", "NFLXX", "PLTRX", "INTCX", "AMDX", "BRK.BX",
+]);
+
+const STOCK_NAME_RE = /\b(xstock|xstocks|tokenized\s+stock|backed\s+|stock\s+token|equity\s+token|s&p\s*500|nasdaq\s*100)\b/i;
+
+export function isExcludedExplorerToken(token: {
+  mint?: string;
+  symbol?: string;
+  name?: string;
+  coingeckoId?: string | null;
+}): boolean {
+  const mint = (token.mint ?? "").trim();
+  const sym = (token.symbol ?? "").trim().toUpperCase();
+  const name = (token.name ?? "").trim();
+  const cg = (token.coingeckoId ?? "").trim().toLowerCase();
+  if (EXCLUDED_MINTS.has(mint)) return true;
+  if (EXCLUDED_SYMBOLS.has(sym)) return true;
+  if (sym === "SOL" || sym.endsWith("SOL") && sym.length <= 7 && (name.toLowerCase().includes("staked sol") || cg.includes("staked-sol"))) return true;
+  if (STOCK_NAME_RE.test(name) || cg.includes("xstock") || cg.includes("backed-")) return true;
+  return false;
+}
+
 function toNum(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && v.trim() !== "") {
@@ -153,6 +189,24 @@ const CURATED_SOLANA_TOKENS: SeedRow[] = [
   { mint: "mb1eu7TzEc71KxDpsmsKoucSSuuoGLv1drys1oP2jh6", symbol: "MOBILE", name: "Helium Mobile", category: "solana_og", dexId: "orca", coingeckoId: "helium-mobile", priceUsd: 0.0014, marketCapUsd: 128_000_000, liquidityUsd: 5_400_000, volume24hUsd: 9_200_000, txns24h: 6300, ageHours: 31200, c24: 2.5, c7: 6.8, c30: 15.2, c90: 33.6, cmtd: 4.4, cytd: 52.1 },
   { mint: "CLoUDKc4Ane7HeQcPpE3YHnznRxhMimJ4MyaUqyHFzAu", symbol: "CLOUD", name: "Sanctum", category: "solana_og", dexId: "meteora-damm-v2", coingeckoId: "sanctum-2", priceUsd: 0.34, marketCapUsd: 61_200_000, liquidityUsd: 8_900_000, volume24hUsd: 16_400_000, txns24h: 8100, ageHours: 20900, c24: 3.3, c7: 8.7, c30: 19.8, c90: 41.5, cmtd: 6.1, cytd: 68.4 },
 
+  // Additional Solana Ecosystem, DeFi, DePIN, Infrastructure & Gaming Tokens (No SOL, No Stocks)
+  { mint: "StepAscQoEioFxxWGnh2sLBDFp9d8rvKz2Yp39iDpyT", symbol: "STEP", name: "Step Finance", category: "solana_og", dexId: "raydium", coingeckoId: "step-finance", priceUsd: 0.068, marketCapUsd: 21_400_000, liquidityUsd: 2_850_000, volume24hUsd: 4_200_000, txns24h: 4100, ageHours: 49600, c24: 2.6, c7: 7.4, c30: 18.2, c90: 36.4, cmtd: 5.1, cytd: 58.2 },
+  { mint: "4LLbsb5ReP3yEtYzmXewyGjcir5uXtKFURtaEUVC2AHs", symbol: "PRCL", name: "Parcl", category: "solana_og", dexId: "orca", coingeckoId: "parcl", priceUsd: 0.24, marketCapUsd: 54_800_000, liquidityUsd: 5_900_000, volume24hUsd: 16_200_000, txns24h: 8400, ageHours: 23200, c24: 4.8, c7: 11.9, c30: 26.4, c90: 53.1, cmtd: 8.2, cytd: 79.4 },
+  { mint: "METAewgxyPbgwsseH8T16a39CQ5VyVxZi9zXiDPY18m", symbol: "MPLX", name: "Metaplex", category: "solana_og", dexId: "raydium", coingeckoId: "metaplex", priceUsd: 0.31, marketCapUsd: 228_000_000, liquidityUsd: 9_400_000, volume24hUsd: 18_900_000, txns24h: 9600, ageHours: 36800, c24: 3.2, c7: 9.1, c30: 22.5, c90: 47.8, cmtd: 6.4, cytd: 74.6 },
+  { mint: "SLNDpmoWTVADgEdndyvWzroNL7zSi1dF9PC3xHGtPwp", symbol: "SLND", name: "Solend (Save)", category: "solana_og", dexId: "orca", coingeckoId: "solend", priceUsd: 0.62, marketCapUsd: 31_200_000, liquidityUsd: 4_100_000, volume24hUsd: 5_800_000, txns24h: 4900, ageHours: 44600, c24: 1.9, c7: 5.7, c30: 14.1, c90: 29.5, cmtd: 3.9, cytd: 46.8 },
+  { mint: "4vMsoUT2BWatFweudnQM1xedRLfJgJ7hswhcpz4xgBTy", symbol: "HONEY", name: "Hivemapper", category: "solana_og", dexId: "orca", coingeckoId: "hivemapper", priceUsd: 0.074, marketCapUsd: 242_000_000, liquidityUsd: 7_800_000, volume24hUsd: 12_400_000, txns24h: 7100, ageHours: 34200, c24: 4.1, c7: 10.6, c30: 24.3, c90: 49.0, cmtd: 7.3, cytd: 81.5 },
+  { mint: "iotEVVZLEywoTn1QdwNPddxPWszn3zFhEot3MfL9fns", symbol: "IOT", name: "Helium IOT", category: "solana_og", dexId: "orca", coingeckoId: "helium-iot", priceUsd: 0.0011, marketCapUsd: 38_400_000, liquidityUsd: 3_600_000, volume24hUsd: 4_900_000, txns24h: 4400, ageHours: 31800, c24: 1.7, c7: 4.9, c30: 12.6, c90: 27.1, cmtd: 3.4, cytd: 41.2 },
+  { mint: "ATLASXmbPQxBUYbxPsV97usA3fPQYEqzQBUHgiFCUsXx", symbol: "ATLAS", name: "Star Atlas", category: "solana_og", dexId: "raydium", coingeckoId: "star-atlas", priceUsd: 0.0034, marketCapUsd: 61_200_000, liquidityUsd: 5_100_000, volume24hUsd: 9_800_000, txns24h: 6500, ageHours: 46200, c24: 2.3, c7: 6.8, c30: 15.9, c90: 33.4, cmtd: 4.6, cytd: 51.0 },
+  { mint: "poLisWXnNRwC6oBu1vHiuKQzFjGL4XDSu4g9qjz9qVk", symbol: "POLIS", name: "Star Atlas DAO", category: "solana_og", dexId: "raydium", coingeckoId: "star-atlas-dao", priceUsd: 0.16, marketCapUsd: 44_800_000, liquidityUsd: 3_900_000, volume24hUsd: 6_200_000, txns24h: 4800, ageHours: 46200, c24: 1.8, c7: 5.2, c30: 13.4, c90: 28.9, cmtd: 3.7, cytd: 43.5 },
+  { mint: "9LzCMqDgTKYz9Drzqnpgee3SGa89up3a247ypMj2xrqM", symbol: "AUDIO", name: "Audius (Solana)", category: "solana_og", dexId: "orca", coingeckoId: "audius", priceUsd: 0.155, marketCapUsd: 196_000_000, liquidityUsd: 6_400_000, volume24hUsd: 14_100_000, txns24h: 6900, ageHours: 43800, c24: 2.9, c7: 7.5, c30: 17.8, c90: 37.2, cmtd: 5.3, cytd: 60.4 },
+  { mint: "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", symbol: "ORE", name: "ORE", category: "solana_og", dexId: "meteora-damm-v2", coingeckoId: "ore", priceUsd: 64.5, marketCapUsd: 34_800_000, liquidityUsd: 4_800_000, volume24hUsd: 11_600_000, txns24h: 8200, ageHours: 23400, c24: 7.4, c7: 18.2, c30: 39.6, c90: 78.5, cmtd: 12.6, cytd: 124.0 },
+  { mint: "DBRiDgJAMsM95moTzJs7M9LnkGErpbv9v6CUR1DXnUu5", symbol: "DBR", name: "deBridge", category: "solana_og", dexId: "meteora-damm-v2", coingeckoId: "debridge", priceUsd: 0.032, marketCapUsd: 57_600_000, liquidityUsd: 6_900_000, volume24hUsd: 21_400_000, txns24h: 11300, ageHours: 18800, c24: 5.1, c7: 13.7, c30: 29.4, c90: 61.2, cmtd: 9.4, cytd: 96.5 },
+  { mint: "LAYER4xPpTCb3QL8S9u41EAhAX7mhBn8Q6xMTwY2Yzc", symbol: "LAYER", name: "Solayer", category: "solana_og", dexId: "meteora-damm-v2", coingeckoId: "solayer", priceUsd: 0.88, marketCapUsd: 184_800_000, liquidityUsd: 12_400_000, volume24hUsd: 46_000_000, txns24h: 17600, ageHours: 15800, c24: 6.3, c7: 16.4, c30: 35.8, c90: 72.0, cmtd: 11.2, cytd: 118.4 },
+  { mint: "SonicxvLud67EceaEzCLRnMTBqzYUUYNr93DBkBdDES", symbol: "SONIC", name: "Sonic SVM", category: "solana_og", dexId: "meteora-damm-v2", coingeckoId: "sonic-svm", priceUsd: 0.42, marketCapUsd: 151_200_000, liquidityUsd: 9_800_000, volume24hUsd: 38_500_000, txns24h: 15400, ageHours: 16600, c24: 4.9, c7: 12.8, c30: 28.1, c90: 56.4, cmtd: 8.6, cytd: 89.2 },
+  { mint: "SENDdRQtYMWaQrBroBrJ2Q53fgVuq95CV9UPGEvpCxa", symbol: "SEND", name: "Send", category: "solana_og", dexId: "raydium", coingeckoId: "send-2", priceUsd: 0.028, marketCapUsd: 28_000_000, liquidityUsd: 2_400_000, volume24hUsd: 8_900_000, txns24h: 6400, ageHours: 20400, c24: 5.5, c7: 14.2, c30: 30.8, c90: 63.1, cmtd: 9.8, cytd: 94.0 },
+  { mint: "7EYnhQoR9YM3N7UoaKRoA44Uy8JeaZV3qyouov87awMs", symbol: "SILLY", name: "Silly Dragon", category: "og_meme", dexId: "raydium", coingeckoId: "silly-dragon", priceUsd: 0.014, marketCapUsd: 14_000_000, liquidityUsd: 1_900_000, volume24hUsd: 5_400_000, txns24h: 4600, ageHours: 26300, c24: 3.1, c7: 8.4, c30: 19.2, c90: 38.6, cmtd: 5.7, cytd: 54.0 },
+  { mint: "AZsHEMXd36Bj1EMNXhowJajpUXzrKcK57wW4ZGXVa7yR", symbol: "GUAC", name: "Guacamole", category: "og_meme", dexId: "raydium", coingeckoId: "guacamole", priceUsd: 0.000000048, marketCapUsd: 4_750_000, liquidityUsd: 1_150_000, volume24hUsd: 2_800_000, txns24h: 3400, ageHours: 31200, c24: 2.2, c7: 6.1, c30: 14.8, c90: 31.2, cmtd: 4.1, cytd: 45.6 },
+
   // Latest & High-Velocity Solana Memes (PumpSwap / Meteora DAMM v2)
   { mint: "6AJcP7wuLwmRYLBNbi825wgguaW31BEjosH56145pump", symbol: "VINE", name: "Vine Coin", category: "latest_meme", dexId: "pumpswap", coingeckoId: "vine", priceUsd: 0.165, marketCapUsd: 165_000_000, liquidityUsd: 8_400_000, volume24hUsd: 94_000_000, txns24h: 34200, ageHours: 16400, c24: 18.4, c7: 39.2, c30: 76.5, c90: 142.0, cmtd: 26.8, cytd: 198.0 },
   { mint: "FeR8vbqNRSUD5NtXAj2n3j1dAHkZHfyDktKuLXD4pump", symbol: "JELLYJELLY", name: "jelly-my-jelly", category: "latest_meme", dexId: "pumpswap", coingeckoId: "jelly-my-jelly", priceUsd: 0.048, marketCapUsd: 48_000_000, liquidityUsd: 3_600_000, volume24hUsd: 42_000_000, txns24h: 24900, ageHours: 16200, c24: 22.6, c7: 48.1, c30: 84.0, c90: 156.0, cmtd: 31.2, cytd: 184.0 },
@@ -236,10 +290,11 @@ export class MemeExplorerService {
 
     // 1. Live market enrichment for Solana meme coins (top 100 by mcap)
     try {
-      const marketUrl =
-        "https://pro-api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=solana-meme-coins&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h,7d,30d";
-      const res = await fetch(marketUrl, { headers });
-      if (res.ok) {
+      for (const category of ["solana-meme-coins", "solana-ecosystem"]) {
+        const marketUrl =
+          `https://pro-api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=${category}&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h,7d,30d`;
+        const res = await fetch(marketUrl, { headers });
+        if (!res.ok) continue;
         const rows = (await res.json()) as any[];
         if (Array.isArray(rows)) {
           for (const row of rows) {
@@ -291,6 +346,9 @@ export class MemeExplorerService {
           const token = tokenLookup.get(baseTokenId);
           const mint = token?.address || (baseTokenId.startsWith("solana_") ? baseTokenId.slice(7) : "");
           if (!mint || mint.length < 32) continue;
+          const rawSym = token?.symbol || String(attrs?.name ?? "TOKEN").split("/")[0]?.trim() || "TOKEN";
+          const rawName = token?.name || rawSym;
+          if (isExcludedExplorerToken({ mint, symbol: rawSym, name: rawName })) continue;
 
           const createdMs = attrs?.pool_created_at ? Date.parse(String(attrs.pool_created_at)) : NaN;
           const ageHours = Number.isFinite(createdMs)
@@ -363,6 +421,7 @@ export class MemeExplorerService {
     const liveEnriched = allTokens.some((t) => t.source === "live");
 
     let filtered = allTokens.filter((t) => {
+      if (isExcludedExplorerToken(t)) return false;
       if (tab === "og" && t.category === "latest_meme" && !q) return false;
       if (tab === "latest" && t.category === "solana_og" && !q) return false;
       if (t.marketCapUsd < minMcap) return false;
