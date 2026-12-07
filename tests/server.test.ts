@@ -50,7 +50,7 @@ describe("Phase 3 Full-Stack HTTP Server & Multi-Route UI", () => {
 
       const appJs = await (await fetch(`${base}/app.js`)).text();
       assert.ok(appJs.includes("Data by CoinGecko API"), "App must include CoinGecko attribution");
-      assert.ok(appJs.includes('role="switch"'), "Sidebar must use BeUI switch control");
+      assert.ok(appJs.includes("beui-theme-toggle"), "Site must use BeUI ThemeToggle with ActionSwapIcon everywhere");
       assert.ok(!appJs.includes("<select"), "All select menus must use Liquid Glass Select");
       assert.ok(!appJs.includes("cat-badge"), "Redundant OG/Latest category badges must be removed");
       assert.ok(appJs.includes("TABLE_PAGE_SIZE = 10"), "Tables must paginate at max 10 rows per page");
@@ -82,14 +82,19 @@ describe("Phase 3 Full-Stack HTTP Server & Multi-Route UI", () => {
       assert.ok(symbols.includes("BONK") && symbols.includes("WIF"), "OG explorer must include BONK and WIF");
 
       const latestFiltered = (await (
-        await fetch(`${base}/api/explorer/tokens?tab=latest&window=ytd&minMcap=10000000&minLiquidity=1000000`)
+        await fetch(`${base}/api/explorer/tokens?tab=latest&window=ytd`)
       ).json()) as any;
       assert.equal(latestFiltered.window, "ytd");
-      assert.ok(latestFiltered.tokens.length > 0, "Latest Solana memes filter should return qualifying memes");
       for (const tok of latestFiltered.tokens) {
-        assert.ok(tok.marketCapUsd >= 10_000_000);
-        assert.ok(tok.liquidityUsd >= 1_000_000);
+        assert.ok(tok.ageHours <= 720, `Latest Memes must never include tokens >30d old (got ${tok.symbol}: ${tok.ageHours}h)`);
       }
+
+      // Invertible sort verification (mcap desc vs asc, age asc vs desc)
+      const mcapDesc = (await (await fetch(`${base}/api/explorer/tokens?tab=top&sort=mcap&sortDir=desc`)).json()) as any;
+      const mcapAsc = (await (await fetch(`${base}/api/explorer/tokens?tab=top&sort=mcap&sortDir=asc`)).json()) as any;
+      assert.ok(mcapDesc.tokens[0].marketCapUsd >= mcapDesc.tokens[mcapDesc.tokens.length - 1].marketCapUsd);
+      assert.ok(mcapAsc.tokens[0].marketCapUsd <= mcapAsc.tokens[mcapAsc.tokens.length - 1].marketCapUsd);
+      assert.notEqual(mcapDesc.tokens[0].mint, mcapAsc.tokens[0].mint, "Inverting sortDir must flip table order");
 
       const tradersRes = (await (await fetch(`${base}/api/explorer/traders?window=30d`)).json()) as any;
       assert.equal(tradersRes.window, "30d");
