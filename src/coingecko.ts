@@ -255,6 +255,49 @@ export class CoinGeckoClient {
     return Array.from(byMint.values()).slice(0, limit);
   }
 
+  async getTokenTopPools(mint: string): Promise<PoolCandidate[]> {
+    const payload = await this.requestJson<any>(
+      `/onchain/networks/solana/tokens/${mint}/pools`,
+      { include: "base_token,dex", page: 1 }
+    );
+    const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
+    const included: any[] = Array.isArray(payload?.included) ? payload.included : [];
+    const tokenLookup = new Map<string, { address: string; symbol: string; name: string }>();
+    for (const item of included) {
+      if (item?.type === "token" && item?.id) {
+        tokenLookup.set(item.id, {
+          address: String(item?.attributes?.address ?? ""),
+          symbol: String(item?.attributes?.symbol ?? ""),
+          name: String(item?.attributes?.name ?? ""),
+        });
+      }
+    }
+
+    const pools: PoolCandidate[] = [];
+    for (const row of rows) {
+      const attrs = row?.attributes ?? {};
+      const rels = row?.relationships ?? {};
+      const dexId = String(rels?.dex?.data?.id ?? "unknown").toLowerCase();
+      const baseTokenId = String(rels?.base_token?.data?.id ?? "");
+      const includedToken = tokenLookup.get(baseTokenId);
+      const poolAddress = String(attrs?.address ?? "");
+      if (!poolAddress) continue;
+      const poolName = String(attrs?.name ?? "");
+      const symbolFromName = poolName.split("/")[0]?.trim() || mint.slice(0, 6);
+      pools.push({
+        poolAddress,
+        tokenAddress: mint,
+        tokenSymbol: includedToken?.symbol || symbolFromName,
+        tokenName: includedToken?.name || symbolFromName,
+        dexId,
+        reserveUsd: toNum(attrs?.reserve_in_usd),
+        volume24hUsd: toNum(attrs?.volume_usd?.h24),
+        poolCreatedAt: attrs?.pool_created_at ? String(attrs.pool_created_at) : null,
+      });
+    }
+    return pools;
+  }
+
   async getTokenInfo(mint: string): Promise<{ coingeckoCoinId: string | null; raw: unknown }> {
     const payload = await this.requestJson<any>(`/onchain/networks/solana/tokens/${mint}/info`);
     const coinId = payload?.data?.attributes?.coingecko_coin_id ?? null;
