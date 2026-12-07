@@ -308,13 +308,13 @@ async function finalizeEvaluation(
       if (topRemove) {
         const centerMs = Date.parse(topRemove.blockTimestamp);
         if (Number.isFinite(centerMs)) {
-          const fromIso = new Date(centerMs - 30 * 60 * 1000).toISOString();
-          const toIso = new Date(centerMs + 30 * 60 * 1000).toISOString();
+          const fromSec = Math.floor((centerMs - 30 * 60 * 1000) / 1000);
+          const toSec = Math.floor((centerMs + 30 * 60 * 1000) / 1000);
           try {
             const win = await client.getPoolTradesInRange(
               s1.candidate.poolAddress,
-              fromIso,
-              toIso
+              fromSec,
+              toSec
             );
             lpWindowTrades = win.trades;
             s1.rawBundle.lpWindowTrades = win.raw;

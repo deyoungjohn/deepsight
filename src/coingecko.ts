@@ -387,14 +387,14 @@ export class CoinGeckoClient {
 
   async getPoolTradesInRange(
     poolAddress: string,
-    fromIso: string,
-    toIso: string
+    fromSec: number | string,
+    toSec: number | string
   ): Promise<{ trades: TokenTrade[]; raw: unknown }> {
     const payload = await this.requestJson<any>(
       `/onchain/networks/solana/pools/${poolAddress}/trades/range`,
       {
-        from: fromIso,
-        to: toIso,
+        from: fromSec,
+        to: toSec,
         include_anomalous: true,
         per_page: 300,
       }
