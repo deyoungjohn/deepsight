@@ -1173,7 +1173,7 @@ async function renderTokenBubblePage(mint) {
       window.history.replaceState({}, "", nextUrl);
     }
 
-    if (lens === "lp" && ctrl.selectedBucketIdx === null && graph.timeline.length > 0) {
+    if (lens === "lp" && ctrl.selectedBucketIdx === null && graph.metrics.lpEventCount > 0 && graph.timeline.length > 0) {
       let bestIdx = 0;
       let bestRem = -1;
       graph.timeline.forEach((b, i) => {
@@ -1284,7 +1284,7 @@ async function renderTokenBubblePage(mint) {
       const maxRem = Math.max(1, ...graph.timeline.map((b) => b.lpRemoveUsd));
       const selB = ctrl.selectedBucketIdx !== null ? graph.timeline[ctrl.selectedBucketIdx] : null;
       strip.innerHTML =
-        graph.timeline.length === 0
+        graph.metrics.lpEventCount === 0 || graph.timeline.length === 0
           ? `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.82rem;">
               <strong>Hourly LP Choreography Timeline</strong>
