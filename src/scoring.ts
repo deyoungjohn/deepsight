@@ -85,6 +85,20 @@ function countConnectedComponents(nodes: string[], edges: Array<[string, string]
   return { multiNodeClusterCount, largestClusterSize };
 }
 
+export function isGhostTrader(trader: TopTrader, holder?: TopHolder): boolean {
+  if (trader.realizedPnlUsd <= 0) return false;
+  if (holder && holder.percentage >= 0.05) return false;
+  if (trader.currentBalance <= 0) return true;
+  // Dust-aware exit check: sold >= 95% of total bought token amount
+  if (
+    trader.totalBuyTokenAmount > 0 &&
+    trader.currentBalance <= trader.totalBuyTokenAmount * 0.05
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function scoreLens1(params: {
   targetMint: string;
   holders: TopHolder[];
@@ -98,27 +112,18 @@ export function scoreLens1(params: {
   const holderSet = new Set(params.holders.map((h) => h.address));
   const holderByAddr = new Map(params.holders.map((h) => [h.address, h]));
 
-  // Top-20 realized PnL traders who exited (balance == 0 or not in top holders & balance < 1)
-  const top20Traders = [...params.traders]
+  const top25Traders = [...params.traders]
     .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd)
-    .slice(0, 20);
+    .slice(0, 25);
 
-  const ghosts = top20Traders.filter((t) => {
-    const holder = holderByAddr.get(t.address);
-    const effectivelyExited =
-      t.currentBalance <= 0 && (!holder || holder.percentage < 0.05);
-    return effectivelyExited && t.realizedPnlUsd > 0;
-  });
-
+  const ghosts = top25Traders.filter((t) => isGhostTrader(t, holderByAddr.get(t.address)));
   const ghostsOver25k = ghosts.filter((g) => g.realizedPnlUsd > 25_000);
 
-  // Build union node set from probed wallets
   const unionWallets = new Set<string>([
     ...holderSet,
     ...params.traders.map((t) => t.address),
   ]);
 
-  // Direct SPL transfer edges between union wallets
   const directEdgeKeys = new Set<string>();
   const directEdges: Array<[string, string]> = [];
   for (const [wallet, transfers] of params.walletTransfers.entries()) {
@@ -127,7 +132,8 @@ export function scoreLens1(params: {
       if (!counterparty || counterparty === wallet || !unionWallets.has(counterparty)) {
         continue;
       }
-      const key = wallet < counterparty ? `${wallet}|${counterparty}` : `${counterparty}|${wallet}`;
+      const key =
+        wallet < counterparty ? `${wallet}|${counterparty}` : `${counterparty}|${wallet}`;
       if (!directEdgeKeys.has(key)) {
         directEdgeKeys.add(key);
         directEdges.push([wallet, counterparty]);
@@ -148,7 +154,7 @@ export function scoreLens1(params: {
       if (item.tokenAddress === params.targetMint) continue;
       if (EXCLUDED_BLUECHIP_MINTS.has(item.tokenAddress)) continue;
       if (EXCLUDED_BLUECHIP_SYMBOLS.has(item.symbol.toUpperCase())) continue;
-      if (item.valueUsd < 10) continue; // ignore dust airdrops
+      if (item.valueUsd < 10) continue;
       tokenMap.set(item.tokenAddress, item.symbol || item.tokenAddress.slice(0, 6));
     }
     longTailTokensByWallet.set(wallet, tokenMap);
@@ -331,8 +337,11 @@ export function evaluatePhase1Gate(evaluations: CandidateEvaluation[]): Specimen
     (sum, e) => sum + e.lens1.walletBalanceCallsSucceeded,
     0
   );
+  const stage2ProbedCount = evaluations.filter((e) => e.stage2Probed).length;
   const walletEndpointHealthy =
-    totalWalletTransferSuccess > 0 || totalWalletBalanceSuccess > 0;
+    stage2ProbedCount === 0
+      ? false
+      : totalWalletTransferSuccess > 0 || totalWalletBalanceSuccess > 0;
 
   const specimenA =
     [...evaluations]
@@ -373,7 +382,7 @@ export function evaluatePhase1Gate(evaluations: CandidateEvaluation[]): Specimen
   if (!walletEndpointHealthy) {
     verdict = "KILL";
     verdictReason =
-      "Solana wallet endpoints (/transfers and /balances) returned zero successful payloads across all scanned candidates. Kill the Bubblemaps graph concept per ADR-003.";
+      "Solana wallet endpoints (/transfers and /balances) returned zero successful payloads across Stage-2 probed candidates. Kill the Bubblemaps graph concept per ADR-003.";
   } else if (specimenA && specimenB && specimenC) {
     verdict = "GO";
     verdictReason =
@@ -393,6 +402,7 @@ export function evaluatePhase1Gate(evaluations: CandidateEvaluation[]): Specimen
     verdict,
     verdictReason,
     scannedCount: evaluations.length,
+    stage2ProbedCount,
     walletEndpointHealthy,
     specimens: {
       specimenA_ghostCabal: specimenA,

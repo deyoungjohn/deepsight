@@ -14,17 +14,18 @@ import type {
 const TARGET_MINT = "MintTarget111111111111111111111111111111111";
 
 describe("Phase 1 Scoring & Go/Pivot/Kill Gate", () => {
-  it("Lens 1 detects ghost wallets >$25k, SPL transfer clusters, and air-gapped shadow cabals", () => {
+  it("Lens 1 detects dust-exited ghost wallets >$25k, SPL transfer clusters, and air-gapped shadow cabals", () => {
     const holders: TopHolder[] = [
       { rank: 1, address: "W_HOLD_1", label: null, amount: 1_000_000, percentage: 12, valueUsd: 200_000 },
       { rank: 2, address: "W_HOLD_2", label: null, amount: 500_000, percentage: 6, valueUsd: 100_000 },
     ];
 
     const traders: TopTrader[] = [
-      { address: "W_GHOST_1", name: null, label: null, type: null, realizedPnlUsd: 90_000, unrealizedPnlUsd: 0, averageBuyPriceUsd: 0.01, currentBalance: 0 },
-      { address: "W_GHOST_2", name: null, label: null, type: null, realizedPnlUsd: 45_000, unrealizedPnlUsd: 0, averageBuyPriceUsd: 0.012, currentBalance: 0 },
-      { address: "W_GHOST_3", name: null, label: null, type: null, realizedPnlUsd: 30_000, unrealizedPnlUsd: 0, averageBuyPriceUsd: 0.015, currentBalance: 0 },
-      { address: "W_HOLD_1", name: null, label: null, type: null, realizedPnlUsd: 5_000, unrealizedPnlUsd: 80_000, averageBuyPriceUsd: 0.02, currentBalance: 1_000_000 },
+      { address: "W_GHOST_1", name: null, label: null, type: null, realizedPnlUsd: 90_000, unrealizedPnlUsd: 0, averageBuyPriceUsd: 0.01, currentBalance: 0, totalBuyTokenAmount: 1_000_000 },
+      // Dust remaining (1% of bought amount) — still counts as exited ghost!
+      { address: "W_GHOST_2", name: null, label: null, type: null, realizedPnlUsd: 45_000, unrealizedPnlUsd: 10, averageBuyPriceUsd: 0.012, currentBalance: 5_000, totalBuyTokenAmount: 500_000 },
+      { address: "W_GHOST_3", name: null, label: null, type: null, realizedPnlUsd: 30_000, unrealizedPnlUsd: 0, averageBuyPriceUsd: 0.015, currentBalance: 0, totalBuyTokenAmount: 200_000 },
+      { address: "W_HOLD_1", name: null, label: null, type: null, realizedPnlUsd: 5_000, unrealizedPnlUsd: 80_000, averageBuyPriceUsd: 0.02, currentBalance: 1_000_000, totalBuyTokenAmount: 1_000_000 },
     ];
 
     const walletTransfers = new Map<string, WalletTransfer[]>([
@@ -45,7 +46,6 @@ describe("Phase 1 Scoring & Go/Pivot/Kill Gate", () => {
       ],
     ]);
 
-    // W_GHOST_2 and W_HOLD_2 have ZERO direct transfers, but share 3 obscure long-tail tokens + USDC (ignored)
     const sharedHoldings: WalletBalanceItem[] = [
       { network: "solana", tokenAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "USDC", name: "USD Coin", valueUsd: 5000 },
       { network: "solana", tokenAddress: "LongTailA", symbol: "LTA", name: "LongTail A", valueUsd: 500 },
@@ -178,6 +178,7 @@ describe("Phase 1 Scoring & Go/Pivot/Kill Gate", () => {
         poolCreatedAt: "2026-11-01T00:00:00Z",
       },
       coingeckoCoinId: null,
+      stage2Probed: true,
       lens1: {
         topHolderCount: 40,
         topTraderCount: 50,
