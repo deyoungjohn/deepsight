@@ -47,9 +47,12 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
   res.end(JSON.stringify(body));
 }
 
+const BUBBLE_TOKEN_ROUTE_RE = /^\/app\/bubble\/[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: string): boolean {
   const normalized = pathname.replace(/\/+$/, "") || "/";
-  const targetRel = SPA_ROUTES.has(normalized) ? "index.html" : pathname.replace(/^\/+/, "");
+  const isSpaRoute = SPA_ROUTES.has(normalized) || BUBBLE_TOKEN_ROUTE_RE.test(normalized);
+  const targetRel = isSpaRoute ? "index.html" : pathname.replace(/^\/+/, "");
   if (targetRel.includes("..")) return false;
   const fullPath = path.join(publicDir, targetRel);
   if (!fullPath.startsWith(publicDir) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
