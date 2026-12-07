@@ -1,6 +1,7 @@
 // Ported from https://liquidglass.onemorethink.dev/docs/tabs, /docs/select, and /docs/search
 // Provides GlassTabs (sliding liquid-glass lens), GlassSelect (spring liquid-glass popover),
-// and GlassSearch (frosted liquid-glass capsule search with clear control & optional dropdown).
+// and GlassSearch (unified expanding liquid-glass multi-layer search with droplets, inline
+// ghost completion, layer filter chips, and ranked keyboard-navigable results).
 
 const CHEVRON_DOWN = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lg-chevron"><path d="m6 9 6 6 6-6"/></svg>`;
 const CHECK_ICON = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="lg-check"><path d="M20 6 9 17l-5-5"/></svg>`;
@@ -197,7 +198,6 @@ export function bindGlassSelect(container, id, onValueChange) {
   const root = container.querySelector(`[data-lg-select="${id}"]`);
   if (!root) return;
   const trigger = root.querySelector(".lg-select-trigger");
-  const popup = root.querySelector(".lg-select-popup");
   const valueEl = root.querySelector(".lg-select-value");
   const optionBtns = Array.from(root.querySelectorAll(".lg-select-item"));
 
@@ -269,7 +269,12 @@ export function bindGlassSelect(container, id, onValueChange) {
 }
 
 /* ==========================================================================
-   3. GLASS SEARCH (liquidglass.onemorethink.dev/docs/search)
+   3. GLASS SEARCH (Ported from liquidglass.onemorethink.dev/docs/search)
+      - Unified liquid-glass body expanding into results with hairline divider
+      - Layer droplets budding off the right end when idle/focused
+      - Inline ghost completion (Tab / ArrowRight accepts)
+      - Layer filter chips + Backspace clears active layer
+      - Keyboard ArrowUp / ArrowDown / Enter / Escape navigation
    ========================================================================== */
 
 export function renderGlassSearchHtml({
@@ -285,65 +290,375 @@ export function renderGlassSearchHtml({
 }) {
   const hasVal = String(value).trim().length > 0;
   return `
-    <form
-      class="lg-search ${compact ? "lg-search-compact" : ""} ${className}"
-      data-glass-host=""
-      ${id ? `id="${escapeHtml(id)}"` : ""}
-      ${formAction ? `data-action="${escapeHtml(formAction)}"` : ""}
-    >
-      <div class="lg-search-shell">
-        <span class="lg-search-leading">${SEARCH_ICON}</span>
-        <input
-          type="text"
-          id="${escapeHtml(inputId)}"
-          class="lg-search-input"
-          value="${escapeHtml(value)}"
-          placeholder="${escapeHtml(placeholder)}"
-          aria-label="${escapeHtml(ariaLabel)}"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <button
-          type="button"
-          class="lg-search-clear ${hasVal ? "is-visible" : ""}"
-          data-lg-clear="${escapeHtml(inputId)}"
-          aria-label="Clear search"
-          tabindex="${hasVal ? "0" : "-1"}"
-        >
-          ${CLEAR_ICON}
-        </button>
-        ${
-          submitLabel
-            ? `<button type="submit" class="lg-search-submit">${escapeHtml(submitLabel)}</button>`
-            : ""
-        }
-      </div>
-    </form>
+    <div class="lg-search-wrap ${compact ? "lg-search-compact" : ""} ${className}" data-lg-search-wrap="${escapeHtml(inputId)}">
+      <form
+        class="lg-search-host"
+        data-glass-host=""
+        ${id ? `id="${escapeHtml(id)}"` : ""}
+        ${formAction ? `data-action="${escapeHtml(formAction)}"` : ""}
+      >
+        <div class="lg-search-head">
+          <span class="lg-search-leading">${SEARCH_ICON}</span>
+          <span class="lg-search-layer-pill hidden" data-lg-layer-pill></span>
+          <div class="lg-search-field-box">
+            <input
+              type="text"
+              id="${escapeHtml(inputId)}"
+              class="lg-search-input"
+              value="${escapeHtml(value)}"
+              placeholder="${escapeHtml(placeholder)}"
+              aria-label="${escapeHtml(ariaLabel)}"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="lg-search-ghost" aria-hidden="true" data-lg-ghost></span>
+          </div>
+          <button
+            type="button"
+            class="lg-search-clear ${hasVal ? "is-visible" : ""}"
+            data-lg-clear="${escapeHtml(inputId)}"
+            aria-label="Clear search"
+            tabindex="${hasVal ? "0" : "-1"}"
+          >
+            ${CLEAR_ICON}
+          </button>
+          ${
+            submitLabel
+              ? `<button type="submit" class="lg-search-submit">${escapeHtml(submitLabel)}</button>`
+              : ""
+          }
+        </div>
+        <div class="lg-search-body" data-lg-body>
+          <div class="lg-search-divider" aria-hidden="true"></div>
+          <div class="lg-search-chips" data-lg-chips></div>
+          <div class="lg-search-list" role="listbox" data-lg-list></div>
+        </div>
+      </form>
+      <div class="lg-search-droplets" data-lg-droplets aria-hidden="true"></div>
+    </div>
   `;
 }
 
-export function bindGlobalGlassSearchClear() {
-  document.addEventListener("input", (ev) => {
-    const input = ev.target.closest?.(".lg-search-input");
-    if (!input || !input.id) return;
-    const clearBtn = document.querySelector(`[data-lg-clear="${input.id}"]`);
+export function bindGlassSearch(container, inputId, {
+  layers = [],
+  onSelect,
+  onQueryChange,
+  onSubmitRaw,
+  showDroplets = true,
+} = {}) {
+  const wrap = container.querySelector(`[data-lg-search-wrap="${inputId}"]`);
+  if (!wrap) return;
+
+  const host = wrap.querySelector(".lg-search-host");
+  const input = wrap.querySelector(".lg-search-input");
+  const ghostEl = wrap.querySelector("[data-lg-ghost]");
+  const layerPillEl = wrap.querySelector("[data-lg-layer-pill]");
+  const chipsEl = wrap.querySelector("[data-lg-chips]");
+  const listEl = wrap.querySelector("[data-lg-list]");
+  const dropletsEl = wrap.querySelector("[data-lg-droplets]");
+  const clearBtn = wrap.querySelector(`[data-lg-clear="${inputId}"]`);
+  if (!host || !input) return;
+
+  let activeLayer = null;
+  let highlightedIdx = 0;
+  let currentRows = [];
+  let dropletTimer = null;
+
+  const renderDroplets = () => {
+    if (!dropletsEl) return;
+    if (!showDroplets || layers.length < 2) {
+      dropletsEl.innerHTML = "";
+      return;
+    }
+    dropletsEl.innerHTML = layers
+      .slice(0, 3)
+      .map(
+        (l, idx) => `
+        <button
+          type="button"
+          class="lg-search-droplet"
+          data-glass-drop=""
+          data-drop-layer="${escapeHtml(l.value)}"
+          style="--drop-i:${idx}"
+          title="${escapeHtml(l.label)}"
+          aria-label="Filter by ${escapeHtml(l.label)}"
+        >
+          ${l.icon || SEARCH_ICON}
+        </button>`
+      )
+      .join("");
+    dropletsEl.querySelectorAll("[data-drop-layer]").forEach((btn) => {
+      btn.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        activeLayer = btn.getAttribute("data-drop-layer");
+        syncLayerPill();
+        updateResults(true);
+        input.focus();
+      });
+    });
+  };
+
+  const syncLayerPill = () => {
+    if (!layerPillEl) return;
+    if (!activeLayer) {
+      layerPillEl.classList.add("hidden");
+      layerPillEl.innerHTML = "";
+      return;
+    }
+    const found = layers.find((l) => l.value === activeLayer);
+    if (!found) {
+      layerPillEl.classList.add("hidden");
+      return;
+    }
+    layerPillEl.classList.remove("hidden");
+    layerPillEl.innerHTML = `${found.icon || ""}<span>${escapeHtml(found.label)}</span>`;
+  };
+
+  const rankItems = (q) => {
+    const term = q.trim().toLowerCase();
+    const rows = [];
+    for (const layer of layers) {
+      if (activeLayer && layer.value !== activeLayer) continue;
+      for (const item of layer.items || []) {
+        const label = String(item.label || "");
+        const desc = String(item.description || "");
+        const kw = (item.keywords || []).join(" ");
+        const hay = `${label} ${desc} ${kw}`.toLowerCase();
+        if (!term) {
+          rows.push({ item, layer, score: 1 });
+        } else if (label.toLowerCase().startsWith(term)) {
+          rows.push({ item, layer, score: 3 });
+        } else if (hay.includes(term)) {
+          rows.push({ item, layer, score: 2 });
+        }
+      }
+    }
+    rows.sort((a, b) => b.score - a.score);
+    return rows.slice(0, 7);
+  };
+
+  const closeBody = () => {
+    wrap.classList.remove("is-open");
+    if (ghostEl) ghostEl.innerHTML = "";
+  };
+
+  const setDropletsApart = (apart) => {
+    if (!showDroplets || layers.length < 2) return;
+    wrap.classList.toggle("is-apart", apart);
+  };
+
+  const updateResults = (forceOpen = false) => {
+    const q = input.value;
     if (clearBtn) {
-      const hasVal = input.value.trim().length > 0;
-      clearBtn.classList.toggle("is-visible", hasVal);
-      clearBtn.setAttribute("tabindex", hasVal ? "0" : "-1");
+      const has = q.trim().length > 0 || Boolean(activeLayer);
+      clearBtn.classList.toggle("is-visible", has);
+      clearBtn.setAttribute("tabindex", has ? "0" : "-1");
+    }
+
+    const shouldOpen = (forceOpen || q.trim().length > 0 || Boolean(activeLayer)) && layers.length > 0;
+    if (!shouldOpen) {
+      closeBody();
+      return;
+    }
+
+    setDropletsApart(false);
+    currentRows = rankItems(q);
+    highlightedIdx = Math.min(highlightedIdx, Math.max(0, currentRows.length - 1));
+
+    // Inline ghost completion from top match (exact Liquid Glass Search behavior)
+    if (ghostEl) {
+      const top = currentRows[0];
+      if (q.trim().length > 0 && top && top.item.label.toLowerCase().startsWith(q.toLowerCase()) && top.item.label.length > q.length) {
+        const suffix = top.item.label.slice(q.length);
+        ghostEl.innerHTML = `<span class="lg-ghost-invis">${escapeHtml(q)}</span><span class="lg-ghost-comp">${escapeHtml(suffix)}</span><span class="lg-ghost-layer"> — ${escapeHtml(top.layer.label)}</span>`;
+      } else {
+        ghostEl.innerHTML = "";
+      }
+    }
+
+    // Layer chips
+    if (chipsEl) {
+      if (layers.length > 1) {
+        chipsEl.innerHTML = layers
+          .map(
+            (l) => `
+            <button
+              type="button"
+              class="lg-search-chip ${activeLayer === l.value ? "is-active" : ""}"
+              data-glass-pick=""
+              data-chip-layer="${escapeHtml(l.value)}"
+            >
+              ${l.icon || ""}
+              <span>${escapeHtml(l.label)}</span>
+            </button>`
+          )
+          .join("");
+        chipsEl.querySelectorAll("[data-chip-layer]").forEach((btn) => {
+          btn.addEventListener("mousedown", (ev) => {
+            ev.preventDefault();
+            const val = btn.getAttribute("data-chip-layer");
+            activeLayer = activeLayer === val ? null : val;
+            syncLayerPill();
+            updateResults(true);
+          });
+        });
+      } else {
+        chipsEl.innerHTML = "";
+      }
+    }
+
+    // Ranked result rows
+    if (listEl) {
+      if (currentRows.length === 0) {
+        listEl.innerHTML = `<div class="lg-search-empty">Press Enter to scan contract address or refine search</div>`;
+      } else {
+        listEl.innerHTML = currentRows
+          .map(
+            (r, idx) => `
+            <button
+              type="button"
+              role="option"
+              class="lg-search-item ${idx === highlightedIdx ? "is-highlighted" : ""}"
+              data-glass-item=""
+              data-row-idx="${idx}"
+            >
+              <span class="lg-search-item-icon">${r.item.icon || r.layer.icon || SEARCH_ICON}</span>
+              <span class="lg-search-item-text">
+                <span class="lg-search-item-label">${escapeHtml(r.item.label)}</span>
+                ${r.item.description ? `<span class="lg-search-item-desc">${escapeHtml(r.item.description)}</span>` : ""}
+              </span>
+              <span class="lg-search-item-meta">${escapeHtml(r.layer.label)}</span>
+            </button>`
+          )
+          .join("");
+        listEl.querySelectorAll("[data-row-idx]").forEach((btn) => {
+          btn.addEventListener("mousedown", (ev) => {
+            ev.preventDefault();
+            const row = currentRows[Number(btn.getAttribute("data-row-idx"))];
+            if (row && onSelect) {
+              closeBody();
+              onSelect(row.item, row.layer);
+            }
+          });
+        });
+      }
+    }
+
+    wrap.classList.add("is-open");
+  };
+
+  renderDroplets();
+
+  input.addEventListener("focus", () => {
+    clearTimeout(dropletTimer);
+    if (input.value.trim().length > 0 || activeLayer) {
+      updateResults(true);
+    } else if (showDroplets && layers.length >= 2) {
+      dropletTimer = setTimeout(() => {
+        if (document.activeElement === input && !input.value.trim() && !activeLayer) {
+          setDropletsApart(true);
+        }
+      }, 280);
     }
   });
 
-  document.addEventListener("click", (ev) => {
-    const clearBtn = ev.target.closest?.("[data-lg-clear]");
-    if (!clearBtn) return;
-    const inputId = clearBtn.getAttribute("data-lg-clear");
-    const input = document.getElementById(inputId);
-    if (!input) return;
-    input.value = "";
-    clearBtn.classList.remove("is-visible");
-    clearBtn.setAttribute("tabindex", "-1");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.focus();
+  input.addEventListener("blur", () => {
+    clearTimeout(dropletTimer);
+    setTimeout(() => {
+      if (!wrap.contains(document.activeElement)) {
+        closeBody();
+        setDropletsApart(false);
+      }
+    }, 130);
   });
+
+  input.addEventListener("input", () => {
+    highlightedIdx = 0;
+    if (onQueryChange) onQueryChange(input.value);
+    updateResults(false);
+  });
+
+  input.addEventListener("keydown", (ev) => {
+    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+    const top = currentRows[0];
+    if (
+      ((ev.key === "Tab" && !ev.shiftKey) || (ev.key === "ArrowRight" && atEnd)) &&
+      top &&
+      input.value.trim() &&
+      top.item.label.toLowerCase().startsWith(input.value.toLowerCase()) &&
+      top.item.label.length > input.value.length
+    ) {
+      ev.preventDefault();
+      input.value = top.item.label;
+      if (onQueryChange) onQueryChange(input.value);
+      updateResults(true);
+      return;
+    }
+    if (ev.key === "Backspace" && !input.value && activeLayer) {
+      ev.preventDefault();
+      activeLayer = null;
+      syncLayerPill();
+      updateResults(false);
+      return;
+    }
+    if (ev.key === "Escape") {
+      if (input.value || activeLayer) {
+        ev.preventDefault();
+        input.value = "";
+        activeLayer = null;
+        syncLayerPill();
+        if (onQueryChange) onQueryChange("");
+        closeBody();
+      } else {
+        closeBody();
+        setDropletsApart(false);
+      }
+      return;
+    }
+    if (ev.key === "ArrowDown" && wrap.classList.contains("is-open") && currentRows.length > 0) {
+      ev.preventDefault();
+      highlightedIdx = (highlightedIdx + 1) % currentRows.length;
+      updateResults(true);
+      return;
+    }
+    if (ev.key === "ArrowUp" && wrap.classList.contains("is-open") && currentRows.length > 0) {
+      ev.preventDefault();
+      highlightedIdx = (highlightedIdx - 1 + currentRows.length) % currentRows.length;
+      updateResults(true);
+      return;
+    }
+    if (ev.key === "Enter" && wrap.classList.contains("is-open") && currentRows[highlightedIdx] && onSelect) {
+      ev.preventDefault();
+      const chosen = currentRows[highlightedIdx];
+      closeBody();
+      onSelect(chosen.item, chosen.layer);
+    }
+  });
+
+  host.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const val = input.value.trim();
+    if (!val) return;
+    closeBody();
+    if (onSubmitRaw) {
+      onSubmitRaw(val);
+    } else if (currentRows[highlightedIdx] && onSelect) {
+      onSelect(currentRows[highlightedIdx].item, currentRows[highlightedIdx].layer);
+    }
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      input.value = "";
+      activeLayer = null;
+      syncLayerPill();
+      if (onQueryChange) onQueryChange("");
+      closeBody();
+      input.focus();
+    });
+  }
+}
+
+export function bindGlobalGlassSearchClear() {
+  // No-op kept for backwards compatibility; each bound GlassSearch owns its own clear handler
 }

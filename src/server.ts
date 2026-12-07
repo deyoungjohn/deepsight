@@ -124,7 +124,9 @@ export function createApiServer(
       if (pathname === "/api/explorer/tokens") {
         const rawTab = url.searchParams.get("tab");
         const tab: ExplorerTab =
-          rawTab === "latest" || rawTab === "all" || rawTab === "og" ? rawTab : "og";
+          rawTab === "top" || rawTab === "og_memes" || rawTab === "latest" || rawTab === "all" || rawTab === "og"
+            ? rawTab
+            : "top";
         const rawSort = url.searchParams.get("sort");
         const sort: ExplorerSort | undefined =
           rawSort === "mcap" ||

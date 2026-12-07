@@ -2,7 +2,7 @@ import { TtlCache } from "./cache.js";
 import type { DeepsightAnalyzer } from "./liveAnalyzer.js";
 
 export type ExplorerWindow = "24h" | "7d" | "30d" | "90d" | "mtd" | "ytd";
-export type ExplorerTab = "og" | "latest" | "all";
+export type ExplorerTab = "top" | "og_memes" | "latest" | "og" | "all";
 export type ExplorerSort = "mcap" | "volume" | "liquidity" | "change" | "age" | "activity";
 
 export interface ExplorerToken {
@@ -422,8 +422,9 @@ export class MemeExplorerService {
 
     let filtered = allTokens.filter((t) => {
       if (isExcludedExplorerToken(t)) return false;
+      if (tab === "og_memes" && t.category !== "og_meme" && t.category !== "ai_meme" && !q) return false;
       if (tab === "og" && t.category === "latest_meme" && !q) return false;
-      if (tab === "latest" && t.category === "solana_og" && !q) return false;
+      if (tab === "latest" && t.category !== "latest_meme" && !q) return false;
       if (t.marketCapUsd < minMcap) return false;
       if (t.liquidityUsd < minLiquidity) return false;
       if (t.volume24hUsd < minVolume) return false;
