@@ -1047,19 +1047,32 @@ async function renderTokenBubblePage(mint) {
             <strong id="exp-lens-title"></strong>
             <span id="exp-lens-desc"></span>
           </div>
-          <div class="canvas-actions">
+          <div class="canvas-actions ${graph.nodes.length === 0 ? "hidden" : ""}">
             <button type="button" id="btn-reset" class="pill-btn">Fit View</button>
             <button type="button" id="btn-physics" class="pill-btn">Pause</button>
           </div>
         </div>
 
-        <div class="canvas-viewport bubble-canvas-viewport">
+        <div class="canvas-viewport bubble-canvas-viewport ${graph.nodes.length === 0 ? "is-empty" : ""}">
           <canvas id="graph-canvas"></canvas>
+          ${
+            graph.nodes.length === 0
+              ? `<div class="empty-graph-card" id="empty-graph-state">
+                  <div class="empty-graph-icon">${ICONS.tokens}</div>
+                  <div class="empty-graph-title">No behavioral graph telemetry indexed yet for ${graph.token.symbol}</div>
+                  <p class="empty-graph-desc">CoinGecko has not indexed top-holder or trader history for this Solana mint yet, or the live request was rate-limited. Try another token from the explorer or inspect a verified Golden Specimen.</p>
+                  <div class="empty-graph-actions">
+                    <a href="/app/tokens" data-link class="btn-secondary">Back to Token Explorer</a>
+                    <a href="${tokenBubbleUrl(MINT_BY_SPECIMEN["specimen-a-ghost-cabal"], "ghost")}" data-link class="btn-primary">Inspect PUMP Specimen ↗</a>
+                  </div>
+                </div>`
+              : ""
+          }
           <div id="empty-lens-cta" class="empty-lens-cta hidden">
             <p id="empty-lens-msg"></p>
             <button type="button" id="empty-lens-btn" class="btn-primary"></button>
           </div>
-          <div class="canvas-legend" id="exp-legend"></div>
+          <div class="canvas-legend ${graph.nodes.length === 0 ? "hidden" : ""}" id="exp-legend"></div>
           <div id="hover-tooltip" class="tooltip hidden"></div>
         </div>
 
@@ -1190,7 +1203,9 @@ async function renderTokenBubblePage(mint) {
     document.getElementById("exp-legend").innerHTML = legends[lens];
 
     const ctaBox = document.getElementById("empty-lens-cta");
-    if (lens === "wash" && graph.metrics.washActorCount === 0 && graph.metrics.anomalousVolumeUsd < 1) {
+    if (graph.nodes.length === 0) {
+      ctaBox.classList.add("hidden");
+    } else if (lens === "wash" && graph.metrics.washActorCount === 0 && graph.metrics.anomalousVolumeUsd < 1) {
       document.getElementById("empty-lens-msg").textContent = `${graph.token.symbol} shows clean organic flow (0 repeat wash wallets).`;
       const btn = document.getElementById("empty-lens-btn");
       btn.textContent = "Compare Wash Specimen ↗";
@@ -1243,13 +1258,17 @@ async function renderTokenBubblePage(mint) {
           <div class="split-organic" style="width:${(100 - anomPct).toFixed(2)}%"></div>
           <div class="split-anomalous" style="width:${anomPct.toFixed(2)}%"></div>
         </div>
-        <div class="strip-cards">
-          ${actors
-            .map(
-              (n) => `<button type="button" class="mini-card" data-focus-node="${n.id}"><div class="mini-card-head"><span class="mini-card-addr">${n.shortAddress}</span><span class="mini-card-val" style="color:var(--danger);">${n.anomalousTxCount} txs</span></div><div class="mini-card-sub">${fmtUsd(n.anomalousVolumeUsd)} (${fmtPct(n.anomalyRatio * 100)})</div></button>`
-            )
-            .join("") || `<p class="muted" style="font-size:0.8rem;">Zero anomalous repeat wallets.</p>`}
-        </div>
+        ${
+          actors.length > 0
+            ? `<div class="strip-cards">
+                ${actors
+                  .map(
+                    (n) => `<button type="button" class="mini-card" data-focus-node="${n.id}"><div class="mini-card-head"><span class="mini-card-addr">${n.shortAddress}</span><span class="mini-card-val" style="color:var(--danger);">${n.anomalousTxCount} txs</span></div><div class="mini-card-sub">${fmtUsd(n.anomalousVolumeUsd)} (${fmtPct(n.anomalyRatio * 100)})</div></button>`
+                  )
+                  .join("")}
+              </div>`
+            : `<p class="context-empty-note">Clean flow — zero repeat wash-trading actors detected in sampled swaps.</p>`
+        }
       `;
       strip.querySelectorAll("[data-focus-node]").forEach((b) => {
         b.addEventListener("click", () => {
@@ -1264,21 +1283,30 @@ async function renderTokenBubblePage(mint) {
       const maxAdd = Math.max(1, ...graph.timeline.map((b) => b.lpAddUsd));
       const maxRem = Math.max(1, ...graph.timeline.map((b) => b.lpRemoveUsd));
       const selB = ctrl.selectedBucketIdx !== null ? graph.timeline[ctrl.selectedBucketIdx] : null;
-      strip.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.82rem;">
-          <strong>Hourly LP Choreography Timeline (${graph.timeline.length} buckets)</strong>
-          <span style="color:var(--positive);font-weight:600;">${selB ? `${selB.bucketStartIso.slice(5, 16).replace("T", " ")} UTC · LP +${fmtUsd(selB.lpAddUsd)} / -${fmtUsd(selB.lpRemoveUsd)}` : `Total LP +${fmtUsd(graph.metrics.totalLpAddUsd)} / -${fmtUsd(graph.metrics.totalLpRemoveUsd)}`}</span>
-        </div>
-        <div class="timeline-bars">
-          ${graph.timeline
-            .map((b, i) => {
-              const addH = b.lpAddUsd > 0 ? Math.max(12, Math.round((b.lpAddUsd / maxAdd) * 95)) : 0;
-              const remH = b.lpRemoveUsd > 0 ? Math.max(12, Math.round((b.lpRemoveUsd / maxRem) * 95)) : 0;
-              return `<button type="button" class="t-bar ${ctrl.selectedBucketIdx === i ? "selected" : ""}" data-bidx="${i}" title="${b.bucketStartIso.slice(5, 16)} UTC | +${fmtUsd(b.lpAddUsd)} / -${fmtUsd(b.lpRemoveUsd)}"><div class="t-bar-top">${addH ? `<div class="t-fill-add" style="height:${addH}%"></div>` : ""}</div><div class="t-bar-bottom">${remH ? `<div class="t-fill-rem" style="height:${remH}%"></div>` : ""}</div></button>`;
-            })
-            .join("")}
-        </div>
-      `;
+      strip.innerHTML =
+        graph.timeline.length === 0
+          ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.82rem;">
+              <strong>Hourly LP Choreography Timeline</strong>
+              <span class="muted" style="font-weight:600;">No LP events recorded</span>
+            </div>
+            <p class="context-empty-note">Liquidity add/remove choreography is currently indexed for active PumpSwap and Meteora DAMM v2 pools. No hourly LP spikes were recorded for ${graph.token.symbol}.</p>
+          `
+          : `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.82rem;">
+              <strong>Hourly LP Choreography Timeline (${graph.timeline.length} buckets)</strong>
+              <span style="color:var(--positive);font-weight:600;">${selB ? `${selB.bucketStartIso.slice(5, 16).replace("T", " ")} UTC · LP +${fmtUsd(selB.lpAddUsd)} / -${fmtUsd(selB.lpRemoveUsd)}` : `Total LP +${fmtUsd(graph.metrics.totalLpAddUsd)} / -${fmtUsd(graph.metrics.totalLpRemoveUsd)}`}</span>
+            </div>
+            <div class="timeline-bars">
+              ${graph.timeline
+                .map((b, i) => {
+                  const addH = b.lpAddUsd > 0 ? Math.max(12, Math.round((b.lpAddUsd / maxAdd) * 95)) : 0;
+                  const remH = b.lpRemoveUsd > 0 ? Math.max(12, Math.round((b.lpRemoveUsd / maxRem) * 95)) : 0;
+                  return `<button type="button" class="t-bar ${ctrl.selectedBucketIdx === i ? "selected" : ""}" data-bidx="${i}" title="${b.bucketStartIso.slice(5, 16)} UTC | +${fmtUsd(b.lpAddUsd)} / -${fmtUsd(b.lpRemoveUsd)}"><div class="t-bar-top">${addH ? `<div class="t-fill-add" style="height:${addH}%"></div>` : ""}</div><div class="t-bar-bottom">${remH ? `<div class="t-fill-rem" style="height:${remH}%"></div>` : ""}</div></button>`;
+                })
+                .join("")}
+            </div>
+          `;
       strip.querySelectorAll("[data-bidx]").forEach((b) => {
         b.addEventListener("click", () => {
           const i = Number(b.getAttribute("data-bidx"));
