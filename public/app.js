@@ -4,9 +4,41 @@ const tooltipEl = document.getElementById("hover-tooltip");
 const loadingOverlay = document.getElementById("loading-overlay");
 const loadingText = document.getElementById("loading-text");
 
+const LENS_META = {
+  ghost: {
+    title: "Lens 1 · Ghost & Shadow Cabal Map",
+    desc: "Dashed amber rings = exited >$25K PnL extractors. Glowing violet arcs = air-gapped wallets sharing 3+ long-tail tokens.",
+    legend: `
+      <span><i class="dot dot-holder"></i> Holder</span>
+      <span><i class="dot dot-ghost"></i> Ghost Extractor</span>
+      <span><i class="dot dot-both"></i> Active + Profit</span>
+      <span><i class="line line-transfer"></i> SPL Transfer</span>
+      <span><i class="line line-shadow"></i> Shadow Cabal</span>
+    `,
+  },
+  wash: {
+    title: "Lens 2 · Anomalous Volume & Wash-Ring X-Ray",
+    desc: "Highlights wallets generating CoinGecko is_anomalous swaps and dashed crimson wash-loop edges; organic-only wallets recede.",
+    legend: `
+      <span><i class="dot dot-wash"></i> Anomalous Wash Actor</span>
+      <span><i class="line line-wash"></i> Co-Occurring Wash Loop</span>
+      <span><i class="dot dot-holder"></i> Organic Wallet (dimmed)</span>
+    `,
+  },
+  lp: {
+    title: "Lens 3 · PumpSwap / Meteora LP Choreography & CEX Overhang",
+    desc: "Central Pool Liquidity Core shows reserve & largest LP drain; scrub the hourly timeline below to illuminate wallets active during LP removals.",
+    legend: `
+      <span><i class="dot dot-pool"></i> Pool Liquidity Core</span>
+      <span><i class="dot dot-both"></i> Active in Scrubbed Window</span>
+      <span><i class="dot dot-ghost"></i> Exited Extractor</span>
+    `,
+  },
+};
+
 const state = {
   graph: null,
-  lens: "ghost", // "ghost" | "wash" | "lp"
+  lens: "ghost",
   nodes: [],
   edges: [],
   nodeById: new Map(),
@@ -43,22 +75,22 @@ function setLoading(show, msg = "Loading graph...") {
 
 function computeNodeRadius(node) {
   if (node.nodeType === "ghost") {
-    const scaled = Math.sqrt(Math.max(1, node.realizedPnlUsd)) * 0.045;
-    return Math.max(10, Math.min(34, scaled + 8));
+    const scaled = Math.sqrt(Math.max(1, node.realizedPnlUsd)) * 0.042;
+    return Math.max(11, Math.min(34, scaled + 8));
   }
-  if (node.nodeType === "wash_actor") {
-    const scaled = Math.sqrt(Math.max(1, node.anomalousTxCount)) * 3.2;
-    return Math.max(10, Math.min(30, scaled + 7));
+  if (node.nodeType === "wash_actor" || node.anomalousTxCount >= 5) {
+    const scaled = Math.sqrt(Math.max(1, node.anomalousTxCount)) * 3.4;
+    return Math.max(12, Math.min(34, scaled + 8));
   }
-  const bySupply = Math.sqrt(Math.max(0.05, node.supplyPct)) * 7.5;
-  const byPnl = Math.sqrt(Math.max(0, node.realizedPnlUsd)) * 0.03;
-  return Math.max(10, Math.min(38, Math.max(bySupply, byPnl) + 7));
+  const bySupply = Math.sqrt(Math.max(0.05, node.supplyPct)) * 7.2;
+  const byPnl = Math.sqrt(Math.max(0, node.realizedPnlUsd)) * 0.028;
+  return Math.max(10, Math.min(36, Math.max(bySupply, byPnl) + 7));
 }
 
 function initLayout(graph) {
   const rect = canvas.getBoundingClientRect();
-  const cx = rect.width / 2 || 450;
-  const cy = rect.height / 2 || 280;
+  const cx = rect.width / 2 || 420;
+  const cy = rect.height / 2 || 250;
 
   state.camera = { x: cx, y: cy, zoom: 1 };
   state.selectedNodeId = null;
@@ -67,12 +99,12 @@ function initLayout(graph) {
 
   const nodes = graph.nodes.map((n, idx) => {
     const angle = (idx / Math.max(1, graph.nodes.length)) * Math.PI * 2;
-    const ring = n.clusterId ? 110 : 190 + (idx % 3) * 35;
+    const ring = n.clusterId ? 105 : 195 + (idx % 3) * 32;
     return {
       ...n,
       r: computeNodeRadius(n),
-      x: Math.cos(angle) * ring + (Math.random() - 0.5) * 30,
-      y: Math.sin(angle) * ring + (Math.random() - 0.5) * 30,
+      x: Math.cos(angle) * ring + (Math.random() - 0.5) * 24,
+      y: Math.sin(angle) * ring + (Math.random() - 0.5) * 24,
       vx: 0,
       vy: 0,
     };
@@ -88,8 +120,7 @@ function initLayout(graph) {
     }))
     .filter((e) => e.src && e.tgt);
 
-  // Pre-warm physics 90 ticks so initial frame opens settled
-  for (let i = 0; i < 90; i++) stepPhysics();
+  for (let i = 0; i < 95; i++) stepPhysics();
 }
 
 function stepPhysics() {
@@ -98,15 +129,26 @@ function stepPhysics() {
   const n = nodes.length;
   if (n === 0) return;
 
-  // Center gravity
+  const lpMode = state.lens === "lp";
+
+  // Center gravity (in LP mode, push nodes gently outside the central Pool Core radius 86px)
   for (let i = 0; i < n; i++) {
     const a = nodes[i];
     if (a === state.dragNode) continue;
     a.vx += -a.x * 0.0022;
     a.vy += -a.y * 0.0022;
+
+    if (lpMode) {
+      const dist = Math.sqrt(a.x * a.x + a.y * a.y) || 1;
+      const minCore = 92 + a.r;
+      if (dist < minCore) {
+        const push = (minCore - dist) * 0.25;
+        a.x += (a.x / dist) * push;
+        a.y += (a.y / dist) * push;
+      }
+    }
   }
 
-  // Pairwise repulsion & collision
   for (let i = 0; i < n; i++) {
     const a = nodes[i];
     for (let j = i + 1; j < n; j++) {
@@ -120,7 +162,7 @@ function stepPhysics() {
         distSq = dx * dx + dy * dy;
       }
       const dist = Math.sqrt(distSq);
-      const repulse = 1400 / distSq;
+      const repulse = 1450 / distSq;
       const fx = (dx / dist) * repulse;
       const fy = (dy / dist) * repulse;
       if (a !== state.dragNode) {
@@ -149,13 +191,12 @@ function stepPhysics() {
     }
   }
 
-  // Link spring attraction
   for (const e of edges) {
     const dx = e.tgt.x - e.src.x;
     const dy = e.tgt.y - e.src.y;
     const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const targetLen = e.edgeType === "transfer" ? 82 : 108;
-    const strength = e.edgeType === "transfer" ? 0.028 : 0.016;
+    const targetLen = e.edgeType === "transfer" ? 86 : 112;
+    const strength = e.edgeType === "transfer" ? 0.026 : 0.018;
     const force = (dist - targetLen) * strength;
     const fx = (dx / dist) * force;
     const fy = (dy / dist) * force;
@@ -169,7 +210,6 @@ function stepPhysics() {
     }
   }
 
-  // Integrate with damping
   for (let i = 0; i < n; i++) {
     const a = nodes[i];
     if (a === state.dragNode) {
@@ -190,6 +230,92 @@ function getActiveBucketWallets() {
   return bucket ? new Set(bucket.activeWallets) : null;
 }
 
+function drawClusterHulls() {
+  if (state.lens !== "ghost" || !state.graph) return;
+  for (const c of state.graph.clusters) {
+    const members = c.members.map((id) => state.nodeById.get(id)).filter(Boolean);
+    if (members.length < 2) continue;
+    let cx = 0;
+    let cy = 0;
+    for (const m of members) {
+      cx += m.x;
+      cy += m.y;
+    }
+    cx /= members.length;
+    cy /= members.length;
+    let maxR = 0;
+    for (const m of members) {
+      const d = Math.hypot(m.x - cx, m.y - cy) + m.r + 16;
+      if (d > maxR) maxR = d;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+    ctx.fillStyle = c.hasShadowEdges ? "rgba(167, 139, 250, 0.07)" : "rgba(56, 189, 248, 0.06)";
+    ctx.fill();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = c.hasShadowEdges ? "rgba(167, 139, 250, 0.42)" : "rgba(56, 189, 248, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawLpPoolCore(activeBucketWallets) {
+  if (state.lens !== "lp" || !state.graph) return;
+  const g = state.graph;
+  const bucket =
+    state.selectedBucketIdx !== null ? g.timeline[state.selectedBucketIdx] : null;
+
+  // Radial flow beams from Pool Core to active wallets in the scrubbed window
+  if (activeBucketWallets && activeBucketWallets.size > 0) {
+    for (const node of state.nodes) {
+      if (!activeBucketWallets.has(node.id)) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(node.x, node.y);
+      ctx.strokeStyle = bucket && bucket.lpRemoveUsd > 0 ? "rgba(251, 113, 133, 0.6)" : "rgba(45, 212, 191, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Central Pool Core circle
+  const pulse = 1 + Math.sin(state.pulsePhase) * 0.05;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, 56 * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = bucket && bucket.lpRemoveUsd > 0 ? "rgba(251, 113, 133, 0.14)" : "rgba(45, 212, 191, 0.14)";
+  ctx.fill();
+  ctx.strokeStyle = bucket && bucket.lpRemoveUsd > 0 ? "#fb7185" : "#2dd4bf";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.fillStyle = "#edf3f8";
+  ctx.font = "700 12px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`${g.token.symbol} POOL`, 0, -14);
+
+  ctx.fillStyle = "#99f6e4";
+  ctx.font = "600 11px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+  ctx.fillText(fmtUsd(g.token.reserveUsd), 0, 2);
+
+  if (bucket && (bucket.lpRemoveUsd > 0 || bucket.lpAddUsd > 0)) {
+    ctx.fillStyle = bucket.lpRemoveUsd > 0 ? "#fda4af" : "#5eead4";
+    ctx.font = "600 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+    ctx.fillText(
+      bucket.lpRemoveUsd > 0 ? `-${fmtUsd(bucket.lpRemoveUsd)}` : `+${fmtUsd(bucket.lpAddUsd)}`,
+      0,
+      18
+    );
+  }
+  ctx.restore();
+}
+
 function renderGraph() {
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
@@ -208,22 +334,27 @@ function renderGraph() {
   const activeBucketWallets = getActiveBucketWallets();
   const lens = state.lens;
 
+  drawClusterHulls();
+  drawLpPoolCore(activeBucketWallets);
+
   // Draw Edges
   for (const e of state.edges) {
     const isRelevantLens =
       (lens === "ghost" && (e.edgeType === "transfer" || e.edgeType === "shadow_cabal")) ||
       (lens === "wash" && e.edgeType === "wash_loop") ||
-      lens === "lp";
+      (lens === "lp" && e.edgeType === "transfer");
 
-    let alpha = isRelevantLens ? 0.72 : 0.12;
+    if (!isRelevantLens) continue;
+
+    let alpha = 0.88;
     if (state.selectedClusterId) {
       const inCluster =
         e.src.clusterId === state.selectedClusterId && e.tgt.clusterId === state.selectedClusterId;
-      alpha = inCluster ? 0.92 : 0.08;
+      alpha = inCluster ? 1 : 0.08;
     }
     if (state.selectedNodeId) {
       const touches = e.src.id === state.selectedNodeId || e.tgt.id === state.selectedNodeId;
-      alpha = touches ? 0.95 : 0.08;
+      alpha = touches ? 1 : 0.1;
     }
 
     ctx.save();
@@ -231,20 +362,35 @@ function renderGraph() {
     ctx.beginPath();
     if (e.edgeType === "transfer") {
       ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = Math.min(4, 1.3 + Math.log2(e.weight + 1) * 0.7);
+      ctx.lineWidth = Math.min(4.2, 1.8 + Math.log2(e.weight + 1) * 0.7);
       ctx.setLineDash([]);
     } else if (e.edgeType === "shadow_cabal") {
-      ctx.strokeStyle = "#a78bfa";
-      ctx.lineWidth = Math.min(3.5, 1.2 + Math.log2(e.weight + 1) * 0.5);
+      ctx.strokeStyle = "#c4b5fd";
+      ctx.lineWidth = 2.6;
       ctx.setLineDash([4, 5]);
     } else {
       ctx.strokeStyle = "#fb7185";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       ctx.setLineDash([7, 4]);
     }
     ctx.moveTo(e.src.x, e.src.y);
     ctx.lineTo(e.tgt.x, e.tgt.y);
     ctx.stroke();
+
+    // Label midpoint of shadow_cabal edges with shared count
+    if (e.edgeType === "shadow_cabal" && alpha > 0.5) {
+      const mx = (e.src.x + e.tgt.x) / 2;
+      const my = (e.src.y + e.tgt.y) / 2;
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(16, 25, 35, 0.9)";
+      ctx.fillRect(mx - 24, my - 8, 48, 15);
+      ctx.fillStyle = "#ddd6fe";
+      ctx.font = "600 9px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${e.weight} shared`, mx, my);
+    }
+
     ctx.restore();
   }
 
@@ -257,33 +403,43 @@ function renderGraph() {
     const inBucket = !activeBucketWallets || activeBucketWallets.has(node.id);
 
     let alpha = 1;
-    if (!inSelectedCluster) alpha = 0.16;
-    if (activeBucketWallets && !inBucket) alpha = 0.18;
+    if (!inSelectedCluster) alpha = 0.14;
+    if (lens === "lp" && activeBucketWallets && !inBucket) alpha = 0.16;
     if (lens === "wash" && node.anomalousTxCount === 0 && !isSelected) {
-      alpha = Math.min(alpha, 0.22);
+      alpha = 0.1;
     }
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // Pulsing aura for anomalous actors in Wash lens or active bucket wallets in LP lens
-    const shouldPulse =
-      (lens === "wash" && node.anomalousTxCount >= 5) ||
-      (activeBucketWallets && inBucket);
-    if (shouldPulse) {
-      const pulse = 1 + Math.sin(state.pulsePhase) * 0.14;
+    const isWashHit = lens === "wash" && node.anomalousTxCount > 0;
+    const isLpHit = lens === "lp" && activeBucketWallets && inBucket;
+
+    if (isWashHit || isLpHit) {
+      const pulse = 1 + Math.sin(state.pulsePhase) * 0.15;
       ctx.beginPath();
-      ctx.arc(node.x, node.y, (node.r + 6) * pulse, 0, Math.PI * 2);
-      ctx.strokeStyle = lens === "wash" ? "rgba(251, 113, 133, 0.55)" : "rgba(45, 212, 191, 0.65)";
-      ctx.lineWidth = 2;
+      ctx.arc(node.x, node.y, (node.r + 7) * pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = isWashHit ? "rgba(251, 113, 133, 0.65)" : "rgba(45, 212, 191, 0.75)";
+      ctx.lineWidth = 2.2;
       ctx.stroke();
     }
 
-    // Core bubble shape
     ctx.beginPath();
     ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
 
-    if (node.nodeType === "ghost") {
+    if (isWashHit || node.nodeType === "wash_actor") {
+      ctx.fillStyle = "rgba(251, 113, 133, 0.88)";
+      ctx.fill();
+      ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : "#fda4af";
+      ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.5;
+      ctx.stroke();
+    } else if (isLpHit) {
+      ctx.fillStyle = "rgba(45, 212, 191, 0.9)";
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (node.nodeType === "ghost") {
       ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
       ctx.fill();
       ctx.setLineDash([5, 4]);
@@ -291,12 +447,6 @@ function renderGraph() {
       ctx.lineWidth = isSelected || isHovered ? 3 : 2;
       ctx.stroke();
       ctx.setLineDash([]);
-    } else if (node.nodeType === "wash_actor" || (lens === "wash" && node.anomalousTxCount >= 5)) {
-      ctx.fillStyle = "rgba(251, 113, 133, 0.85)";
-      ctx.fill();
-      ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : "#fda4af";
-      ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.4;
-      ctx.stroke();
     } else if (node.nodeType === "both") {
       ctx.fillStyle = "rgba(45, 212, 191, 0.85)";
       ctx.fill();
@@ -311,19 +461,22 @@ function renderGraph() {
       ctx.stroke();
     }
 
-    // Node inner label for large or selected bubbles
-    if (node.r >= 17 || isSelected || isHovered) {
-      ctx.fillStyle = node.nodeType === "ghost" ? "#fde68a" : "#07131e";
+    if (node.r >= 16 || isSelected || isHovered || isWashHit) {
+      ctx.fillStyle =
+        node.nodeType === "ghost" && !isWashHit && !isLpHit ? "#fde68a" : "#07131e";
       ctx.font = "600 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const tag =
-        node.clusterId ||
-        (node.nodeType === "ghost"
-          ? fmtUsd(node.realizedPnlUsd)
-          : node.supplyPct > 0
-            ? `${node.supplyPct.toFixed(1)}%`
-            : node.shortAddress.slice(0, 4));
+      let tag = node.shortAddress.slice(0, 4);
+      if (isWashHit) {
+        tag = `${node.anomalousTxCount} tx`;
+      } else if (node.clusterId && lens === "ghost") {
+        tag = node.clusterId;
+      } else if (node.nodeType === "ghost") {
+        tag = fmtUsd(node.realizedPnlUsd);
+      } else if (node.supplyPct > 0) {
+        tag = `${node.supplyPct.toFixed(1)}%`;
+      }
       ctx.fillText(tag, node.x, node.y);
     }
 
@@ -335,11 +488,9 @@ function renderGraph() {
 
 function screenToWorld(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
-  const sx = clientX - rect.left;
-  const sy = clientY - rect.top;
   return {
-    x: (sx - state.camera.x) / state.camera.zoom,
-    y: (sy - state.camera.y) / state.camera.zoom,
+    x: (clientX - rect.left - state.camera.x) / state.camera.zoom,
+    y: (clientY - rect.top - state.camera.y) / state.camera.zoom,
   };
 }
 
@@ -353,23 +504,152 @@ function hitTestNode(wx, wy) {
   return null;
 }
 
+function updateEmptyLensCta() {
+  const box = document.getElementById("empty-lens-cta");
+  const msg = document.getElementById("empty-lens-msg");
+  const btn = document.getElementById("empty-lens-btn");
+  const g = state.graph;
+
+  if (!g) {
+    box.classList.add("hidden");
+    return;
+  }
+
+  if (state.lens === "wash" && g.metrics.washActorCount === 0 && g.metrics.anomalousVolumeUsd < 1) {
+    msg.textContent = `${g.token.symbol} shows clean organic flow (0 repeat anomalous wallets). Want to inspect a real anomalous wash ring?`;
+    btn.textContent = "Switch to ՍЅᎠТ Wash Ring →";
+    btn.onclick = () => loadSpecimen("specimen-b-wash-ring");
+    box.classList.remove("hidden");
+  } else if (state.lens === "lp" && g.metrics.lpEventCount === 0) {
+    msg.textContent = `No PumpSwap or Meteora DAMM v2 liquidity events recorded for ${g.token.symbol}.`;
+    btn.textContent = "Switch to 1WIN LP Drain →";
+    btn.onclick = () => loadSpecimen("specimen-c-lp-choreography");
+    box.classList.remove("hidden");
+  } else {
+    box.classList.add("hidden");
+  }
+}
+
+function renderGhostStrip() {
+  const g = state.graph;
+  const el = document.getElementById("ghost-strip");
+  const readout = document.getElementById("ghost-strip-readout");
+  if (!g) return;
+
+  const ghosts = [...state.nodes]
+    .filter((n) => n.nodeType === "ghost")
+    .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd)
+    .slice(0, 8);
+
+  const totalExtracted = ghosts.reduce((s, n) => s + n.realizedPnlUsd, 0);
+  readout.textContent = `${g.metrics.ghostCount} exited · Top ${ghosts.length} extracted ${fmtUsd(totalExtracted)}`;
+
+  if (ghosts.length === 0) {
+    el.innerHTML = `<p class="muted">No exited ghost extractors detected on ${g.token.symbol}.</p>`;
+    return;
+  }
+
+  el.innerHTML = ghosts
+    .map((n) => {
+      const active = state.selectedNodeId === n.id ? "active" : "";
+      return `
+        <button type="button" class="mini-card ${active}" data-node="${n.id}">
+          <div class="mini-card-top">
+            <span>${n.shortAddress}</span>
+            <span class="accent-gold">${fmtUsd(n.realizedPnlUsd)}</span>
+          </div>
+          <div class="mini-card-sub">
+            ${n.clusterId ? `Cluster ${n.clusterId} · ` : ""}${n.sharedLongTailCount > 0 ? `${n.sharedLongTailCount} shared tokens` : "Exited balance: 0%"}
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  el.querySelectorAll(".mini-card").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedNodeId = btn.getAttribute("data-node");
+      renderWalletInspector();
+      renderGhostStrip();
+    });
+  });
+}
+
+function renderWashStrip() {
+  const g = state.graph;
+  const el = document.getElementById("wash-strip");
+  const readout = document.getElementById("wash-strip-readout");
+  if (!g) return;
+
+  const anomPct = Math.min(100, Math.max(0, g.metrics.anomalousVolumePct));
+  document.getElementById("split-organic-bar").style.width = `${(100 - anomPct).toFixed(2)}%`;
+  document.getElementById("split-anomalous-bar").style.width = `${anomPct.toFixed(2)}%`;
+  document.getElementById("split-nums").textContent =
+    `Organic ${fmtUsd(g.metrics.organicVolumeUsd)} vs. Anomalous ${fmtUsd(g.metrics.anomalousVolumeUsd)} (${fmtPct(anomPct)})`;
+
+  const actors = [...state.nodes]
+    .filter((n) => n.anomalousTxCount > 0)
+    .sort((a, b) => b.anomalousTxCount - a.anomalousTxCount)
+    .slice(0, 8);
+
+  readout.textContent = `${actors.length} anomalous wallet(s)`;
+
+  if (actors.length === 0) {
+    el.innerHTML = `<p class="muted">Zero repeat anomalous wash actors detected in sampled trades.</p>`;
+    return;
+  }
+
+  el.innerHTML = actors
+    .map((n) => {
+      const active = state.selectedNodeId === n.id ? "active" : "";
+      return `
+        <button type="button" class="mini-card ${active}" data-node="${n.id}">
+          <div class="mini-card-top">
+            <span>${n.shortAddress}</span>
+            <span class="accent-crimson">${n.anomalousTxCount} txs</span>
+          </div>
+          <div class="mini-card-sub">
+            Anom Vol ${fmtUsd(n.anomalousVolumeUsd)} (${fmtPct(n.anomalyRatio * 100)})
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  el.querySelectorAll(".mini-card").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedNodeId = btn.getAttribute("data-node");
+      renderWalletInspector();
+      renderWashStrip();
+    });
+  });
+}
+
 function updateMetricsAndPanels() {
   const g = state.graph;
   if (!g) return;
+
+  const meta = LENS_META[state.lens];
+  document.getElementById("lens-banner-title").textContent = meta.title;
+  document.getElementById("lens-banner-desc").textContent = meta.desc;
+  document.getElementById("canvas-legend").innerHTML = meta.legend;
+
+  // Show ONLY the active lens's bottom contextual panel
+  document.getElementById("panel-ghost").classList.toggle("hidden", state.lens !== "ghost");
+  document.getElementById("panel-wash").classList.toggle("hidden", state.lens !== "wash");
+  document.getElementById("panel-lp").classList.toggle("hidden", state.lens !== "lp");
 
   document.getElementById("stat-token").textContent = `${g.token.symbol} (${g.token.dexId})`;
   document.getElementById("stat-ghosts").textContent = String(g.metrics.ghostCount);
   document.getElementById("stat-edges").textContent =
     `${g.metrics.shadowCabalEdgeCount} / ${g.metrics.transferEdgeCount}`;
-  document.getElementById("stat-anom").textContent =
-    `${fmtPct(g.metrics.anomalousVolumePct)} (${fmtUsd(g.metrics.anomalousVolumeUsd)})`;
+  document.getElementById("stat-anom").textContent = fmtPct(g.metrics.anomalousVolumePct);
   document.getElementById("stat-lp").textContent = String(g.metrics.lpEventCount);
   document.getElementById("stat-overhang").textContent =
     g.overhang && g.overhang.dumpToDepthRatio ? `${g.overhang.dumpToDepthRatio}x` : "N/A";
   document.getElementById("mode-readout").textContent =
     g.mode === "snapshot" ? "Snapshot Replay" : "Live Proxy";
 
-  // Warnings
   const warnBox = document.getElementById("warnings-box");
   if (g.warnings && g.warnings.length > 0) {
     warnBox.textContent = g.warnings.join(" · ");
@@ -378,23 +658,12 @@ function updateMetricsAndPanels() {
     warnBox.classList.add("hidden");
   }
 
-  // Volume Split Panel (shown in Wash lens or whenever anomalous > 0)
-  const splitPanel = document.getElementById("volume-split-panel");
-  const showSplit = state.lens === "wash" || g.metrics.anomalousVolumePct > 0;
-  splitPanel.classList.toggle("hidden", !showSplit);
-  const anomPct = Math.min(100, Math.max(0, g.metrics.anomalousVolumePct));
-  document.getElementById("split-organic-bar").style.width = `${(100 - anomPct).toFixed(2)}%`;
-  document.getElementById("split-anomalous-bar").style.width = `${anomPct.toFixed(2)}%`;
-  document.getElementById("split-nums").textContent =
-    `Organic ${fmtUsd(g.metrics.organicVolumeUsd)} vs. Anomalous ${fmtUsd(g.metrics.anomalousVolumeUsd)} (${fmtPct(anomPct)})`;
-
-  // Overhang section
   const overhangEl = document.getElementById("overhang-content");
   if (g.overhang) {
     overhangEl.innerHTML = `
       <div class="kv-grid">
         <div class="kv-box">
-          <span class="kv-label">Dump-to-Depth Ratio</span>
+          <span class="kv-label">Dump-to-Depth</span>
           <span class="kv-val accent-gold">${g.overhang.dumpToDepthRatio ?? "N/A"}x</span>
         </div>
         <div class="kv-box">
@@ -402,11 +671,11 @@ function updateMetricsAndPanels() {
           <span class="kv-val">${fmtUsd(g.overhang.totalCostToMoveDownUsd)}</span>
         </div>
         <div class="kv-box">
-          <span class="kv-label">Top Cluster / Holders</span>
+          <span class="kv-label">Top Holders</span>
           <span class="kv-val">${fmtUsd(g.overhang.topClusterUsd)}</span>
         </div>
         <div class="kv-box">
-          <span class="kv-label">Anomalous CEX Tickers</span>
+          <span class="kv-label">Anom Tickers</span>
           <span class="kv-val accent-crimson">${g.overhang.anomalousTickerCount} / ${g.overhang.tickerCount}</span>
         </div>
       </div>
@@ -415,7 +684,6 @@ function updateMetricsAndPanels() {
     overhangEl.innerHTML = `<p class="muted">No CoinGecko CEX ticker depth found for this mint (DEX-only token).</p>`;
   }
 
-  // Clusters list
   const clusterEl = document.getElementById("cluster-list");
   if (g.clusters.length === 0) {
     clusterEl.innerHTML = `<p class="muted">No multi-wallet transfer or shadow-cabal clusters detected.</p>`;
@@ -452,6 +720,9 @@ function updateMetricsAndPanels() {
     });
   }
 
+  updateEmptyLensCta();
+  renderGhostStrip();
+  renderWashStrip();
   renderTimeline();
   renderWalletInspector();
 }
@@ -571,6 +842,21 @@ function renderWalletInspector() {
   `;
 }
 
+function autoSelectLargestLpSpike() {
+  if (!state.graph || state.graph.timeline.length === 0) return;
+  let bestIdx = -1;
+  let bestRem = 0;
+  state.graph.timeline.forEach((b, idx) => {
+    if (b.lpRemoveUsd > bestRem) {
+      bestRem = b.lpRemoveUsd;
+      bestIdx = idx;
+    }
+  });
+  if (bestIdx >= 0) {
+    state.selectedBucketIdx = bestIdx;
+  }
+}
+
 async function loadSpecimen(slug) {
   setLoading(true, `Loading ${slug}...`);
   try {
@@ -578,14 +864,12 @@ async function loadSpecimen(slug) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     state.graph = data;
+    initLayout(data);
 
-    // Auto-select the best lens for each specimen
     if (slug === "specimen-a-ghost-cabal") setLens("ghost");
     else if (slug === "specimen-b-wash-ring") setLens("wash");
     else if (slug === "specimen-c-lp-choreography") setLens("lp");
-
-    initLayout(data);
-    updateMetricsAndPanels();
+    else updateMetricsAndPanels();
 
     document.querySelectorAll(".specimen-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-slug") === slug);
@@ -621,6 +905,16 @@ function setLens(lens) {
     tab.classList.toggle("active", active);
     tab.setAttribute("aria-selected", active ? "true" : "false");
   });
+
+  if (lens === "lp" && state.selectedBucketIdx === null) {
+    autoSelectLargestLpSpike();
+  } else if (lens !== "lp") {
+    state.selectedBucketIdx = null;
+  }
+
+  // Gently re-settle physics so LP Pool Core or lens layout responds visibly
+  for (let i = 0; i < 20; i++) stepPhysics();
+
   if (state.graph) updateMetricsAndPanels();
 }
 
@@ -632,6 +926,8 @@ canvas.addEventListener("pointerdown", (ev) => {
     state.dragNode = hit;
     state.selectedNodeId = hit.id;
     renderWalletInspector();
+    renderGhostStrip();
+    renderWashStrip();
   } else {
     state.panning = true;
     state.panStart = { x: ev.clientX - state.camera.x, y: ev.clientY - state.camera.y };
@@ -697,7 +993,6 @@ canvas.addEventListener(
   { passive: false }
 );
 
-// UI Controls
 document.querySelectorAll(".specimen-btn").forEach((btn) => {
   btn.addEventListener("click", () => loadSpecimen(btn.getAttribute("data-slug")));
 });
@@ -730,7 +1025,6 @@ document.getElementById("btn-clear-bucket").addEventListener("click", () => {
   renderTimeline();
 });
 
-// Animation Loop
 function animate() {
   state.pulsePhase += 0.06;
   if (state.physicsRunning) stepPhysics();

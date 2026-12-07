@@ -17,7 +17,7 @@
         <input
           id="mint-input"
           type="text"
-          placeholder="Paste any Solana SPL mint address..."
+          placeholder="Paste Solana SPL mint..."
           aria-label="Solana SPL mint address"
           spellcheck="false"
         />
@@ -83,15 +83,15 @@
           <span class="metric-value" id="stat-token">—</span>
         </div>
         <div class="metric-item">
-          <span class="metric-label">Ghosts (&gt;$25K PnL)</span>
+          <span class="metric-label">Ghosts</span>
           <span class="metric-value accent-gold" id="stat-ghosts">—</span>
         </div>
         <div class="metric-item">
-          <span class="metric-label">Shadow / Transfer Links</span>
+          <span class="metric-label">Shadow / Tx</span>
           <span class="metric-value accent-violet" id="stat-edges">—</span>
         </div>
         <div class="metric-item">
-          <span class="metric-label">Anomalous Volume</span>
+          <span class="metric-label">Anomalous Vol</span>
           <span class="metric-value accent-crimson" id="stat-anom">—</span>
         </div>
         <div class="metric-item">
@@ -99,7 +99,7 @@
           <span class="metric-value accent-teal" id="stat-lp">—</span>
         </div>
         <div class="metric-item">
-          <span class="metric-label">CEX Dump-to-Depth</span>
+          <span class="metric-label">CEX Overhang</span>
           <span class="metric-value accent-gold" id="stat-overhang">—</span>
         </div>
       </div>
@@ -110,20 +110,24 @@
         <div class="canvas-shell">
           <canvas id="graph-canvas" aria-label="Interactive wallet cluster graph"></canvas>
 
+          <div class="lens-banner" id="lens-banner">
+            <span class="lens-banner-title" id="lens-banner-title">Ghost &amp; Shadow Cabal Lens</span>
+            <span class="lens-banner-desc" id="lens-banner-desc">
+              Dashed amber rings show exited &gt;$25K PnL extractors; dotted violet arcs link air-gapped wallets sharing 3+ long-tail tokens.
+            </span>
+          </div>
+
           <div class="canvas-controls">
             <button type="button" id="btn-reset-view" class="ctrl-btn">Reset View</button>
             <button type="button" id="btn-toggle-physics" class="ctrl-btn">Pause Physics</button>
           </div>
 
-          <div class="canvas-legend" id="canvas-legend">
-            <span><i class="dot dot-holder"></i> Holder</span>
-            <span><i class="dot dot-ghost"></i> Ghost Extractor</span>
-            <span><i class="dot dot-both"></i> Active + Profit</span>
-            <span><i class="dot dot-wash"></i> Anomalous Actor</span>
-            <span><i class="line line-transfer"></i> SPL Transfer</span>
-            <span><i class="line line-shadow"></i> Shadow Cabal</span>
-            <span><i class="line line-wash"></i> Wash Loop</span>
+          <div id="empty-lens-cta" class="empty-lens-cta hidden">
+            <p id="empty-lens-msg"></p>
+            <button type="button" id="empty-lens-btn" class="cta-btn"></button>
           </div>
+
+          <div class="canvas-legend" id="canvas-legend"></div>
 
           <div id="hover-tooltip" class="tooltip hidden" role="status"></div>
           <div id="loading-overlay" class="loading-overlay hidden">
@@ -132,24 +136,40 @@
           </div>
         </div>
 
-        <section class="volume-split-bar hidden" id="volume-split-panel">
-          <div class="split-header">
-            <span class="split-title">Organic vs. Anomalous Volume Split</span>
-            <span class="split-nums" id="split-nums">—</span>
+        <!-- Lens 1 Dedicated Bottom Panel: Top Exited Ghost Extractors -->
+        <section class="context-panel" id="panel-ghost">
+          <div class="panel-bar-header">
+            <div>
+              <h2 class="panel-heading">Top Exited Ghost Extractors</h2>
+              <p class="panel-sub">Wallets that already exited (invisible on static holder maps) ranked by realized PnL</p>
+            </div>
+            <span class="panel-readout accent-gold" id="ghost-strip-readout">—</span>
+          </div>
+          <div class="ghost-strip" id="ghost-strip"></div>
+        </section>
+
+        <!-- Lens 2 Dedicated Bottom Panel: Organic vs. Anomalous Split + Top Wash Actors -->
+        <section class="context-panel hidden" id="panel-wash">
+          <div class="panel-bar-header">
+            <div>
+              <h2 class="panel-heading">Organic vs. Anomalous Volume X-Ray</h2>
+              <p class="panel-sub" id="split-nums">—</p>
+            </div>
+            <span class="panel-readout accent-crimson" id="wash-strip-readout">—</span>
           </div>
           <div class="split-track">
             <div class="split-organic" id="split-organic-bar" style="width: 100%"></div>
             <div class="split-anomalous" id="split-anomalous-bar" style="width: 0%"></div>
           </div>
+          <div class="wash-strip" id="wash-strip"></div>
         </section>
 
-        <section class="timeline-panel" id="timeline-panel">
-          <div class="timeline-header">
+        <!-- Lens 3 Dedicated Bottom Panel: Synchronized LP Choreography Timeline -->
+        <section class="context-panel hidden" id="panel-lp">
+          <div class="panel-bar-header">
             <div>
               <h2 class="panel-heading">LP Choreography &amp; Swap Timeline</h2>
-              <p class="panel-sub" id="timeline-subtitle">
-                Select a bucket to highlight active wallets on the graph
-              </p>
+              <p class="panel-sub">Green bars = LP adds, red bars = LP removes. Click any hour to highlight active wallets.</p>
             </div>
             <div class="timeline-actions">
               <span class="bucket-readout" id="bucket-readout">All time</span>
