@@ -229,6 +229,8 @@ async function finalizeEvaluation(
   let walletTransferCallsSucceeded = 0;
   let walletBalanceCallsSucceeded = 0;
 
+  let lpWindowTrades: TokenTrade[] = [];
+
   if (runStage2) {
     // Expand trade history if requested
     if (args.tradePages > 1) {
@@ -297,6 +299,31 @@ async function finalizeEvaluation(
 
     s1.rawBundle.walletTransfers = Object.fromEntries(walletTransfers);
     s1.rawBundle.walletBalances = Object.fromEntries(walletBalances);
+
+    // Fetch targeted pool trades around the largest LP remove event for Lens 3 correlation
+    if (s1.events.length >= 20) {
+      const topRemove = [...s1.events]
+        .filter((ev) => ev.kind === "remove" && ev.volumeInUsd >= 1_000)
+        .sort((a, b) => b.volumeInUsd - a.volumeInUsd)[0];
+      if (topRemove) {
+        const centerMs = Date.parse(topRemove.blockTimestamp);
+        if (Number.isFinite(centerMs)) {
+          const fromIso = new Date(centerMs - 30 * 60 * 1000).toISOString();
+          const toIso = new Date(centerMs + 30 * 60 * 1000).toISOString();
+          try {
+            const win = await client.getPoolTradesInRange(
+              s1.candidate.poolAddress,
+              fromIso,
+              toIso
+            );
+            lpWindowTrades = win.trades;
+            s1.rawBundle.lpWindowTrades = win.raw;
+          } catch (err) {
+            errors.push(`lp_trades_range: ${(err as Error).message}`);
+          }
+        }
+      }
+    }
   }
 
   const lens1 = scoreLens1({
@@ -323,7 +350,7 @@ async function finalizeEvaluation(
   const topClusterUsd = s1.holders.slice(0, 5).reduce((sum, h) => sum + h.valueUsd, 0);
   const lens3 = scoreLens3({
     events: s1.events,
-    trades,
+    trades: [...trades, ...lpWindowTrades],
     reserveUsd: s1.candidate.reserveUsd,
     topClusterUsd,
     cexDepth,

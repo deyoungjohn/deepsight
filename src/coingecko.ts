@@ -385,6 +385,35 @@ export class CoinGeckoClient {
     return { trades, rawPages };
   }
 
+  async getPoolTradesInRange(
+    poolAddress: string,
+    fromIso: string,
+    toIso: string
+  ): Promise<{ trades: TokenTrade[]; raw: unknown }> {
+    const payload = await this.requestJson<any>(
+      `/onchain/networks/solana/pools/${poolAddress}/trades/range`,
+      {
+        from: fromIso,
+        to: toIso,
+        include_anomalous: true,
+        per_page: 300,
+      }
+    );
+    const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
+    const trades: TokenTrade[] = rows.map((row) => {
+      const a = row?.attributes ?? {};
+      return {
+        txHash: String(a.tx_hash ?? ""),
+        blockTimestamp: String(a.block_timestamp ?? ""),
+        kind: String(a.kind ?? ""),
+        volumeInUsd: toNum(a.volume_in_usd),
+        txFromAddress: String(a.tx_from_address ?? ""),
+        isAnomalous: Boolean(a.is_anomalous),
+      };
+    });
+    return { trades, raw: payload };
+  }
+
   async getPoolLiquidityEvents(
     poolAddress: string,
     maxPages = 2
