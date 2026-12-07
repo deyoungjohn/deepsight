@@ -18,6 +18,33 @@ const FOOTER_NAV = [
   { href: "/docs", label: "API Docs", icon: "docs" },
 ];
 
+const FAQ_ITEMS = [
+  {
+    id: "diff",
+    title: "How is Deepsight different from Bubblemaps?",
+    description:
+      "Bubblemaps maps current token balances and direct transfers of one token. Deepsight adds exited high-PnL ghost bubbles, air-gapped cross-portfolio shadow cabals, CoinGecko anomalous wash-trade rings, PumpSwap and Meteora DAMM v2 LP choreography, and CEX Dump-to-Depth overhang.",
+  },
+  {
+    id: "nokey",
+    title: "Does it require an API key to explore the specimens?",
+    description:
+      "No. All 3 locked Golden Specimens (PUMP, ՍЅᎠТ, 1WIN) load in under 50ms from verified frozen snapshots. Live SPL mint scans run through our server-side proxy so API keys never touch the browser.",
+  },
+  {
+    id: "dexes",
+    title: "Which Solana DEXes support LP Choreography?",
+    description:
+      "CoinGecko's liquidity events endpoint natively indexes PumpSwap and Meteora DAMM v2 on Solana. Unsupported DEX pools gracefully display a notice while still rendering Ghost & Shadow Cabal, Anomalous X-Ray, and CEX Overhang.",
+  },
+  {
+    id: "shadow",
+    title: "How does Shadow Cabal detection link wallets with zero transfers?",
+    description:
+      "By comparing non-bluechip Solana SPL token balances across the top holders and top realized-PnL traders. When two air-gapped wallets share 3 or more obscure long-tail holdings, Deepsight draws a dotted Shadow Cabal arc with their Jaccard overlap score.",
+  },
+];
+
 const ICONS = {
   overview: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
   explorer: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="4"/><circle cx="17" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><line x1="11.5" y1="10" x2="14.5" y2="8.5"/><line x1="11.5" y1="14" x2="14.5" y2="15.5"/></svg>`,
@@ -32,13 +59,17 @@ const ICONS = {
   close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
   moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`,
+  chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>`,
 };
+
+const BRAND_MARK_HTML = `<span class="brand-mark"><img src="/deepsight.svg" alt="Deepsight" class="brand-svg" /></span>`;
 
 const appState = {
   sidebarCollapsed: document.cookie.includes("deepsight_sidebar=collapsed"),
   mobileDrawerOpen: false,
   sidebarQuery: "",
-  specimensCache: new Map(), // slug -> DeepsightGraph
+  activeFaqId: FAQ_ITEMS[0].id,
+  specimensCache: new Map(),
   explorerSlug: "specimen-a-ghost-cabal",
   explorerLens: "ghost",
   explorerLiveMint: null,
@@ -60,12 +91,11 @@ async function fetchSpecimen(slug) {
 }
 
 async function fetchAllSpecimens() {
-  const slugs = [
-    "specimen-a-ghost-cabal",
-    "specimen-b-wash-ring",
-    "specimen-c-lp-choreography",
-  ];
-  return Promise.all(slugs.map((s) => fetchSpecimen(s)));
+  return Promise.all([
+    fetchSpecimen("specimen-a-ghost-cabal"),
+    fetchSpecimen("specimen-b-wash-ring"),
+    fetchSpecimen("specimen-c-lp-choreography"),
+  ]);
 }
 
 async function fetchLiveMint(mint) {
@@ -87,18 +117,89 @@ function navigate(path) {
   renderRoute();
 }
 
-function themeButtonHtml(collapsed = false) {
+function themeButtonHtml() {
   const dark = getTheme() === "dark";
   const icon = dark ? ICONS.sun : ICONS.moon;
   const label = dark ? "Light mode" : "Dark mode";
   return `
     <button type="button" class="theme-toggle-btn" data-action="toggle-theme" aria-label="Switch to ${label}" title="${label}">
-      <span style="display:inline-flex;align-items:center;gap:9px;">
-        <span style="width:18px;height:18px;display:inline-grid;place-items:center;">${icon}</span>
-        ${collapsed ? "" : `<span>${label}</span>`}
-      </span>
+      <span style="width:18px;height:18px;display:inline-grid;place-items:center;flex-shrink:0;" data-theme-icon>${icon}</span>
+      <span class="sidebar-text" data-theme-label>${label}</span>
     </button>
   `;
+}
+
+function syncThemeButtonsInPlace() {
+  const dark = getTheme() === "dark";
+  const icon = dark ? ICONS.sun : ICONS.moon;
+  const label = dark ? "Light mode" : "Dark mode";
+  document.querySelectorAll("[data-theme-icon]").forEach((el) => {
+    el.innerHTML = icon;
+  });
+  document.querySelectorAll("[data-theme-label]").forEach((el) => {
+    el.textContent = label;
+  });
+  document.querySelectorAll('[data-action="toggle-theme"]').forEach((btn) => {
+    btn.setAttribute("aria-label", `Switch to ${label}`);
+    btn.setAttribute("title", label);
+  });
+}
+
+/* ==========================================================================
+   BEUI BOUNCY ACCORDION (Vanilla JS + CSS Spring Port)
+   ========================================================================== */
+
+function renderBouncyAccordionHtml() {
+  return `
+    <div class="bouncy-accordion" id="faq-bouncy-accordion">
+      ${FAQ_ITEMS.map(
+        (item) => `
+        <div class="bouncy-row-wrap" data-faq-wrap="${item.id}">
+          <div class="bouncy-row-card" data-faq-card="${item.id}" data-state="closed">
+            <button type="button" class="bouncy-trigger" data-faq-trigger="${item.id}" aria-expanded="false">
+              <span class="bouncy-title">${item.title}</span>
+              <span class="bouncy-chevron" aria-hidden="true">${ICONS.chevron}</span>
+            </button>
+            <div class="bouncy-content" data-faq-content="${item.id}">
+              <div class="bouncy-content-inner">${item.description}</div>
+            </div>
+          </div>
+        </div>
+      `
+      ).join("")}
+    </div>
+  `;
+}
+
+function updateBouncyAccordionInPlace() {
+  const activeId = appState.activeFaqId;
+  const activeIndex = FAQ_ITEMS.findIndex((item) => item.id === activeId);
+
+  FAQ_ITEMS.forEach((item, index) => {
+    const open = activeId === item.id;
+    const previousIsOpen = activeIndex === index - 1;
+    const nextIsOpen = activeIndex === index + 1;
+    const startsGroup = open || index === 0 || previousIsOpen;
+    const endsGroup = open || index === FAQ_ITEMS.length - 1 || nextIsOpen;
+    const separatedFromPrevious = index > 0 && (open || previousIsOpen);
+
+    const wrap = document.querySelector(`[data-faq-wrap="${item.id}"]`);
+    const card = document.querySelector(`[data-faq-card="${item.id}"]`);
+    const trigger = document.querySelector(`[data-faq-trigger="${item.id}"]`);
+    const content = document.querySelector(`[data-faq-content="${item.id}"]`);
+    if (!wrap || !card || !trigger || !content) return;
+
+    wrap.classList.toggle("separated", separatedFromPrevious);
+    card.setAttribute("data-state", open ? "open" : "closed");
+    card.style.borderTopLeftRadius = startsGroup ? "28px" : "0px";
+    card.style.borderTopRightRadius = startsGroup ? "28px" : "0px";
+    card.style.borderBottomLeftRadius = endsGroup ? "28px" : "0px";
+    card.style.borderBottomRightRadius = endsGroup ? "28px" : "0px";
+
+    trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    const inner = content.firstElementChild;
+    content.style.height = open && inner ? `${inner.offsetHeight}px` : "0px";
+  });
 }
 
 /* ==========================================================================
@@ -111,7 +212,7 @@ function renderPublicNav(pathname) {
     <div class="public-nav-wrap">
       <header class="public-nav">
         <a href="/" data-link class="brand-link">
-          <span class="brand-mark">D</span>
+          ${BRAND_MARK_HTML}
           <span class="brand-wordmark">Deepsight</span>
         </a>
         <nav class="public-links">
@@ -122,7 +223,7 @@ function renderPublicNav(pathname) {
         </nav>
         <div class="public-nav-actions">
           <button type="button" class="icon-btn" data-action="toggle-theme" aria-label="Toggle theme" title="Toggle theme">
-            <span style="width:18px;height:18px;display:inline-grid;place-items:center;">${dark ? ICONS.sun : ICONS.moon}</span>
+            <span style="width:18px;height:18px;display:inline-grid;place-items:center;" data-theme-icon>${dark ? ICONS.sun : ICONS.moon}</span>
           </button>
           <a href="/app/overview" data-link class="btn-primary">Launch App ↗</a>
         </div>
@@ -136,7 +237,7 @@ function renderPublicFooter() {
     <footer class="public-footer">
       <div class="public-footer-inner">
         <div class="brand-link">
-          <span class="brand-mark">D</span>
+          ${BRAND_MARK_HTML}
           <span><strong>Deepsight</strong> · Behavioral Graph Analytics for Solana</span>
         </div>
         <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
@@ -282,26 +383,15 @@ function renderLandingPage() {
         </section>
 
         <section>
-          <h2 class="feature-title" style="text-align:center;margin-bottom:20px;">Frequently Asked Questions</h2>
-          <div class="faq-list">
-            <details class="faq-item" open>
-              <summary>How is Deepsight different from Bubblemaps? <span>+</span></summary>
-              <p>Bubblemaps maps current token balances and direct transfers of one token. Deepsight adds exited high-PnL ghost bubbles, air-gapped cross-portfolio shadow cabals, CoinGecko anomalous wash-trade rings, PumpSwap/Meteora LP choreography, and CEX Dump-to-Depth overhang.</p>
-            </details>
-            <details class="faq-item">
-              <summary>Does it require an API key to explore the specimens? <span>+</span></summary>
-              <p>No. All 3 locked Golden Specimens (PUMP, ՍЅᎠТ, 1WIN) load in under 50ms from verified frozen snapshots. Live SPL mint scans run through our server-side proxy so API keys never touch the browser.</p>
-            </details>
-            <details class="faq-item">
-              <summary>Which Solana DEXes support LP Choreography? <span>+</span></summary>
-              <p>CoinGecko's liquidity events endpoint natively indexes PumpSwap and Meteora DAMM v2 on Solana. Unsupported DEX pools gracefully display a notice while still rendering Lens 1, Lens 2, and CEX Overhang.</p>
-            </details>
-          </div>
+          <h2 class="feature-title" style="text-align:center;margin-bottom:24px;">Got Questions? We've Got Answers</h2>
+          ${renderBouncyAccordionHtml()}
         </section>
       </main>
       ${renderPublicFooter()}
     </div>
   `;
+
+  updateBouncyAccordionInPlace();
 }
 
 function renderHowItWorksPage() {
@@ -397,16 +487,20 @@ function renderDocsPage() {
 }
 
 /* ==========================================================================
-   SOLVERR FLOATING-CARD APPSHELL (/app/*)
+   SOLVERR FLOATING-CARD APPSHELL (/app/*) — IN-PLACE SMOOTH SIDEBAR TOGGLE
    ========================================================================== */
 
-function renderSidebarBody(pathname, collapsed, isMobile = false) {
-  const term = appState.sidebarQuery.trim().toLowerCase();
+function renderSidebarNavList(pathname, query = "") {
+  const term = query.trim().toLowerCase();
   const filtered = term
     ? [...MAIN_NAV, ...FOOTER_NAV].filter((item) => item.label.toLowerCase().includes(term))
     : MAIN_NAV;
 
-  const navItemsHtml = filtered
+  if (filtered.length === 0) {
+    return `<p class="muted animate-fade-in" style="padding:8px 10px;font-size:0.8rem;">${isSolanaMint(query) ? "Press Enter to scan this Solana mint." : "No matching page."}</p>`;
+  }
+
+  return `<ul class="nav-list">${filtered
     .map((item, idx) => {
       const active =
         item.href === "/app/overview"
@@ -414,21 +508,23 @@ function renderSidebarBody(pathname, collapsed, isMobile = false) {
           : pathname.startsWith(item.href);
       return `
         <li class="${term ? "animate-row-in" : ""}" style="${term ? `animation-delay:${idx * 30}ms` : ""}">
-          <a href="${item.href}" data-link class="nav-item ${active ? "active" : ""}" title="${collapsed ? item.label : ""}">
+          <a href="${item.href}" data-link class="nav-item ${active ? "active" : ""}" title="${item.label}">
             ${ICONS[item.icon]}
-            ${collapsed ? "" : `<span>${item.label}</span>`}
+            <span class="sidebar-text">${item.label}</span>
           </a>
         </li>
       `;
     })
-    .join("");
+    .join("")}</ul>`;
+}
 
+function renderSidebarBody(pathname, isMobile = false) {
   const footerItemsHtml = FOOTER_NAV.map(
     (item) => `
       <li>
-        <a href="${item.href}" data-link class="nav-item" title="${collapsed ? item.label : ""}">
+        <a href="${item.href}" data-link class="nav-item" title="${item.label}">
           ${ICONS[item.icon]}
-          ${collapsed ? "" : `<span>${item.label}</span>`}
+          <span class="sidebar-text">${item.label}</span>
         </a>
       </li>
     `
@@ -437,42 +533,36 @@ function renderSidebarBody(pathname, collapsed, isMobile = false) {
   return `
     <div class="sidebar-head">
       <a href="/app/overview" data-link class="brand-link">
-        <span class="brand-mark">D</span>
-        ${collapsed ? "" : `<span><span class="brand-wordmark">Deepsight</span><span class="brand-sub">Solana Forensics</span></span>`}
+        ${BRAND_MARK_HTML}
+        <span class="sidebar-text"><span class="brand-wordmark">Deepsight</span><span class="brand-sub">Solana Forensics</span></span>
       </a>
       ${
         isMobile
           ? `<button type="button" class="icon-btn" data-action="close-drawer" aria-label="Close menu">${ICONS.close}</button>`
-          : `<button type="button" class="icon-btn" data-action="toggle-sidebar" aria-label="${collapsed ? "Expand sidebar" : "Collapse sidebar"}">${ICONS.sidebar}</button>`
+          : `<button type="button" class="icon-btn" data-action="toggle-sidebar" aria-label="Toggle sidebar">${ICONS.sidebar}</button>`
       }
     </div>
 
     ${
-      collapsed
-        ? `<button type="button" class="icon-btn" style="margin:0 auto;" data-action="expand-and-search" aria-label="Search">${ICONS.search}</button>`
-        : `<form class="sidebar-search" data-action="sidebar-search-form">
-            <span style="width:16px;height:16px;display:inline-grid;place-items:center;">${ICONS.search}</span>
-            <input type="text" id="${isMobile ? "mobile-side-search" : "desktop-side-search"}" value="${appState.sidebarQuery}" placeholder="Search pages or SPL mint..." aria-label="Search pages or Solana mint" />
-          </form>`
+      isMobile
+        ? ""
+        : `<button type="button" class="icon-btn sidebar-search-collapsed" data-action="expand-and-search" aria-label="Search">${ICONS.search}</button>`
     }
 
-    <div class="sidebar-scroll">
-      ${collapsed ? "" : `<div class="nav-group-label">${term ? "Matches" : "Workspace"}</div>`}
-      ${
-        filtered.length === 0
-          ? `<p class="muted animate-fade-in" style="padding:8px 10px;font-size:0.8rem;">${isSolanaMint(appState.sidebarQuery) ? "Press Enter to scan this Solana mint." : "No matching page."}</p>`
-          : `<ul class="nav-list">${navItemsHtml}</ul>`
-      }
+    <form class="sidebar-search sidebar-search-expanded" data-action="sidebar-search-form">
+      <span style="width:16px;height:16px;display:inline-grid;place-items:center;flex-shrink:0;">${ICONS.search}</span>
+      <input type="text" id="${isMobile ? "mobile-side-search" : "desktop-side-search"}" value="${appState.sidebarQuery}" placeholder="Search pages or SPL mint..." aria-label="Search pages or Solana mint" />
+    </form>
+
+    <div class="sidebar-scroll" data-sidebar-nav-slot="${isMobile ? "mobile" : "desktop"}">
+      <div class="nav-group-label">${appState.sidebarQuery.trim() ? "Matches" : "Workspace"}</div>
+      ${renderSidebarNavList(pathname, appState.sidebarQuery)}
     </div>
 
     <div class="sidebar-footer">
-      ${themeButtonHtml(collapsed)}
+      ${themeButtonHtml()}
       <ul class="nav-list">${footerItemsHtml}</ul>
-      ${
-        collapsed
-          ? ""
-          : `<a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" class="attribution-pill">Data by CoinGecko API</a>`
-      }
+      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" class="attribution-pill">Data by CoinGecko API</a>
     </div>
   `;
 }
@@ -482,8 +572,8 @@ function renderAppShell(pathname, contentHtml) {
   rootEl.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar-aside">
-        <div class="sidebar-card ${collapsed ? "collapsed" : ""}">
-          ${renderSidebarBody(pathname, collapsed, false)}
+        <div class="sidebar-card ${collapsed ? "collapsed" : ""}" id="desktop-sidebar-card">
+          ${renderSidebarBody(pathname, false)}
         </div>
       </aside>
 
@@ -491,12 +581,12 @@ function renderAppShell(pathname, contentHtml) {
         <div class="mobile-nav">
           <div class="mobile-nav-card">
             <a href="/app/overview" data-link class="brand-link">
-              <span class="brand-mark">D</span>
+              ${BRAND_MARK_HTML}
               <span class="brand-wordmark">Deepsight</span>
             </a>
             <div style="display:flex;gap:8px;align-items:center;">
               <button type="button" class="icon-btn" data-action="toggle-theme" aria-label="Toggle theme">
-                <span style="width:18px;height:18px;display:inline-grid;place-items:center;">${getTheme() === "dark" ? ICONS.sun : ICONS.moon}</span>
+                <span style="width:18px;height:18px;display:inline-grid;place-items:center;" data-theme-icon>${getTheme() === "dark" ? ICONS.sun : ICONS.moon}</span>
               </button>
               <button type="button" class="icon-btn" data-action="open-drawer" aria-label="Open menu">${ICONS.menu}</button>
             </div>
@@ -513,15 +603,29 @@ function renderAppShell(pathname, contentHtml) {
       appState.mobileDrawerOpen
         ? `<div class="drawer-root" role="dialog" aria-modal="true" aria-label="Navigation menu">
             <div class="drawer-scrim" data-action="close-drawer"></div>
-            <div class="drawer-panel">${renderSidebarBody(pathname, false, true)}</div>
+            <div class="drawer-panel">${renderSidebarBody(pathname, true)}</div>
           </div>`
         : ""
     }
   `;
 }
 
+function toggleSidebarInPlace(forceExpand = false) {
+  const next = forceExpand ? false : !appState.sidebarCollapsed;
+  appState.sidebarCollapsed = next;
+  document.cookie = `deepsight_sidebar=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
+  const card = document.getElementById("desktop-sidebar-card");
+  if (card) {
+    card.classList.toggle("collapsed", next);
+  }
+  // Smoothly refit canvas after the 220ms sidebar transition completes
+  if (appState.canvasCtrl) {
+    setTimeout(() => appState.canvasCtrl?.fitToView(), 240);
+  }
+}
+
 /* ==========================================================================
-   IN-APP PAGES (/app/overview, /app/explorer, /app/wash-xray, /app/lp-monitor, /app/specimens)
+   IN-APP PAGES
    ========================================================================== */
 
 async function renderOverviewPage() {
@@ -639,7 +743,13 @@ async function renderExplorerPage() {
   const params = new URLSearchParams(window.location.search);
   const mintParam = params.get("mint");
   const slugParam = params.get("specimen") || appState.explorerSlug;
-  const lensParam = params.get("lens") || (slugParam === "specimen-b-wash-ring" ? "wash" : slugParam === "specimen-c-lp-choreography" ? "lp" : "ghost");
+  const lensParam =
+    params.get("lens") ||
+    (slugParam === "specimen-b-wash-ring"
+      ? "wash"
+      : slugParam === "specimen-c-lp-choreography"
+        ? "lp"
+        : "ghost");
 
   appState.explorerSlug = slugParam;
   appState.explorerLens = lensParam;
@@ -682,25 +792,26 @@ async function renderExplorerPage() {
         <button type="button" class="pill-btn ${lensParam === "lp" ? "active" : ""}" data-lens-switch="lp">3. LP Choreography</button>
       </div>
       <form id="explorer-mint-form" style="display:flex;gap:8px;">
-        <input id="explorer-mint-input" type="text" value="${mintParam || ""}" placeholder="Scan SPL mint..." style="width:230px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 10px;font-size:0.8125rem;outline:none;" />
+        <input id="explorer-mint-input" type="text" value="${mintParam || ""}" placeholder="Scan SPL mint..." style="width:220px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 10px;font-size:0.8125rem;outline:none;" />
         <button type="submit" class="btn-primary" style="padding:6px 12px;font-size:0.8125rem;">Scan</button>
       </form>
     </div>
 
     <div class="explorer-grid">
       <div class="canvas-card">
+        <div class="canvas-header-bar">
+          <div class="canvas-header-meta">
+            <strong id="exp-lens-title"></strong>
+            <span id="exp-lens-desc"></span>
+          </div>
+          <div class="canvas-actions">
+            <button type="button" id="btn-reset" class="pill-btn">Fit View</button>
+            <button type="button" id="btn-physics" class="pill-btn">Pause</button>
+          </div>
+        </div>
+
         <div class="canvas-viewport">
           <canvas id="graph-canvas"></canvas>
-          <div class="canvas-overlay-top">
-            <div class="lens-callout">
-              <strong id="exp-lens-title"></strong>
-              <span id="exp-lens-desc"></span>
-            </div>
-            <div class="canvas-actions">
-              <button type="button" id="btn-reset" class="pill-btn">Reset</button>
-              <button type="button" id="btn-physics" class="pill-btn">Pause</button>
-            </div>
-          </div>
           <div id="empty-lens-cta" class="empty-lens-cta hidden">
             <p id="empty-lens-msg"></p>
             <button type="button" id="empty-lens-btn" class="btn-primary"></button>
@@ -759,8 +870,8 @@ async function renderExplorerPage() {
       }
     }
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <a href="${node.solscanUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;font-size:0.88rem;">${node.label || node.shortAddress} ↗</a>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+        <a href="${node.solscanUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${node.label || node.shortAddress} ↗</a>
         <span class="kpi-chip chip-amber">${node.nodeType.replace("_", " ")}</span>
       </div>
       <div class="kv-grid">
@@ -820,7 +931,6 @@ async function renderExplorerPage() {
     };
     document.getElementById("exp-legend").innerHTML = legends[lens];
 
-    // Empty-lens bridge CTA
     const ctaBox = document.getElementById("empty-lens-cta");
     if (lens === "wash" && graph.metrics.washActorCount === 0 && graph.metrics.anomalousVolumeUsd < 1) {
       document.getElementById("empty-lens-msg").textContent = `${graph.token.symbol} has clean organic flow (0 repeat anomalous wallets). Inspect a real wash ring?`;
@@ -838,17 +948,20 @@ async function renderExplorerPage() {
       ctaBox.classList.add("hidden");
     }
 
-    // Contextual Bottom Strip
     const strip = document.getElementById("exp-context-strip");
     if (lens === "ghost") {
-      const ghosts = graph.nodes.filter((n) => n.nodeType === "ghost").sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd).slice(0, 8);
+      const ghosts = graph.nodes.filter((n) => n.nodeType === "ghost").sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd).slice(0, 4);
       strip.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:0.88rem;">Top Exited Ghost Extractors (${graph.metrics.ghostCount})</strong>
-          <span class="muted" style="font-size:0.78rem;">Click any ghost card to inspect</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:0.86rem;">Top Exited Ghost Extractors (${graph.metrics.ghostCount})</strong>
+          <span class="muted" style="font-size:0.76rem;">Click any ghost card to inspect</span>
         </div>
         <div class="strip-cards">
-          ${ghosts.map((n) => `<button type="button" class="mini-card" data-focus-node="${n.id}"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:0.82rem;"><span>${n.shortAddress}</span><span style="color:var(--accent-text);">${fmtUsd(n.realizedPnlUsd)}</span></div><div class="muted" style="font-size:0.74rem;margin-top:3px;">${n.clusterId ? `Cluster ${n.clusterId}` : "Exited 0%"}</div></button>`).join("") || `<p class="muted">No exited ghosts.</p>`}
+          ${ghosts
+            .map(
+              (n) => `<button type="button" class="mini-card" data-focus-node="${n.id}"><div class="mini-card-head"><span class="mini-card-addr">${n.shortAddress}</span><span class="mini-card-val" style="color:var(--accent-text);">${fmtUsd(n.realizedPnlUsd)}</span></div><div class="mini-card-sub">${n.clusterId ? `Cluster ${n.clusterId}` : "Exited 0%"}</div></button>`
+            )
+            .join("") || `<p class="muted">No exited ghosts.</p>`}
         </div>
       `;
       strip.querySelectorAll("[data-focus-node]").forEach((b) => {
@@ -862,9 +975,9 @@ async function renderExplorerPage() {
       });
     } else if (lens === "wash") {
       const anomPct = Math.min(100, Math.max(0, graph.metrics.anomalousVolumePct));
-      const actors = graph.nodes.filter((n) => n.anomalousTxCount > 0).sort((a, b) => b.anomalousTxCount - a.anomalousTxCount).slice(0, 8);
+      const actors = graph.nodes.filter((n) => n.anomalousTxCount > 0).sort((a, b) => b.anomalousTxCount - a.anomalousTxCount).slice(0, 4);
       strip.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.82rem;">
           <strong>Organic vs. Anomalous Split</strong>
           <span class="muted">Organic ${fmtUsd(graph.metrics.organicVolumeUsd)} · Anomalous <strong style="color:var(--danger);">${fmtUsd(graph.metrics.anomalousVolumeUsd)} (${fmtPct(anomPct)})</strong></span>
         </div>
@@ -873,7 +986,11 @@ async function renderExplorerPage() {
           <div class="split-anomalous" style="width:${anomPct.toFixed(2)}%"></div>
         </div>
         <div class="strip-cards">
-          ${actors.map((n) => `<button type="button" class="mini-card" data-focus-node="${n.id}"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:0.82rem;"><span>${n.shortAddress}</span><span style="color:var(--danger);">${n.anomalousTxCount} txs</span></div><div class="muted" style="font-size:0.74rem;margin-top:3px;">${fmtUsd(n.anomalousVolumeUsd)} (${fmtPct(n.anomalyRatio * 100)})</div></button>`).join("") || `<p class="muted" style="font-size:0.8rem;">Zero anomalous repeat wallets.</p>`}
+          ${actors
+            .map(
+              (n) => `<button type="button" class="mini-card" data-focus-node="${n.id}"><div class="mini-card-head"><span class="mini-card-addr">${n.shortAddress}</span><span class="mini-card-val" style="color:var(--danger);">${n.anomalousTxCount} txs</span></div><div class="mini-card-sub">${fmtUsd(n.anomalousVolumeUsd)} (${fmtPct(n.anomalyRatio * 100)})</div></button>`
+            )
+            .join("") || `<p class="muted" style="font-size:0.8rem;">Zero anomalous repeat wallets.</p>`}
         </div>
       `;
       strip.querySelectorAll("[data-focus-node]").forEach((b) => {
@@ -890,7 +1007,7 @@ async function renderExplorerPage() {
       const maxRem = Math.max(1, ...graph.timeline.map((b) => b.lpRemoveUsd));
       const selB = ctrl.selectedBucketIdx !== null ? graph.timeline[ctrl.selectedBucketIdx] : null;
       strip.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.82rem;">
           <strong>Hourly LP Choreography Timeline (${graph.timeline.length} buckets)</strong>
           <span style="color:var(--positive);font-weight:600;">${selB ? `${selB.bucketStartIso.slice(5, 16).replace("T", " ")} UTC · LP +${fmtUsd(selB.lpAddUsd)} / -${fmtUsd(selB.lpRemoveUsd)}` : `Total LP +${fmtUsd(graph.metrics.totalLpAddUsd)} / -${fmtUsd(graph.metrics.totalLpRemoveUsd)}`}</span>
         </div>
@@ -914,14 +1031,13 @@ async function renderExplorerPage() {
     }
   };
 
-  // Render cluster buttons
   const clusterBox = document.getElementById("exp-clusters");
   clusterBox.innerHTML =
     graph.clusters.length === 0
       ? `<p class="muted" style="font-size:0.82rem;">No multi-wallet clusters detected.</p>`
       : graph.clusters
           .map(
-            (c) => `<button type="button" class="mini-card" style="max-width:none;" data-cid="${c.clusterId}"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:0.82rem;"><span>Cluster ${c.clusterId} (${c.memberCount} wallets)</span><span style="color:var(--accent-text);">${fmtUsd(c.totalRealizedPnlUsd)}</span></div><div class="muted" style="font-size:0.74rem;margin-top:2px;">${c.hasShadowEdges ? "Shadow Cabal" : "SPL Transfer"} · Holding ${fmtUsd(c.totalHoldingUsd)}</div></button>`
+            (c) => `<button type="button" class="cluster-card-btn" data-cid="${c.clusterId}"><div class="mini-card-head"><span class="mini-card-addr">Cluster ${c.clusterId} (${c.memberCount} wallets)</span><span class="mini-card-val" style="color:var(--accent-text);">${fmtUsd(c.totalRealizedPnlUsd)}</span></div><div class="mini-card-sub">${c.hasShadowEdges ? "Shadow Cabal" : "SPL Transfer"} · Holding ${fmtUsd(c.totalHoldingUsd)}</div></button>`
           )
           .join("");
   clusterBox.querySelectorAll("[data-cid]").forEach((btn) => {
@@ -1099,7 +1215,7 @@ async function renderSpecimensPage() {
 }
 
 /* ==========================================================================
-   ROUTER & GLOBAL EVENT DELEGATION
+   ROUTER & IN-PLACE INTERACTIVE EVENT DELEGATION
    ========================================================================== */
 
 function renderRoute() {
@@ -1116,6 +1232,14 @@ function renderRoute() {
 }
 
 document.addEventListener("click", (ev) => {
+  const faqTrigger = ev.target.closest("[data-faq-trigger]");
+  if (faqTrigger) {
+    const id = faqTrigger.getAttribute("data-faq-trigger");
+    appState.activeFaqId = appState.activeFaqId === id ? null : id;
+    updateBouncyAccordionInPlace();
+    return;
+  }
+
   const link = ev.target.closest("a[data-link]");
   if (link) {
     ev.preventDefault();
@@ -1129,43 +1253,30 @@ document.addEventListener("click", (ev) => {
 
   if (action === "toggle-theme") {
     toggleThemeRectangle("bottom-up");
-    // Refresh icon labels cleanly without destroying canvas layout
-    if (!window.location.pathname.startsWith("/app/explorer")) {
-      renderRoute();
-    } else {
-      document.querySelectorAll('[data-action="toggle-theme"]').forEach((btn) => {
-        const dark = getTheme() === "dark";
-        btn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:9px;"><span style="width:18px;height:18px;display:inline-grid;place-items:center;">${dark ? ICONS.sun : ICONS.moon}</span>${appState.sidebarCollapsed ? "" : `<span>${dark ? "Light mode" : "Dark mode"}</span>`}</span>`;
-      });
-    }
+    syncThemeButtonsInPlace();
   } else if (action === "toggle-sidebar") {
-    appState.sidebarCollapsed = !appState.sidebarCollapsed;
-    document.cookie = `deepsight_sidebar=${appState.sidebarCollapsed ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
-    renderRoute();
+    toggleSidebarInPlace(false);
   } else if (action === "expand-and-search") {
-    appState.sidebarCollapsed = false;
-    document.cookie = "deepsight_sidebar=open; path=/; max-age=31536000; samesite=lax";
-    renderRoute();
-    setTimeout(() => document.getElementById("desktop-side-search")?.focus(), 40);
+    toggleSidebarInPlace(true);
+    setTimeout(() => document.getElementById("desktop-side-search")?.focus(), 230);
   } else if (action === "open-drawer") {
     appState.mobileDrawerOpen = true;
     renderRoute();
   } else if (action === "close-drawer") {
     appState.mobileDrawerOpen = false;
-    renderRoute();
+    const dr = document.querySelector(".drawer-root");
+    if (dr) dr.remove();
   }
 });
 
 document.addEventListener("input", (ev) => {
   if (ev.target.id === "desktop-side-search" || ev.target.id === "mobile-side-search") {
     appState.sidebarQuery = ev.target.value;
-    const activeId = ev.target.id;
-    const pos = ev.target.selectionStart;
-    renderRoute();
-    const input = document.getElementById(activeId);
-    if (input) {
-      input.focus();
-      input.setSelectionRange(pos, pos);
+    const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
+    const slotKey = ev.target.id === "mobile-side-search" ? "mobile" : "desktop";
+    const slot = document.querySelector(`[data-sidebar-nav-slot="${slotKey}"]`);
+    if (slot) {
+      slot.innerHTML = `<div class="nav-group-label">${appState.sidebarQuery.trim() ? "Matches" : "Workspace"}</div>${renderSidebarNavList(pathname, appState.sidebarQuery)}`;
     }
   }
 });
@@ -1194,7 +1305,7 @@ window.addEventListener("popstate", () => renderRoute());
 window.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && appState.mobileDrawerOpen) {
     appState.mobileDrawerOpen = false;
-    renderRoute();
+    document.querySelector(".drawer-root")?.remove();
   }
 });
 

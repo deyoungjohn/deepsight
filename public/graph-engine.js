@@ -1,4 +1,5 @@
 // Theme-aware 60fps HiDPI HTML5 Canvas 3-Lens Force-Directed Graph Engine
+// Includes auto-fit camera framing and radius-aware text fitting (zero clipping)
 
 export function fmtUsd(n) {
   if (!Number.isFinite(n)) return "$0";
@@ -63,14 +64,14 @@ function getPalette() {
 
 function computeNodeRadius(node) {
   if (node.nodeType === "ghost") {
-    return Math.max(11, Math.min(34, Math.sqrt(Math.max(1, node.realizedPnlUsd)) * 0.042 + 8));
+    return Math.max(12, Math.min(34, Math.sqrt(Math.max(1, node.realizedPnlUsd)) * 0.042 + 8));
   }
   if (node.nodeType === "wash_actor" || node.anomalousTxCount >= 5) {
-    return Math.max(12, Math.min(34, Math.sqrt(Math.max(1, node.anomalousTxCount)) * 3.4 + 8));
+    return Math.max(16, Math.min(34, Math.sqrt(Math.max(1, node.anomalousTxCount)) * 3.2 + 10));
   }
   const bySupply = Math.sqrt(Math.max(0.05, node.supplyPct)) * 7.2;
   const byPnl = Math.sqrt(Math.max(0, node.realizedPnlUsd)) * 0.028;
-  return Math.max(10, Math.min(36, Math.max(bySupply, byPnl) + 7));
+  return Math.max(11, Math.min(36, Math.max(bySupply, byPnl) + 7));
 }
 
 export class GraphCanvasController {
@@ -102,11 +103,52 @@ export class GraphCanvasController {
     this.loop();
   }
 
+  fitToView() {
+    const rect = this.canvas.getBoundingClientRect();
+    const w = rect.width || 680;
+    const h = rect.height || 440;
+    if (this.nodes.length === 0) {
+      this.camera = { x: w / 2, y: h / 2, zoom: 1 };
+      return;
+    }
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    for (const n of this.nodes) {
+      const pad = n.r + 18;
+      if (n.x - pad < minX) minX = n.x - pad;
+      if (n.x + pad > maxX) maxX = n.x + pad;
+      if (n.y - pad < minY) minY = n.y - pad;
+      if (n.y + pad > maxY) maxY = n.y + pad;
+    }
+    if (this.lens === "lp") {
+      minX = Math.min(minX, -70);
+      maxX = Math.max(maxX, 70);
+      minY = Math.min(minY, -70);
+      maxY = Math.max(maxY, 70);
+    }
+
+    const spanX = Math.max(120, maxX - minX);
+    const spanY = Math.max(120, maxY - minY);
+    const usableW = Math.max(160, w - 48);
+    const usableH = Math.max(160, h - 68);
+    const zoom = Math.max(0.45, Math.min(1.15, Math.min(usableW / spanX, usableH / spanY)));
+
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    this.camera = {
+      x: w / 2 - cx * zoom,
+      y: h / 2 - cy * zoom - 6,
+      zoom,
+    };
+  }
+
   setGraph(graph, lens = "ghost") {
     this.graph = graph;
     this.lens = lens;
-    const rect = this.canvas.getBoundingClientRect();
-    this.camera = { x: (rect.width || 640) / 2, y: (rect.height || 440) / 2, zoom: 1 };
     this.selectedNodeId = null;
     this.selectedClusterId = null;
     this.selectedBucketIdx = null;
@@ -128,19 +170,20 @@ export class GraphCanvasController {
       .map((e) => ({ ...e, src: this.nodeById.get(e.source), tgt: this.nodeById.get(e.target) }))
       .filter((e) => e.src && e.tgt);
 
-    for (let i = 0; i < 95; i++) this.stepPhysics();
+    for (let i = 0; i < 110; i++) this.stepPhysics();
+    this.fitToView();
   }
 
   setLens(lens) {
     this.lens = lens;
-    for (let i = 0; i < 20; i++) this.stepPhysics();
+    for (let i = 0; i < 24; i++) this.stepPhysics();
+    this.fitToView();
   }
 
   resetView() {
-    const rect = this.canvas.getBoundingClientRect();
-    this.camera = { x: (rect.width || 640) / 2, y: (rect.height || 440) / 2, zoom: 1 };
     this.selectedNodeId = null;
     this.selectedClusterId = null;
+    this.fitToView();
     this.callbacks.onSelectNode?.(null);
   }
 
@@ -154,11 +197,11 @@ export class GraphCanvasController {
     for (let i = 0; i < n; i++) {
       const a = nodes[i];
       if (a === this.dragNode) continue;
-      a.vx += -a.x * 0.0022;
-      a.vy += -a.y * 0.0022;
+      a.vx += -a.x * 0.0024;
+      a.vy += -a.y * 0.0024;
       if (lpMode) {
         const dist = Math.sqrt(a.x * a.x + a.y * a.y) || 1;
-        const minCore = 92 + a.r;
+        const minCore = 94 + a.r;
         if (dist < minCore) {
           const push = (minCore - dist) * 0.25;
           a.x += (a.x / dist) * push;
@@ -180,7 +223,7 @@ export class GraphCanvasController {
           distSq = dx * dx + dy * dy;
         }
         const dist = Math.sqrt(distSq);
-        const repulse = 1400 / distSq;
+        const repulse = 1350 / distSq;
         const fx = (dx / dist) * repulse;
         const fy = (dy / dist) * repulse;
         if (a !== this.dragNode) {
@@ -191,7 +234,7 @@ export class GraphCanvasController {
           b.vx += fx;
           b.vy += fy;
         }
-        const minDist = a.r + b.r + 12;
+        const minDist = a.r + b.r + 14;
         if (dist < minDist) {
           const push = (minDist - dist) * 0.35;
           const px = (dx / dist) * push;
@@ -371,7 +414,7 @@ export class GraphCanvasController {
       ctx.beginPath();
       if (e.edgeType === "transfer") {
         ctx.strokeStyle = pal.transferEdge;
-        ctx.lineWidth = Math.min(4, 1.8 + Math.log2(e.weight + 1) * 0.6);
+        ctx.lineWidth = Math.min(3.5, 1.6 + Math.log2(e.weight + 1) * 0.5);
       } else if (e.edgeType === "shadow_cabal") {
         ctx.strokeStyle = pal.shadowEdge;
         ctx.lineWidth = 2.6;
@@ -421,7 +464,7 @@ export class GraphCanvasController {
       if (isWashHit || isLpHit) {
         const pulse = 1 + Math.sin(this.pulsePhase) * 0.14;
         ctx.beginPath();
-        ctx.arc(node.x, node.y, (node.r + 7) * pulse, 0, Math.PI * 2);
+        ctx.arc(node.x, node.y, (node.r + 6) * pulse, 0, Math.PI * 2);
         ctx.strokeStyle = isWashHit ? pal.washEdge : pal.poolStrokeAdd;
         ctx.lineWidth = 2;
         ctx.stroke();
@@ -464,18 +507,23 @@ export class GraphCanvasController {
         ctx.stroke();
       }
 
-      if (node.r >= 16 || isSelected || isHovered || isWashHit) {
-        ctx.fillStyle =
-          node.nodeType === "ghost" && !isWashHit && !isLpHit ? pal.ghostLabel : pal.nodeDarkText;
-        ctx.font = "600 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+      // Radius-aware inner label — never overflows bubble edge
+      if (node.r >= 15 || isSelected || isHovered || isWashHit) {
         let tag = node.shortAddress.slice(0, 4);
         if (isWashHit) tag = `${node.anomalousTxCount} tx`;
         else if (node.clusterId && this.lens === "ghost") tag = node.clusterId;
         else if (node.nodeType === "ghost") tag = fmtUsd(node.realizedPnlUsd);
         else if (node.supplyPct > 0) tag = `${node.supplyPct.toFixed(1)}%`;
-        ctx.fillText(tag, node.x, node.y);
+
+        const fontSize = Math.min(10, Math.max(8, Math.floor(node.r * 0.48)));
+        ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+        if (ctx.measureText(tag).width <= node.r * 1.72) {
+          ctx.fillStyle =
+            node.nodeType === "ghost" && !isWashHit && !isLpHit ? pal.ghostLabel : pal.nodeDarkText;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(tag, node.x, node.y);
+        }
       }
 
       ctx.restore();
