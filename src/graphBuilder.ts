@@ -326,6 +326,12 @@ export function buildDeepsightGraph(input: GraphBuildInput): DeepsightGraph {
       }
 
       const cexDown = input.cexDepth?.totalCostToMoveDownUsd ?? 0;
+      const poolReserve = input.candidate.reserveUsd;
+      const isPaperFdvInflated =
+        poolReserve > 0 && totalHoldingUsd > poolReserve * 2 && cexDown <= 0;
+      const effectiveHoldingUsd = isPaperFdvInflated
+        ? Number((poolReserve * Math.min(1, totalSupplyPct / 100)).toFixed(2))
+        : Number(totalHoldingUsd.toFixed(2));
       clusters.push({
         clusterId,
         memberCount: members.length,
@@ -334,6 +340,8 @@ export function buildDeepsightGraph(input: GraphBuildInput): DeepsightGraph {
         hasShadowEdges: hasShadow,
         totalSupplyPct: Number(totalSupplyPct.toFixed(4)),
         totalHoldingUsd: Number(totalHoldingUsd.toFixed(2)),
+        effectiveHoldingUsd,
+        isPaperFdvInflated,
         totalRealizedPnlUsd: Number(totalRealizedPnlUsd.toFixed(2)),
         dumpToDepthRatio:
           cexDown > 0 && totalHoldingUsd > 0

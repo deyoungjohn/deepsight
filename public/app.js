@@ -7,6 +7,7 @@ const rootEl = document.getElementById("root");
 
 const MAIN_NAV = [
   { href: "/app/overview", label: "Overview", icon: "overview" },
+  { href: "/app/tokens", label: "Meme Explorer", icon: "tokens" },
   { href: "/app/explorer", label: "Bubble Explorer", icon: "explorer" },
   { href: "/app/wash-xray", label: "Wash X-Ray", icon: "wash" },
   { href: "/app/lp-monitor", label: "LP Choreography", icon: "lp" },
@@ -29,7 +30,7 @@ const FAQ_ITEMS = [
     id: "nokey",
     title: "Does it require an API key to explore the specimens?",
     description:
-      "No. All 3 locked Golden Specimens (PUMP, ՍЅᎠТ, 1WIN) load in under 50ms from verified frozen snapshots. Live SPL mint scans run through our server-side proxy so API keys never touch the browser.",
+      "No. All 3 locked Golden Specimens (PUMP, ՍЅᎠТ, 1WIN) load instantaneously from verified snapshots. Live SPL mint scans run through our server-side proxy so API keys never touch the browser.",
   },
   {
     id: "dexes",
@@ -46,6 +47,7 @@ const FAQ_ITEMS = [
 ];
 
 const ICONS = {
+  tokens: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
   overview: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
   explorer: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="4"/><circle cx="17" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><line x1="11.5" y1="10" x2="14.5" y2="8.5"/><line x1="11.5" y1="14" x2="14.5" y2="15.5"/></svg>`,
   wash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>`,
@@ -75,6 +77,14 @@ const appState = {
   explorerLiveMint: null,
   activeGraph: null,
   canvasCtrl: null,
+  memeTab: "og",
+  memeWindow: "24h",
+  memeQuery: "",
+  memeMinMcap: "0",
+  memeMinLiq: "0",
+  memeMinVol: "0",
+  memeMinAge: "0",
+  memeSort: "mcap",
 };
 
 function isSolanaMint(v) {
@@ -117,31 +127,56 @@ function navigate(path) {
   renderRoute();
 }
 
-function themeButtonHtml() {
-  const dark = getTheme() === "dark";
-  const icon = dark ? ICONS.sun : ICONS.moon;
-  const label = dark ? "Light mode" : "Dark mode";
+function beuiSwitchControlHtml() {
+  const isLight = getTheme() === "light";
+  const nextLabel = isLight ? "Switch to dark mode" : "Switch to light mode";
   return `
-    <button type="button" class="theme-toggle-btn" data-action="toggle-theme" aria-label="Switch to ${label}" title="${label}">
-      <span style="width:18px;height:18px;display:inline-grid;place-items:center;flex-shrink:0;" data-theme-icon>${icon}</span>
-      <span class="sidebar-text" data-theme-label>${label}</span>
+    <button
+      type="button"
+      role="switch"
+      aria-checked="${isLight ? "true" : "false"}"
+      aria-label="${nextLabel}"
+      title="${nextLabel}"
+      class="beui-switch"
+      data-action="toggle-theme"
+      data-beui-switch
+    >
+      <span class="beui-switch-track-icons" aria-hidden="true">
+        ${ICONS.moon}
+        ${ICONS.sun}
+      </span>
+      <span class="beui-switch-thumb" data-theme-thumb-icon>
+        ${isLight ? ICONS.sun : ICONS.moon}
+      </span>
     </button>
   `;
 }
 
+function themeButtonHtml() {
+  const isLight = getTheme() === "light";
+  return `
+    <div class="beui-theme-row">
+      <span class="beui-theme-label sidebar-text">
+        <span data-theme-mode-text>${isLight ? "Light" : "Dark"} mode</span>
+      </span>
+      ${beuiSwitchControlHtml()}
+    </div>
+  `;
+}
+
 function syncThemeButtonsInPlace() {
-  const dark = getTheme() === "dark";
-  const icon = dark ? ICONS.sun : ICONS.moon;
-  const label = dark ? "Light mode" : "Dark mode";
-  document.querySelectorAll("[data-theme-icon]").forEach((el) => {
-    el.innerHTML = icon;
+  const isLight = getTheme() === "light";
+  const nextLabel = isLight ? "Switch to dark mode" : "Switch to light mode";
+  document.querySelectorAll("[data-beui-switch]").forEach((sw) => {
+    sw.setAttribute("aria-checked", isLight ? "true" : "false");
+    sw.setAttribute("aria-label", nextLabel);
+    sw.setAttribute("title", nextLabel);
   });
-  document.querySelectorAll("[data-theme-label]").forEach((el) => {
-    el.textContent = label;
+  document.querySelectorAll("[data-theme-thumb-icon]").forEach((el) => {
+    el.innerHTML = isLight ? ICONS.sun : ICONS.moon;
   });
-  document.querySelectorAll('[data-action="toggle-theme"]').forEach((btn) => {
-    btn.setAttribute("aria-label", `Switch to ${label}`);
-    btn.setAttribute("title", label);
+  document.querySelectorAll("[data-theme-mode-text]").forEach((el) => {
+    el.textContent = isLight ? "Light mode" : "Dark mode";
   });
 }
 
@@ -219,12 +254,11 @@ function renderPublicNav(pathname) {
           <a href="/" data-link class="${pathname === "/" ? "active" : ""}">Home</a>
           <a href="/how-it-works" data-link class="${pathname === "/how-it-works" ? "active" : ""}">How it works</a>
           <a href="/docs" data-link class="${pathname === "/docs" ? "active" : ""}">Docs</a>
-          <a href="/app/explorer" data-link>Explorer</a>
+          <a href="/app/tokens" data-link>Meme Explorer</a>
+          <a href="/app/explorer" data-link>Bubble Map</a>
         </nav>
         <div class="public-nav-actions">
-          <button type="button" class="icon-btn" data-action="toggle-theme" aria-label="Toggle theme" title="Toggle theme">
-            <span style="width:18px;height:18px;display:inline-grid;place-items:center;" data-theme-icon>${dark ? ICONS.sun : ICONS.moon}</span>
-          </button>
+          ${beuiSwitchControlHtml()}
           <a href="/app/overview" data-link class="btn-primary">Launch App ↗</a>
         </div>
       </header>
@@ -260,7 +294,7 @@ function renderLandingPage() {
           <div>
             <h1 class="hero-title">See What Static Holder Maps Hide on Solana.</h1>
             <p class="hero-sub">
-              Deepsight maps behavioral wallet clusters using hidden CoinGecko Analyst+ signals—exited ghost extractors, air-gapped shadow cabals, anomalous wash rings, and PumpSwap/Meteora LP drains.
+              Deepsight maps behavioral wallet clusters on Solana—exited ghost extractors, air-gapped shadow cabals, wash-trading rings, and PumpSwap/Meteora LP drains.
             </p>
             <div class="hero-cta-row">
               <a href="/app/overview" data-link class="btn-primary">Open Deepsight App ↗</a>
@@ -315,7 +349,7 @@ function renderLandingPage() {
         <section class="ecosystem-strip">
           <p class="muted" style="font-size:0.875rem;font-weight:500;">Built natively for Solana long-tail telemetry</p>
           <div class="ecosystem-logos">
-            <span class="eco-pill">CoinGecko Analyst+ API</span>
+            <span class="eco-pill">CoinGecko API</span>
             <span class="eco-pill">Solana SPL</span>
             <span class="eco-pill">PumpSwap</span>
             <span class="eco-pill">Meteora DAMM v2</span>
@@ -344,7 +378,7 @@ function renderLandingPage() {
           <div>
             <h2 class="feature-title">X-ray anomalous volume and wash-trading rings</h2>
             <p class="feature-body">
-              CoinGecko filters irregular, zero-value, and abnormal price-impact swaps out of its public UI by default. Deepsight opts in via <code>include_anomalous=true</code> to separate organic demand from coordinated wash rings.
+              Public DEX charts routinely hide irregular, zero-value, and abnormal price-impact swaps. Deepsight surfaces those flagged swaps to separate organic demand from coordinated wash rings.
             </p>
             <a href="/app/wash-xray" data-link class="btn-primary">Open Wash X-Ray ↗</a>
           </div>
@@ -402,7 +436,7 @@ function renderHowItWorksPage() {
         <div class="page-header-card">
           <div>
             <h1 class="page-header-title">How Deepsight Works</h1>
-            <p class="page-header-desc">Three behavioral lenses computed from CoinGecko Analyst+ endpoints not surfaced on public charts or static holder maps.</p>
+            <p class="page-header-desc">Three behavioral lenses powered by on-chain wallet telemetry not surfaced on public charts or static holder maps.</p>
           </div>
           <a href="/app/explorer" data-link class="btn-primary">Try Live Explorer ↗</a>
         </div>
@@ -412,21 +446,21 @@ function renderHowItWorksPage() {
             <span class="kpi-chip chip-amber" style="width:fit-content;">Lens 1</span>
             <h2 class="section-title">Ghost-Bubble &amp; Shadow Cabal</h2>
             <p class="muted" style="font-size:0.875rem;">
-              Merges <code>/top_holders</code> and <code>/top_traders</code> to retain wallets that already sold 95%+ of their position with &gt;$25K realized PnL. Links wallets via SPL transfers (<code>/wallets/{addr}/transfers</code>) and air-gapped co-held long-tail tokens (<code>/wallets/{addr}/balances?networks=solana</code>).
+              Combines top holders with top realized-profit traders to retain wallets that already exited 95%+ of their position with &gt;$25K profit. Links wallets through SPL transfers and air-gapped co-held long-tail Solana tokens.
             </p>
           </div>
           <div class="section-card">
             <span class="kpi-chip chip-danger" style="width:fit-content;">Lens 2</span>
             <h2 class="section-title">Anomalous Volume X-Ray</h2>
             <p class="muted" style="font-size:0.875rem;">
-              Queries <code>/tokens/{mint}/trades?include_anomalous=true</code> to pull swaps flagged by CoinGecko for rounding errors, zero-value loops, or irregular price impact. Computes each wallet's Anomaly Ratio and draws wash-loop edges between co-occurring actors.
+              Surfaces swaps flagged for rounding errors, zero-value loops, or irregular price impact. Computes each wallet's anomaly ratio and maps wash-loop connections between co-occurring actors.
             </p>
           </div>
           <div class="section-card">
             <span class="kpi-chip chip-positive" style="width:fit-content;">Lens 3</span>
             <h2 class="section-title">LP Choreography &amp; Overhang</h2>
             <p class="muted" style="font-size:0.875rem;">
-              Correlates PumpSwap and Meteora DAMM v2 <code>/liquidity_events</code> with targeted <code>/trades/range</code> swap windows, then compares top-cluster USD holdings against CEX <code>cost_to_move_down_usd</code> depth from <code>/coins/{id}/tickers?depth=true</code>.
+              Correlates PumpSwap and Meteora DAMM v2 liquidity add/remove events with synchronized swap windows, then compares top-cluster holdings against CEX -2% orderbook depth.
             </p>
           </div>
         </div>
@@ -444,7 +478,7 @@ function renderDocsPage() {
         <div class="page-header-card">
           <div>
             <h1 class="page-header-title">API &amp; Architecture Documentation</h1>
-            <p class="page-header-desc">Local server-side proxy endpoints, 60-second TTL caching, and normalized graph payload contracts. Data by CoinGecko API.</p>
+            <p class="page-header-desc">Server-side API endpoints and normalized graph payload contracts. Data by CoinGecko API.</p>
           </div>
           <a href="/app/overview" data-link class="btn-primary">Open App ↗</a>
         </div>
@@ -459,8 +493,10 @@ function renderDocsPage() {
               <tbody>
                 <tr><td><code>GET /api/health</code></td><td>Public</td><td>Health status, specimen count, and live proxy key status.</td></tr>
                 <tr><td><code>GET /api/specimens</code></td><td>Snapshot</td><td>Lists the 3 locked Golden Specimens with pool metadata.</td></tr>
-                <tr><td><code>GET /api/graph/specimen/:slug</code></td><td>Snapshot (&lt;50ms)</td><td>Returns normalized <code>DeepsightGraph</code> from frozen Phase 1 data.</td></tr>
-                <tr><td><code>GET /api/graph/live/:mint</code></td><td>Live Proxy (60s TTL)</td><td>Runs budgeted (&lt;=32 calls) CoinGecko Analyst+ scan for any SPL mint.</td></tr>
+                <tr><td><code>GET /api/graph/specimen/:slug</code></td><td>Instant</td><td>Returns normalized <code>DeepsightGraph</code> for a verified Golden Specimen.</td></tr>
+                <tr><td><code>GET /api/graph/live/:mint</code></td><td>Live Scan</td><td>Runs an on-demand 3-lens behavioral scan for any Solana SPL mint.</td></tr>
+                <tr><td><code>GET /api/explorer/tokens</code></td><td>Explorer</td><td>Returns OG Solana tokens and latest memes with mcap, liquidity, activity, age, and timeframe filters.</td></tr>
+                <tr><td><code>GET /api/explorer/traders</code></td><td>Explorer</td><td>Returns top Solana meme traders across 24h, 7d, 30d, 90d, MTD, and YTD windows.</td></tr>
               </tbody>
             </table>
           </div>
@@ -585,9 +621,7 @@ function renderAppShell(pathname, contentHtml) {
               <span class="brand-wordmark">Deepsight</span>
             </a>
             <div style="display:flex;gap:8px;align-items:center;">
-              <button type="button" class="icon-btn" data-action="toggle-theme" aria-label="Toggle theme">
-                <span style="width:18px;height:18px;display:inline-grid;place-items:center;" data-theme-icon>${getTheme() === "dark" ? ICONS.sun : ICONS.moon}</span>
-              </button>
+              ${beuiSwitchControlHtml()}
               <button type="button" class="icon-btn" data-action="open-drawer" aria-label="Open menu">${ICONS.menu}</button>
             </div>
           </div>
@@ -630,7 +664,11 @@ function toggleSidebarInPlace(forceExpand = false) {
 
 async function renderOverviewPage() {
   renderAppShell("/app/overview", `<div class="page-header-card"><h1 class="page-header-title">Loading overview…</h1></div>`);
-  const [pump, wash, win] = await fetchAllSpecimens();
+  const [[pump, wash, win], memeRes] = await Promise.all([
+    fetchAllSpecimens(),
+    fetch("/api/explorer/tokens?tab=og&window=24h&limit=8").then((r) => r.json()).catch(() => ({ tokens: [] })),
+  ]);
+  const quickMemes = memeRes.tokens || [];
 
   const html = `
     <div class="page-header-card">
@@ -682,11 +720,11 @@ async function renderOverviewPage() {
       <div class="section-head">
         <div>
           <h2 class="section-title">Live Solana Mint Scanner</h2>
-          <p class="section-desc">Paste any SPL mint address to run a server-proxied 3-lens analysis (60s TTL cache, &lt;=32 CoinGecko Analyst+ calls).</p>
+          <p class="section-desc">Paste any Solana token address below, or pick a trending meme to run an instant on-demand scan.</p>
         </div>
       </div>
       <form id="overview-scan-form" style="display:flex;gap:10px;flex-wrap:wrap;">
-        <input id="overview-mint-input" type="text" placeholder="e.g. pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn" style="flex:1 1 280px;height:42px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);padding:0 14px;outline:none;" />
+        <input id="overview-mint-input" type="text" placeholder="e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263 (BONK)" style="flex:1 1 280px;height:42px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);padding:0 14px;outline:none;" />
         <button type="submit" class="btn-primary">Scan Live Mint</button>
       </form>
     </section>
@@ -694,8 +732,39 @@ async function renderOverviewPage() {
     <section class="section-card">
       <div class="section-head">
         <div>
+          <h2 class="section-title">Quick-Scan Solana Memes</h2>
+          <p class="section-desc">Click any trending Solana meme to launch an immediate on-demand behavioral scan—no contract address hunting required.</p>
+        </div>
+        <a href="/app/tokens" data-link class="btn-secondary">Open Meme Explorer →</a>
+      </div>
+      <div class="quick-meme-strip">
+        ${quickMemes
+          .map((t) => {
+            const chg = t.changes?.["24h"] ?? 0;
+            const href = t.specimenSlug
+              ? `/app/explorer?specimen=${t.specimenSlug}&lens=ghost`
+              : `/app/explorer?mint=${encodeURIComponent(t.mint)}`;
+            return `
+            <a href="${href}" data-link class="quick-meme-card">
+              <div class="quick-meme-top">
+                <span class="quick-meme-sym">${t.symbol}</span>
+                <span class="quick-meme-chg ${chg >= 0 ? "pos" : "neg"}">${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%</span>
+              </div>
+              <div class="quick-meme-meta">
+                <span>MCap ${fmtUsd(t.marketCapUsd)}</span>
+                <span style="color:var(--accent-text);font-weight:600;">Scan ↗</span>
+              </div>
+            </a>`;
+          })
+          .join("")}
+      </div>
+    </section>
+
+    <section class="section-card">
+      <div class="section-head">
+        <div>
           <h2 class="section-title">Locked Golden Specimens</h2>
-          <p class="section-desc">Verified Phase 1 Solana snapshots ready for instant replay (&lt;50ms). Data by CoinGecko API.</p>
+          <p class="section-desc">Verified Solana reference specimens ready for instant inspection. Data by CoinGecko API.</p>
         </div>
         <a href="/app/specimens" data-link class="btn-secondary">Compare all</a>
       </div>
@@ -774,7 +843,7 @@ async function renderExplorerPage() {
     <div class="page-header-card">
       <div>
         <h1 class="page-header-title">${graph.token.symbol} · Behavioral Bubble Map</h1>
-        <p class="page-header-desc">${graph.token.dexId} · Reserve ${fmtUsd(graph.token.reserveUsd)} · ${graph.mode === "snapshot" ? "Snapshot Replay" : "Live CoinGecko Proxy"}</p>
+        <p class="page-header-desc">${graph.token.dexId} · Reserve ${fmtUsd(graph.token.reserveUsd)} · ${graph.mode === "snapshot" ? "Verified Specimen" : "Live On-Demand Scan"}</p>
       </div>
       <div class="page-header-actions">
         <div class="pill-group">
@@ -876,7 +945,7 @@ async function renderExplorerPage() {
       </div>
       <div class="kv-grid">
         <div class="kv-box"><span class="kv-label">Realized PnL</span><span class="kv-val" style="color:var(--accent-text);">${fmtUsd(node.realizedPnlUsd)}</span></div>
-        <div class="kv-box"><span class="kv-label">Holding</span><span class="kv-val">${fmtUsd(node.holdingUsd)}</span></div>
+        <div class="kv-box"><span class="kv-label">${graph.token.reserveUsd > 0 && node.holdingUsd > graph.token.reserveUsd * 2 && !graph.overhang ? "Supply Share" : "Holding"}</span><span class="kv-val">${graph.token.reserveUsd > 0 && node.holdingUsd > graph.token.reserveUsd * 2 && !graph.overhang ? `${node.supplyPct.toFixed(2)}% (FDV)` : fmtUsd(node.holdingUsd)}</span></div>
         <div class="kv-box"><span class="kv-label">Avg Buy</span><span class="kv-val">${node.avgBuyPriceUsd ? `$${node.avgBuyPriceUsd.toFixed(5)}` : "N/A"}</span></div>
         <div class="kv-box"><span class="kv-label">Anomalous</span><span class="kv-val" style="color:var(--danger);">${node.anomalousTxCount} txs</span></div>
       </div>
@@ -918,7 +987,7 @@ async function renderExplorerPage() {
 
     const titles = {
       ghost: ["Lens 1 · Ghost & Shadow Cabal", "Amber dashed rings = exited >$25K PnL extractors; violet dotted arcs = shared long-tail holdings."],
-      wash: ["Lens 2 · Anomalous Volume X-Ray", "Crimson nodes = repeat is_anomalous actors; organic-only wallets dimmed to 12%."],
+      wash: ["Lens 2 · Anomalous Volume X-Ray", "Crimson nodes highlight repeat wash-trading actors; organic wallets are dimmed for clarity."],
       lp: ["Lens 3 · LP Choreography & Overhang", "Central Pool Core + radial beams to wallets trading during the selected LP drain hour."],
     };
     document.getElementById("exp-lens-title").textContent = titles[lens][0];
@@ -1037,7 +1106,14 @@ async function renderExplorerPage() {
       ? `<p class="muted" style="font-size:0.82rem;">No multi-wallet clusters detected.</p>`
       : graph.clusters
           .map(
-            (c) => `<button type="button" class="cluster-card-btn" data-cid="${c.clusterId}"><div class="mini-card-head"><span class="mini-card-addr">Cluster ${c.clusterId} (${c.memberCount} wallets)</span><span class="mini-card-val" style="color:var(--accent-text);">${fmtUsd(c.totalRealizedPnlUsd)}</span></div><div class="mini-card-sub">${c.hasShadowEdges ? "Shadow Cabal" : "SPL Transfer"} · Holding ${fmtUsd(c.totalHoldingUsd)}</div></button>`
+            (c) => {
+              const kind = c.hasShadowEdges ? "Shadow Cabal" : "SPL Transfer";
+              const supplyText = c.totalSupplyPct > 0 ? `${c.totalSupplyPct.toFixed(1)}% supply` : "";
+              const holdingText = c.isPaperFdvInflated
+                ? `${supplyText} · Nominal FDV (pool ${fmtUsd(graph.token.reserveUsd)})`
+                : `${supplyText ? `${supplyText} · ` : ""}Holding ${fmtUsd(c.totalHoldingUsd)}`;
+              return `<button type="button" class="cluster-card-btn" data-cid="${c.clusterId}"><div class="mini-card-head"><span class="mini-card-addr">Cluster ${c.clusterId} (${c.memberCount} wallets)</span><span class="mini-card-val" style="color:var(--accent-text);">PnL ${fmtUsd(c.totalRealizedPnlUsd)}</span></div><div class="mini-card-sub">${kind} · ${holdingText}</div></button>`;
+            }
           )
           .join("");
   clusterBox.querySelectorAll("[data-cid]").forEach((btn) => {
@@ -1083,7 +1159,7 @@ async function renderWashXrayPage() {
       <div class="page-header-card">
         <div>
           <h1 class="page-header-title">Anomalous Volume X-Ray</h1>
-          <p class="page-header-desc">Exposes CoinGecko <code>is_anomalous=true</code> swaps hidden from public charts. Highlighted Specimen: <strong>${wash.token.symbol}</strong> (${wash.token.dexId}).</p>
+          <p class="page-header-desc">Separates genuine organic demand from flagged wash-trading loops hidden from public charts. Highlighted Specimen: <strong>${wash.token.symbol}</strong> (${wash.token.dexId}).</p>
         </div>
         <a href="/app/explorer?specimen=specimen-b-wash-ring&lens=wash" data-link class="btn-primary">View in Bubble Explorer ↗</a>
       </div>
@@ -1189,7 +1265,7 @@ async function renderSpecimensPage() {
       <div class="page-header-card">
         <div>
           <h1 class="page-header-title">Golden Specimens</h1>
-          <p class="page-header-desc">Three verified Solana tokens frozen during Phase 1 validation for zero-key instant replay. Data by CoinGecko API.</p>
+          <p class="page-header-desc">Three verified Solana reference tokens showcasing Ghost Cabals, Wash Rings, and LP Choreography. Data by CoinGecko API.</p>
         </div>
       </div>
 
@@ -1218,12 +1294,304 @@ async function renderSpecimensPage() {
    ROUTER & IN-PLACE INTERACTIVE EVENT DELEGATION
    ========================================================================== */
 
+
+function fmtAge(hours) {
+  if (!Number.isFinite(hours) || hours <= 0) return "New";
+  if (hours < 24) return `${Math.round(hours)}h`;
+  const days = hours / 24;
+  if (days < 60) return `${Math.round(days)}d`;
+  if (days < 365) return `${Math.round(days / 30)}mo`;
+  return `${(days / 365).toFixed(1)}y`;
+}
+
+function fmtPrice(p) {
+  if (!Number.isFinite(p) || p <= 0) return "$0.00";
+  if (p >= 1) return `$${p.toFixed(2)}`;
+  if (p >= 0.01) return `$${p.toFixed(4)}`;
+  return `$${p.toPrecision(3)}`;
+}
+
+async function renderMemeExplorerPage() {
+  const WINDOWS = [
+    { id: "24h", label: "24H" },
+    { id: "7d", label: "7D" },
+    { id: "30d", label: "30D" },
+    { id: "90d", label: "90D" },
+    { id: "mtd", label: "MTD" },
+    { id: "ytd", label: "YTD" },
+  ];
+
+  const html = `
+    <div class="page-header-card">
+      <div>
+        <h1 class="page-header-title">Solana Meme Explorer</h1>
+        <p class="page-header-desc">Browse OG Solana tokens, latest meme launches, and top traders across rolling and calendar windows—then scan any token in one click.</p>
+      </div>
+      <div class="window-pill-group" id="meme-window-group">
+        ${WINDOWS.map(
+          (w) => `<button type="button" class="window-pill ${appState.memeWindow === w.id ? "active" : ""}" data-meme-win="${w.id}">${w.label}</button>`
+        ).join("")}
+      </div>
+    </div>
+
+    <div class="meme-controls-bar">
+      <div class="pill-group" id="meme-tab-group">
+        <button type="button" class="pill-btn ${appState.memeTab === "og" ? "active" : ""}" data-meme-tab="og">Top 100 OG Tokens</button>
+        <button type="button" class="pill-btn ${appState.memeTab === "latest" ? "active" : ""}" data-meme-tab="latest">Latest Solana Memes</button>
+        <button type="button" class="pill-btn ${appState.memeTab === "traders" ? "active" : ""}" data-meme-tab="traders">Top Traders</button>
+      </div>
+      <a href="/app/specimens" data-link class="pill-btn">View Golden Specimens ↗</a>
+    </div>
+
+    <section class="section-card">
+      <div class="meme-filters-row" id="meme-filters-bar">
+        <input id="meme-search-input" class="meme-filter-input" type="text" value="${appState.memeQuery}" placeholder="Search BONK, WIF, POPCAT, or paste SPL mint..." />
+        <select id="meme-min-mcap" class="meme-filter-select" aria-label="Minimum market cap">
+          <option value="0" ${appState.memeMinMcap === "0" ? "selected" : ""}>Min MCap: Any</option>
+          <option value="100000" ${appState.memeMinMcap === "100000" ? "selected" : ""}>MCap ≥ $100K</option>
+          <option value="1000000" ${appState.memeMinMcap === "1000000" ? "selected" : ""}>MCap ≥ $1M</option>
+          <option value="10000000" ${appState.memeMinMcap === "10000000" ? "selected" : ""}>MCap ≥ $10M</option>
+          <option value="100000000" ${appState.memeMinMcap === "100000000" ? "selected" : ""}>MCap ≥ $100M</option>
+        </select>
+        <select id="meme-min-liq" class="meme-filter-select" aria-label="Minimum liquidity">
+          <option value="0" ${appState.memeMinLiq === "0" ? "selected" : ""}>Min Liq: Any</option>
+          <option value="25000" ${appState.memeMinLiq === "25000" ? "selected" : ""}>Liq ≥ $25K</option>
+          <option value="100000" ${appState.memeMinLiq === "100000" ? "selected" : ""}>Liq ≥ $100K</option>
+          <option value="1000000" ${appState.memeMinLiq === "1000000" ? "selected" : ""}>Liq ≥ $1M</option>
+          <option value="10000000" ${appState.memeMinLiq === "10000000" ? "selected" : ""}>Liq ≥ $10M</option>
+        </select>
+        <select id="meme-min-vol" class="meme-filter-select" aria-label="Minimum 24h activity">
+          <option value="0" ${appState.memeMinVol === "0" ? "selected" : ""}>Min Vol: Any</option>
+          <option value="1000000" ${appState.memeMinVol === "1000000" ? "selected" : ""}>24h Vol ≥ $1M</option>
+          <option value="10000000" ${appState.memeMinVol === "10000000" ? "selected" : ""}>24h Vol ≥ $10M</option>
+          <option value="50000000" ${appState.memeMinVol === "50000000" ? "selected" : ""}>24h Vol ≥ $50M</option>
+        </select>
+        <select id="meme-min-age" class="meme-filter-select" aria-label="Minimum age">
+          <option value="0" ${appState.memeMinAge === "0" ? "selected" : ""}>Min Age: Any</option>
+          <option value="24" ${appState.memeMinAge === "24" ? "selected" : ""}>Age ≥ 24h</option>
+          <option value="168" ${appState.memeMinAge === "168" ? "selected" : ""}>Age ≥ 7d</option>
+          <option value="720" ${appState.memeMinAge === "720" ? "selected" : ""}>Age ≥ 30d</option>
+          <option value="8760" ${appState.memeMinAge === "8760" ? "selected" : ""}>Age ≥ 1y</option>
+        </select>
+        <select id="meme-sort" class="meme-filter-select" aria-label="Sort by">
+          <option value="mcap" ${appState.memeSort === "mcap" ? "selected" : ""}>Sort: Market Cap</option>
+          <option value="change" ${appState.memeSort === "change" ? "selected" : ""}>Sort: Window Return</option>
+          <option value="volume" ${appState.memeSort === "volume" ? "selected" : ""}>Sort: 24h Volume</option>
+          <option value="liquidity" ${appState.memeSort === "liquidity" ? "selected" : ""}>Sort: Liquidity</option>
+          <option value="activity" ${appState.memeSort === "activity" ? "selected" : ""}>Sort: 24h Txns</option>
+          <option value="age" ${appState.memeSort === "age" ? "selected" : ""}>Sort: Newest</option>
+        </select>
+      </div>
+      <div id="meme-table-slot" style="margin-top:8px;">
+        <p class="muted" style="font-size:0.85rem;">Loading Solana token feed…</p>
+      </div>
+    </section>
+  `;
+
+  renderAppShell("/app/tokens", html);
+
+  const loadFeed = async () => {
+    const slot = document.getElementById("meme-table-slot");
+    if (!slot) return;
+    const isTraders = appState.memeTab === "traders";
+
+    // Hide numeric token-only dropdowns when viewing Top Traders
+    ["meme-min-mcap", "meme-min-liq", "meme-min-vol", "meme-min-age", "meme-sort"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = isTraders ? "none" : "";
+    });
+
+    if (isTraders) {
+      const qs = new URLSearchParams({
+        window: appState.memeWindow,
+        q: appState.memeQuery,
+      });
+      const res = await fetch(`/api/explorer/traders?${qs.toString()}`).then((r) => r.json());
+      const traders = res.traders || [];
+      if (traders.length === 0) {
+        slot.innerHTML = `<p class="muted" style="font-size:0.85rem;padding:12px 0;">No matching traders found.</p>`;
+        return;
+      }
+      slot.innerHTML = `
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Wallet</th>
+                <th>Token</th>
+                <th>Realized PnL (${appState.memeWindow.toUpperCase()})</th>
+                <th>Volume (${appState.memeWindow.toUpperCase()})</th>
+                <th>Profile</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${traders
+                .map((tr) => {
+                  const href = tr.specimenSlug
+                    ? `/app/explorer?specimen=${tr.specimenSlug}&lens=ghost`
+                    : `/app/explorer?mint=${encodeURIComponent(tr.tokenMint)}`;
+                  return `<tr>
+                    <td><a href="${tr.solscanUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:600;">${tr.label || tr.shortWallet} ↗</a></td>
+                    <td><strong>${tr.tokenSymbol}</strong></td>
+                    <td style="color:var(--positive);font-weight:700;">${fmtUsd(tr.realizedPnlUsd)}</td>
+                    <td>${fmtUsd(tr.volumeUsd)}</td>
+                    <td><span class="kpi-chip ${tr.isGhost ? "chip-amber" : "chip-positive"}">${tr.isGhost ? "Ghost Extractor" : "Active Trader"}</span></td>
+                    <td><a href="${href}" data-link class="pill-btn">Scan ${tr.tokenSymbol} ↗</a></td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+      return;
+    }
+
+    const qs = new URLSearchParams({
+      tab: appState.memeTab,
+      window: appState.memeWindow,
+      q: appState.memeQuery,
+      minMcap: appState.memeMinMcap,
+      minLiquidity: appState.memeMinLiq,
+      minVolume: appState.memeMinVol,
+      minAgeHours: appState.memeMinAge,
+      sort: appState.memeSort,
+    });
+    const res = await fetch(`/api/explorer/tokens?${qs.toString()}`).then((r) => r.json());
+    const tokens = res.tokens || [];
+    if (tokens.length === 0) {
+      slot.innerHTML = `<p class="muted" style="font-size:0.85rem;padding:12px 0;">No tokens match these filters. Try lowering the minimum thresholds or paste any SPL mint in the search bar.</p>`;
+      return;
+    }
+    const catLabels = {
+      og_meme: "OG Meme",
+      solana_og: "Solana OG",
+      ai_meme: "AI Meme",
+      latest_meme: "Latest",
+    };
+    slot.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:0.78rem;" class="muted">
+        <span>Showing ${tokens.length} tokens · Window: <strong>${appState.memeWindow.toUpperCase()}</strong></span>
+        <span>Data by CoinGecko API</span>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>Price</th>
+              <th>${appState.memeWindow.toUpperCase()}</th>
+              <th>Market Cap</th>
+              <th>Liquidity</th>
+              <th>24h Activity</th>
+              <th>Age</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tokens
+              .map((t) => {
+                const chg = t.changes?.[appState.memeWindow] ?? 0;
+                const href = t.specimenSlug
+                  ? `/app/explorer?specimen=${t.specimenSlug}&lens=${t.specimenSlug === "specimen-b-wash-ring" ? "wash" : t.specimenSlug === "specimen-c-lp-choreography" ? "lp" : "ghost"}`
+                  : `/app/explorer?mint=${encodeURIComponent(t.mint)}`;
+                return `<tr>
+                  <td>
+                    <div class="token-cell-main">
+                      <div><strong>${t.symbol}</strong><span class="cat-badge">${catLabels[t.category] || "Solana"}</span></div>
+                      <span class="token-cell-sub">${t.name} · ${t.dexId}</span>
+                    </div>
+                  </td>
+                  <td>${fmtPrice(t.priceUsd)}</td>
+                  <td style="color:${chg >= 0 ? "var(--positive)" : "var(--danger)"};font-weight:700;">${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%</td>
+                  <td>${fmtUsd(t.marketCapUsd)}</td>
+                  <td>${fmtUsd(t.liquidityUsd)}</td>
+                  <td>
+                    <div class="token-cell-main">
+                      <span>${fmtUsd(t.volume24hUsd)}</span>
+                      <span class="token-cell-sub">${t.txns24h.toLocaleString()} txns</span>
+                    </div>
+                  </td>
+                  <td>${fmtAge(t.ageHours)}</td>
+                  <td><a href="${href}" data-link class="btn-primary" style="padding:6px 12px;font-size:0.78rem;">Scan</a></td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  document.querySelectorAll("[data-meme-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      appState.memeTab = btn.getAttribute("data-meme-tab");
+      if (appState.memeTab === "latest" && appState.memeSort === "mcap") {
+        appState.memeSort = "age";
+        const sortEl = document.getElementById("meme-sort");
+        if (sortEl) sortEl.value = "age";
+      }
+      document.querySelectorAll("[data-meme-tab]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-meme-tab") === appState.memeTab);
+      });
+      loadFeed();
+    });
+  });
+
+  document.querySelectorAll("[data-meme-win]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      appState.memeWindow = btn.getAttribute("data-meme-win");
+      document.querySelectorAll("[data-meme-win]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-meme-win") === appState.memeWindow);
+      });
+      loadFeed();
+    });
+  });
+
+  let searchTimer = null;
+  document.getElementById("meme-search-input")?.addEventListener("input", (ev) => {
+    appState.memeQuery = ev.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadFeed, 140);
+  });
+  document.getElementById("meme-search-input")?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && isSolanaMint(ev.target.value)) {
+      ev.preventDefault();
+      navigate(`/app/explorer?mint=${encodeURIComponent(ev.target.value.trim())}`);
+    }
+  });
+  document.getElementById("meme-min-mcap")?.addEventListener("change", (ev) => {
+    appState.memeMinMcap = ev.target.value;
+    loadFeed();
+  });
+  document.getElementById("meme-min-liq")?.addEventListener("change", (ev) => {
+    appState.memeMinLiq = ev.target.value;
+    loadFeed();
+  });
+  document.getElementById("meme-min-vol")?.addEventListener("change", (ev) => {
+    appState.memeMinVol = ev.target.value;
+    loadFeed();
+  });
+  document.getElementById("meme-min-age")?.addEventListener("change", (ev) => {
+    appState.memeMinAge = ev.target.value;
+    loadFeed();
+  });
+  document.getElementById("meme-sort")?.addEventListener("change", (ev) => {
+    appState.memeSort = ev.target.value;
+    loadFeed();
+  });
+
+  await loadFeed();
+}
+
 function renderRoute() {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
   if (pathname === "/") return renderLandingPage();
   if (pathname === "/how-it-works") return renderHowItWorksPage();
   if (pathname === "/docs") return renderDocsPage();
   if (pathname === "/app" || pathname === "/app/overview") return renderOverviewPage();
+  if (pathname === "/app/tokens") return renderMemeExplorerPage();
   if (pathname === "/app/explorer") return renderExplorerPage();
   if (pathname === "/app/wash-xray") return renderWashXrayPage();
   if (pathname === "/app/lp-monitor") return renderLpMonitorPage();

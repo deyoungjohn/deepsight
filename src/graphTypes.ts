@@ -46,6 +46,8 @@ export interface ClusterSummary {
   hasShadowEdges: boolean;
   totalSupplyPct: number;
   totalHoldingUsd: number;
+  effectiveHoldingUsd: number;
+  isPaperFdvInflated: boolean;
   totalRealizedPnlUsd: number;
   dumpToDepthRatio: number | null;
 }
