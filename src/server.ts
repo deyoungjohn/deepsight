@@ -3,6 +3,12 @@ import http from "node:http";
 import path from "node:path";
 import { loadLocalEnv } from "./env.js";
 import { DeepsightAnalyzer } from "./liveAnalyzer.js";
+import {
+  MemeExplorerService,
+  parseExplorerWindow,
+  type ExplorerSort,
+  type ExplorerTab,
+} from "./memeExplorer.js";
 
 loadLocalEnv();
 
@@ -23,6 +29,7 @@ const SPA_ROUTES = new Set([
   "/docs",
   "/app",
   "/app/overview",
+  "/app/tokens",
   "/app/explorer",
   "/app/wash-xray",
   "/app/lp-monitor",
@@ -58,10 +65,18 @@ function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: s
   return true;
 }
 
+function parseOptionalNumber(raw: string | null): number {
+  if (!raw) return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 export function createApiServer(
   customAnalyzer = analyzer,
   publicDir = path.resolve(process.cwd(), "public")
 ): http.Server {
+  const memeExplorer = new MemeExplorerService(customAnalyzer);
+
   return http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
@@ -100,6 +115,44 @@ export function createApiServer(
           attribution: "Data by CoinGecko API",
           specimens: customAnalyzer.listSpecimens(),
         });
+        return;
+      }
+
+      if (pathname === "/api/explorer/tokens") {
+        const rawTab = url.searchParams.get("tab");
+        const tab: ExplorerTab =
+          rawTab === "latest" || rawTab === "all" || rawTab === "og" ? rawTab : "og";
+        const rawSort = url.searchParams.get("sort");
+        const sort: ExplorerSort | undefined =
+          rawSort === "mcap" ||
+          rawSort === "volume" ||
+          rawSort === "liquidity" ||
+          rawSort === "change" ||
+          rawSort === "age" ||
+          rawSort === "activity"
+            ? rawSort
+            : undefined;
+        const result = await memeExplorer.getTokens({
+          tab,
+          window: parseExplorerWindow(url.searchParams.get("window")),
+          q: url.searchParams.get("q") ?? "",
+          minMcap: parseOptionalNumber(url.searchParams.get("minMcap")),
+          minLiquidity: parseOptionalNumber(url.searchParams.get("minLiquidity")),
+          minVolume: parseOptionalNumber(url.searchParams.get("minVolume")),
+          minAgeHours: parseOptionalNumber(url.searchParams.get("minAgeHours")),
+          sort,
+          limit: parseOptionalNumber(url.searchParams.get("limit")) || 100,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === "/api/explorer/traders") {
+        const result = memeExplorer.getTopTraders(
+          parseExplorerWindow(url.searchParams.get("window")),
+          url.searchParams.get("q") ?? ""
+        );
+        sendJson(res, 200, result);
         return;
       }
 

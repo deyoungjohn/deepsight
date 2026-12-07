@@ -444,31 +444,101 @@ input {
   border-top: 1px solid var(--border);
 }
 
-.theme-toggle-btn {
+/* BeUI Spring Theme Switch (Light / Dark) */
+.beui-theme-row {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: 10px;
   height: 40px;
-  padding: 0 12px;
+  padding: 0 8px 0 10px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
+  color: var(--text-muted);
   font-size: var(--text-sm);
   font-weight: 500;
-  cursor: pointer;
-  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), padding 220ms var(--ease-out);
+  transition: padding 220ms var(--ease-out);
 }
 
-.sidebar-card.collapsed .theme-toggle-btn {
+.sidebar-card.collapsed .beui-theme-row {
   justify-content: center;
   padding: 0;
   gap: 0;
 }
 
-.theme-toggle-btn:hover {
-  border-color: var(--border-strong);
+.beui-theme-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.beui-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 50px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 220ms var(--ease-out), border-color 220ms var(--ease-out);
+}
+
+.beui-switch:hover {
+  border-color: var(--accent);
+}
+
+.beui-switch[aria-checked="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.beui-switch-track-icons {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  pointer-events: none;
+  color: var(--text-subtle);
+}
+
+.beui-switch-track-icons svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.72;
+}
+
+.beui-switch-thumb {
+  position: relative;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--accent-grad);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transform: translateX(0);
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.beui-switch[aria-checked="true"] .beui-switch-thumb {
+  transform: translateX(22px);
+}
+
+.beui-switch:active .beui-switch-thumb {
+  width: 23px;
+}
+
+.beui-switch-thumb svg {
+  width: 12px;
+  height: 12px;
 }
 
 .attribution-pill {
@@ -1489,4 +1559,161 @@ input {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* ==========================================================================
+   SOLANA MINI MEME EXPLORER & QUICK SCAN STRIP
+   ========================================================================== */
+
+.quick-meme-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 10px;
+}
+
+.quick-meme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms var(--ease-out), transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.quick-meme-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.quick-meme-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.quick-meme-sym {
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: -0.01em;
+}
+
+.quick-meme-chg {
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.quick-meme-chg.pos {
+  color: var(--positive);
+}
+
+.quick-meme-chg.neg {
+  color: var(--danger);
+}
+
+.quick-meme-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.meme-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.meme-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.meme-filter-input,
+.meme-filter-select {
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.8125rem;
+  padding: 0 10px;
+  outline: none;
+}
+
+.meme-filter-input {
+  flex: 1 1 200px;
+  min-width: 180px;
+}
+
+.meme-filter-input:focus,
+.meme-filter-select:focus {
+  border-color: var(--accent);
+}
+
+.window-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  flex-wrap: wrap;
+}
+
+.window-pill {
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.window-pill:hover {
+  color: var(--text);
+}
+
+.window-pill.active {
+  background: var(--accent-grad);
+  color: var(--accent-ink);
+}
+
+.token-cell-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.token-cell-sub {
+  font-size: 0.74rem;
+  color: var(--text-subtle);
+}
+
+.cat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  margin-left: 6px;
 }
