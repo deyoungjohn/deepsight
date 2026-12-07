@@ -17,6 +17,18 @@ const STATIC_MIME: Record<string, string> = {
   ".svg": "image/svg+xml",
 };
 
+const SPA_ROUTES = new Set([
+  "/",
+  "/how-it-works",
+  "/docs",
+  "/app",
+  "/app/overview",
+  "/app/explorer",
+  "/app/wash-xray",
+  "/app/lp-monitor",
+  "/app/specimens",
+]);
+
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -29,7 +41,8 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 }
 
 function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: string): boolean {
-  const targetRel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  const targetRel = SPA_ROUTES.has(normalized) ? "index.html" : pathname.replace(/^\/+/, "");
   if (targetRel.includes("..")) return false;
   const fullPath = path.join(publicDir, targetRel);
   if (!fullPath.startsWith(publicDir) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
@@ -39,7 +52,7 @@ function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: s
   const mime = STATIC_MIME[ext] ?? "application/octet-stream";
   res.writeHead(200, {
     "Content-Type": mime,
-    "Cache-Control": "public, max-age=60",
+    "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=60",
   });
   res.end(fs.readFileSync(fullPath));
   return true;
