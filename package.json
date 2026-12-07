@@ -1,6 +1,6 @@
 {
   "name": "deepsight",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Graph analytics engine and local API service for network flow modeling.",
   "type": "module",
@@ -11,7 +11,8 @@
     "test": "npm run build && node --test dist/tests/*.test.js",
     "smoke": "npm run build && node dist/src/smoke.js",
     "discover": "npm run build && node dist/src/discover.js",
-    "start:api": "npm run build && node dist/src/server.js"
+    "start:api": "npm run build && node dist/src/server.js",
+    "start": "npm run start:api"
   },
   "engines": {
     "node": ">=18.18.0"
