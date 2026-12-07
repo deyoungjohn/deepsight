@@ -913,22 +913,37 @@ input {
 
 .empty-lens-cta {
   position: absolute;
-  top: 50%;
+  top: 14px;
   left: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--surface);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  padding: 18px 20px;
-  text-align: center;
-  max-width: 360px;
+  border-radius: 999px;
+  padding: 8px 10px 8px 16px;
+  max-width: calc(100% - 28px);
   box-shadow: var(--card-shadow);
-  z-index: 15;
+  z-index: 25;
 }
 
 .empty-lens-cta p {
-  font-size: var(--text-sm);
-  margin-bottom: 12px;
+  font-size: 0.8rem;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.empty-lens-cta .btn-primary {
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tooltip {
@@ -1716,4 +1731,506 @@ input {
   background: var(--surface-2);
   color: var(--text-muted);
   margin-left: 6px;
+}
+
+/* ==========================================================================
+   LIQUID GLASS COMPONENTS (liquidglass.onemorethink.dev/docs/tabs, select, search)
+   ========================================================================== */
+
+:root,
+html[data-theme="dark"] {
+  --lg-track-bg: rgba(255, 255, 255, 0.06);
+  --lg-surface-bg: rgba(24, 26, 32, 0.72);
+  --lg-popup-bg: rgba(20, 22, 27, 0.86);
+  --lg-lens-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.08) 100%);
+  --lg-border: rgba(255, 255, 255, 0.14);
+  --lg-border-strong: rgba(255, 255, 255, 0.24);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+  --lg-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --lg-hover-bg: rgba(255, 255, 255, 0.09);
+}
+
+html[data-theme="light"] {
+  --lg-track-bg: rgba(15, 23, 42, 0.06);
+  --lg-surface-bg: rgba(255, 255, 255, 0.74);
+  --lg-popup-bg: rgba(255, 255, 255, 0.88);
+  --lg-lens-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 246, 250, 0.84) 100%);
+  --lg-border: rgba(15, 23, 42, 0.11);
+  --lg-border-strong: rgba(15, 23, 42, 0.2);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+  --lg-shadow: 0 12px 30px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --lg-hover-bg: rgba(15, 23, 42, 0.06);
+}
+
+/* --- GlassTabs --- */
+.lg-tabs {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--lg-track-bg);
+  border: 1px solid var(--lg-border);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: var(--lg-specular);
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+
+.lg-tabs-lens {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: calc(100% - 8px);
+  border-radius: 999px;
+  background: var(--lg-lens-bg);
+  border: 1px solid var(--lg-border-strong);
+  box-shadow: var(--lg-specular), 0 3px 10px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+}
+
+.lg-tabs[data-glass-moving] .lg-tabs-lens {
+  box-shadow: var(--lg-specular), 0 6px 18px rgba(245, 146, 51, 0.22);
+}
+
+.lg-tab-item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--text-muted);
+  transition: color 180ms var(--ease-out);
+  outline: none;
+  user-select: none;
+}
+
+.lg-tabs-sm .lg-tab-item {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 0.75rem;
+}
+
+.lg-tabs-md .lg-tab-item {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 0.8125rem;
+}
+
+.lg-tabs-lg .lg-tab-item {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+
+.lg-tab-item:hover {
+  color: var(--text);
+}
+
+.lg-tab-item.is-selected {
+  color: var(--text);
+}
+
+.lg-tab-item:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* --- GlassSelect --- */
+.lg-select {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 146px;
+}
+
+.lg-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 38px;
+  width: 100%;
+  padding: 0 12px 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-bg);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: var(--lg-specular);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.lg-select-trigger:hover,
+.lg-select.is-open .lg-select-trigger {
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-specular), 0 0 0 2px var(--accent-soft);
+}
+
+.lg-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lg-chevron {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.lg-select.is-open .lg-chevron {
+  transform: rotate(180deg);
+}
+
+.lg-select-popup {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px;
+  border-radius: 22px;
+  border: 1px solid var(--lg-border-strong);
+  background: var(--lg-popup-bg);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+  z-index: 60;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.95);
+  transform-origin: top center;
+  pointer-events: none;
+  transition:
+    opacity 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-select.is-open .lg-select-popup {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.lg-select-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  border-radius: 16px;
+}
+
+.lg-select-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.lg-select-item:hover,
+.lg-select-item:focus-visible {
+  background: var(--lg-hover-bg);
+}
+
+.lg-select-item.is-selected {
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.lg-check {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+/* --- GlassSearch --- */
+.lg-search {
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.lg-search-shell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  padding: 0 6px 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--lg-specular);
+  transition: border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.lg-search-compact .lg-search-shell {
+  height: 36px;
+  padding: 0 6px 0 11px;
+}
+
+.lg-search-shell:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--lg-specular), 0 0 0 3px var(--accent-soft);
+}
+
+.lg-search-leading {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-subtle);
+  flex-shrink: 0;
+}
+
+.lg-search-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.lg-search-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 500;
+  outline: none;
+}
+
+.lg-search-input::placeholder {
+  color: var(--text-subtle);
+  font-weight: 400;
+}
+
+.lg-search-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: var(--lg-hover-bg);
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: scale(0.75);
+  pointer-events: none;
+  transition: opacity 150ms var(--ease-out), transform 180ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.lg-search-clear.is-visible {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.lg-search-clear:hover {
+  color: var(--text);
+}
+
+.lg-search-clear svg {
+  width: 12px;
+  height: 12px;
+}
+
+.lg-search-submit {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent-grad);
+  color: var(--accent-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.lg-search-compact .lg-search-submit {
+  height: 26px;
+  padding: 0 11px;
+  font-size: 0.75rem;
+}
+
+.lg-search-submit:hover {
+  opacity: 0.92;
+}
+
+.lg-search-submit:active {
+  transform: scale(0.96);
+}
+
+.sidebar-card.collapsed .lg-search.sidebar-search-expanded {
+  display: none;
+}
+
+/* ==========================================================================
+   BEUI ANIMATED PAGINATION (beui.dev/components/motion/pagination)
+   ========================================================================== */
+
+.beui-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.beui-page-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.beui-pagination {
+  display: flex;
+}
+
+.beui-pagination-list {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.beui-pagination-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--accent-grad);
+  box-shadow: 0 3px 10px rgba(245, 146, 51, 0.32);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+}
+
+.beui-page-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  outline: none;
+  transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.beui-page-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.beui-page-btn:hover:not(:disabled):not(.is-current) {
+  background: var(--lg-hover-bg);
+  color: var(--text);
+}
+
+.beui-page-btn.is-current {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.beui-page-btn:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.beui-page-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.beui-page-num {
+  position: relative;
+  z-index: 1;
+}
+
+.beui-ellipsis-dots,
+.beui-ellipsis-chevrons {
+  display: inline-grid;
+  place-items: center;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.beui-ellipsis-chevrons {
+  position: absolute;
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.beui-page-ellipsis:hover .beui-ellipsis-dots,
+.beui-page-ellipsis:focus-visible .beui-ellipsis-dots {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.beui-page-ellipsis:hover .beui-ellipsis-chevrons,
+.beui-page-ellipsis:focus-visible .beui-ellipsis-chevrons {
+  opacity: 1;
+  transform: scale(1);
 }
