@@ -7,6 +7,7 @@ export interface PoolCandidate {
   reserveUsd: number;
   volume24hUsd: number;
   poolCreatedAt: string | null;
+  sourceBucket?: "mature_ghost" | "lp_active" | "wash_turnover" | "trending";
 }
 
 export interface TopHolder {
@@ -27,6 +28,7 @@ export interface TopTrader {
   unrealizedPnlUsd: number;
   averageBuyPriceUsd: number | null;
   currentBalance: number;
+  totalBuyTokenAmount: number;
 }
 
 export interface WalletTransfer {
@@ -120,6 +122,7 @@ export interface Lens3Score {
 export interface CandidateEvaluation {
   candidate: PoolCandidate;
   coingeckoCoinId: string | null;
+  stage2Probed: boolean;
   lens1: Lens1Score;
   lens2: Lens2Score;
   lens3: Lens3Score;
@@ -135,6 +138,7 @@ export interface SpecimensReport {
   verdict: GateVerdict;
   verdictReason: string;
   scannedCount: number;
+  stage2ProbedCount: number;
   walletEndpointHealthy: boolean;
   specimens: {
     specimenA_ghostCabal: CandidateEvaluation | null;

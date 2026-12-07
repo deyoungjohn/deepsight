@@ -12,6 +12,7 @@ import type {
 const PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3";
 
 export const SUPPORTED_LP_DEXES = new Set(["pumpswap", "meteora-damm-v2"]);
+const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 
 export interface CoinGeckoClientOptions {
   apiKey: string;
@@ -47,11 +48,14 @@ export class CoinGeckoClient {
 
   constructor(options: CoinGeckoClientOptions) {
     this.apiKey = options.apiKey;
-    this.minDelayMs = options.minDelayMs ?? 200;
+    this.minDelayMs = options.minDelayMs ?? 180;
     this.maxRetries = options.maxRetries ?? 3;
   }
 
-  private async requestJson<T>(endpointPath: string, params?: Record<string, string | number | boolean | undefined>): Promise<T> {
+  private async requestJson<T>(
+    endpointPath: string,
+    params?: Record<string, string | number | boolean | undefined>
+  ): Promise<T> {
     const url = new URL(`${PRO_BASE_URL}${endpointPath}`);
     if (params) {
       for (const [k, v] of Object.entries(params)) {
@@ -75,9 +79,10 @@ export class CoinGeckoClient {
         },
       });
 
-      if (res.status === 429 && attempt < this.maxRetries) {
+      if (RETRYABLE_STATUS.has(res.status) && attempt < this.maxRetries) {
         const retryAfterSec = Number(res.headers.get("retry-after") ?? "0");
-        const backoffMs = retryAfterSec > 0 ? retryAfterSec * 1000 : 1500 * Math.pow(2, attempt);
+        const backoffMs =
+          retryAfterSec > 0 ? retryAfterSec * 1000 : 1200 * Math.pow(2, attempt);
         await sleep(backoffMs);
         continue;
       }
@@ -94,7 +99,10 @@ export class CoinGeckoClient {
     throw new Error(`Exceeded max retries on ${endpointPath}`);
   }
 
-  private parsePoolRecords(payload: any): PoolCandidate[] {
+  private parsePoolRecords(
+    payload: any,
+    sourceBucket: PoolCandidate["sourceBucket"]
+  ): PoolCandidate[] {
     const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
     const included: any[] = Array.isArray(payload?.included) ? payload.included : [];
     const tokenLookup = new Map<string, { address: string; symbol: string; name: string }>();
@@ -118,7 +126,9 @@ export class CoinGeckoClient {
 
       const baseTokenId = String(rels?.base_token?.data?.id ?? "");
       const includedToken = tokenLookup.get(baseTokenId);
-      const fallbackAddress = baseTokenId.startsWith("solana_") ? baseTokenId.slice("solana_".length) : "";
+      const fallbackAddress = baseTokenId.startsWith("solana_")
+        ? baseTokenId.slice("solana_".length)
+        : "";
       const tokenAddress = includedToken?.address || fallbackAddress;
       const poolAddress = String(attrs?.address ?? "");
       if (!poolAddress || !tokenAddress) continue;
@@ -135,44 +145,111 @@ export class CoinGeckoClient {
         reserveUsd: toNum(attrs?.reserve_in_usd),
         volume24hUsd: toNum(attrs?.volume_usd?.h24),
         poolCreatedAt: attrs?.pool_created_at ? String(attrs.pool_created_at) : null,
+        sourceBucket,
       });
     }
 
     return candidates;
   }
 
-  async getCandidatePools(limit = 25): Promise<PoolCandidate[]> {
+  /**
+   * Multi-strategy candidate harvester using verified CoinGecko megafilter params
+   * (`reserve_in_usd_min`, `h24_volume_usd_min`, `pool_created_hour_min`) so
+   * short-lived rug clones do not crowd out mature Ghost-Cabal and active LP pools.
+   */
+  async getCandidatePools(limit = 36): Promise<PoolCandidate[]> {
     const byMint = new Map<string, PoolCandidate>();
-
-    // 1. Megafilter specifically targeting PumpSwap and Meteora DAMM v2 on Solana
-    const megafilter = await this.requestJson<any>("/onchain/pools/megafilter", {
-      networks: "solana",
-      dexes: "pumpswap,meteora-damm-v2",
-      reserve_usd_min: 25000,
-      volume_24h_usd_min: 100000,
-      sort: "h24_volume_usd_desc",
-      include: "base_token,dex",
-      page: 1,
-    });
-    for (const pool of this.parsePoolRecords(megafilter)) {
-      if (!byMint.has(pool.tokenAddress)) {
-        byMint.set(pool.tokenAddress, pool);
-      }
-    }
-
-    // 2. Supplement with trending Solana pools filtered to supported LP DEXes
-    try {
-      const trending = await this.requestJson<any>("/onchain/networks/solana/trending_pools", {
-        include: "base_token,dex",
-        duration: "24h",
-      });
-      for (const pool of this.parsePoolRecords(trending)) {
+    const addPools = (pools: PoolCandidate[], maxFromBucket: number) => {
+      let added = 0;
+      for (const pool of pools) {
+        if (added >= maxFromBucket) break;
+        if (pool.reserveUsd < 25_000) continue; // hard guard against drained $0.000002 rugs
         if (!byMint.has(pool.tokenAddress)) {
           byMint.set(pool.tokenAddress, pool);
+          added++;
         }
       }
+    };
+
+    const perBucket = Math.max(6, Math.ceil(limit / 3));
+
+    // Bucket 1 (Lens 1 — Mature Ghost Cabals): >= 7 days old, >= $200k real reserve, >= $200k 24h vol
+    try {
+      const mature = await this.requestJson<any>("/onchain/pools/megafilter", {
+        networks: "solana",
+        dexes: "pumpswap,meteora-damm-v2",
+        reserve_in_usd_min: 200000,
+        h24_volume_usd_min: 200000,
+        pool_created_hour_min: 168,
+        sort: "h24_volume_usd_desc",
+        include: "base_token,dex",
+        page: 1,
+      });
+      addPools(this.parsePoolRecords(mature, "mature_ghost"), perBucket);
     } catch {
-      // Non-fatal if trending_pools fails while megafilter succeeded
+      // continue with other buckets
+    }
+
+    // Bucket 2 (Lens 3 — High-Activity LP Choreography on Meteora DAMM v2 & deep PumpSwap)
+    try {
+      const meteoraActive = await this.requestJson<any>("/onchain/pools/megafilter", {
+        networks: "solana",
+        dexes: "meteora-damm-v2",
+        reserve_in_usd_min: 100000,
+        h24_volume_usd_min: 100000,
+        pool_created_hour_min: 48,
+        sort: "h24_tx_count_desc",
+        include: "base_token,dex",
+        page: 1,
+      });
+      addPools(this.parsePoolRecords(meteoraActive, "lp_active"), Math.ceil(perBucket * 0.7));
+    } catch {
+      // continue
+    }
+
+    try {
+      const pumpswapDeep = await this.requestJson<any>("/onchain/pools/megafilter", {
+        networks: "solana",
+        dexes: "pumpswap",
+        reserve_in_usd_min: 150000,
+        h24_volume_usd_min: 100000,
+        pool_created_hour_min: 72,
+        sort: "reserve_in_usd_desc",
+        include: "base_token,dex",
+        page: 1,
+      });
+      addPools(this.parsePoolRecords(pumpswapDeep, "lp_active"), Math.ceil(perBucket * 0.5));
+    } catch {
+      // continue
+    }
+
+    // Bucket 3 (Lens 2 — High-Turnover Wash-Ring Hunter with real reserve floor)
+    try {
+      const washCandidates = await this.requestJson<any>("/onchain/pools/megafilter", {
+        networks: "solana",
+        dexes: "pumpswap,meteora-damm-v2",
+        reserve_in_usd_min: 50000,
+        h24_volume_usd_min: 500000,
+        sort: "h24_volume_usd_desc",
+        include: "base_token,dex",
+        page: 1,
+      });
+      addPools(this.parsePoolRecords(washCandidates, "wash_turnover"), perBucket);
+    } catch {
+      // continue
+    }
+
+    // Supplement from trending pools if still under limit
+    if (byMint.size < limit) {
+      try {
+        const trending = await this.requestJson<any>("/onchain/networks/solana/trending_pools", {
+          include: "base_token,dex",
+          duration: "24h",
+        });
+        addPools(this.parsePoolRecords(trending, "trending"), limit - byMint.size);
+      } catch {
+        // non-fatal
+      }
     }
 
     return Array.from(byMint.values()).slice(0, limit);
@@ -185,39 +262,52 @@ export class CoinGeckoClient {
   }
 
   async getTopHolders(mint: string): Promise<{ holders: TopHolder[]; raw: unknown }> {
-    const payload = await this.requestJson<any>(`/onchain/networks/solana/tokens/${mint}/top_holders`);
+    // Verified param (F-008): holders=max returns up to 40 on Solana instead of default 10
+    const payload = await this.requestJson<any>(
+      `/onchain/networks/solana/tokens/${mint}/top_holders`,
+      { holders: "max", include_pnl_details: true }
+    );
     const rawHolders: any[] = Array.isArray(payload?.data?.attributes?.holders)
       ? payload.data.attributes.holders
       : [];
-    const holders: TopHolder[] = rawHolders.map((h) => ({
-      rank: toNum(h.rank),
-      address: String(h.address ?? ""),
-      label: h.label ? String(h.label) : null,
-      amount: toNum(h.amount),
-      percentage: toNum(h.percentage),
-      valueUsd: toNum(h.value),
-    })).filter((h) => h.address.length > 0);
+    const holders: TopHolder[] = rawHolders
+      .map((h) => ({
+        rank: toNum(h.rank),
+        address: String(h.address ?? ""),
+        label: h.label ? String(h.label) : null,
+        amount: toNum(h.amount),
+        percentage: toNum(h.percentage),
+        valueUsd: toNum(h.value),
+      }))
+      .filter((h) => h.address.length > 0);
     return { holders, raw: payload };
   }
 
   async getTopTraders(mint: string): Promise<{ traders: TopTrader[]; raw: unknown }> {
-    const payload = await this.requestJson<any>(`/onchain/networks/solana/tokens/${mint}/top_traders`, {
-      traders: 50,
-      sort: "realized_pnl_usd_desc",
-    });
+    const payload = await this.requestJson<any>(
+      `/onchain/networks/solana/tokens/${mint}/top_traders`,
+      {
+        traders: "max",
+        sort: "realized_pnl_usd_desc",
+        include_address_label: true,
+      }
+    );
     const rawTraders: any[] = Array.isArray(payload?.data?.attributes?.traders)
       ? payload.data.attributes.traders
       : [];
-    const traders: TopTrader[] = rawTraders.map((t) => ({
-      address: String(t.address ?? ""),
-      name: t.name ? String(t.name) : null,
-      label: t.label ? String(t.label) : null,
-      type: t.type ? String(t.type) : null,
-      realizedPnlUsd: toNum(t.realized_pnl_usd),
-      unrealizedPnlUsd: toNum(t.unrealized_pnl_usd),
-      averageBuyPriceUsd: toNullableNum(t.average_buy_price_usd),
-      currentBalance: toNum(t.token_balance ?? t.current_balance ?? t.balance),
-    })).filter((t) => t.address.length > 0);
+    const traders: TopTrader[] = rawTraders
+      .map((t) => ({
+        address: String(t.address ?? ""),
+        name: t.name ? String(t.name) : null,
+        label: t.label ? String(t.label) : null,
+        type: t.type ? String(t.type) : null,
+        realizedPnlUsd: toNum(t.realized_pnl_usd),
+        unrealizedPnlUsd: toNum(t.unrealized_pnl_usd),
+        averageBuyPriceUsd: toNullableNum(t.average_buy_price_usd),
+        currentBalance: toNum(t.token_balance ?? t.current_balance ?? t.balance),
+        totalBuyTokenAmount: toNum(t.total_buy_token_amount),
+      }))
+      .filter((t) => t.address.length > 0);
     return { traders, raw: payload };
   }
 
@@ -242,23 +332,27 @@ export class CoinGeckoClient {
   }
 
   async getWalletBalances(walletAddress: string): Promise<WalletBalanceItem[]> {
-    // Single-VM rule (F-003): MUST pass networks=solana only
     const payload = await this.requestJson<any>(`/onchain/wallets/${walletAddress}/balances`, {
       networks: "solana",
     });
     const rows: any[] = Array.isArray(payload?.data?.attributes?.balances)
       ? payload.data.attributes.balances
       : [];
-    return rows.map((b) => ({
-      network: String(b.network ?? "solana"),
-      tokenAddress: String(b.address ?? ""),
-      symbol: String(b.symbol ?? ""),
-      name: String(b.name ?? ""),
-      valueUsd: toNum(b.value_usd),
-    })).filter((b) => b.tokenAddress.length > 0);
+    return rows
+      .map((b) => ({
+        network: String(b.network ?? "solana"),
+        tokenAddress: String(b.address ?? ""),
+        symbol: String(b.symbol ?? ""),
+        name: String(b.name ?? ""),
+        valueUsd: toNum(b.value_usd),
+      }))
+      .filter((b) => b.tokenAddress.length > 0);
   }
 
-  async getTokenTrades(mint: string, maxPages = 2): Promise<{ trades: TokenTrade[]; rawPages: unknown[] }> {
+  async getTokenTrades(
+    mint: string,
+    maxPages = 2
+  ): Promise<{ trades: TokenTrade[]; rawPages: unknown[] }> {
     const trades: TokenTrade[] = [];
     const rawPages: unknown[] = [];
     let cursor: string | undefined;
@@ -291,25 +385,39 @@ export class CoinGeckoClient {
     return { trades, rawPages };
   }
 
-  async getPoolLiquidityEvents(poolAddress: string): Promise<{ events: LiquidityEvent[]; raw: unknown }> {
-    const payload = await this.requestJson<any>(
-      `/onchain/networks/solana/pools/${poolAddress}/liquidity_events`,
-      { per_page: 50 }
-    );
-    const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
-    const events: LiquidityEvent[] = rows.map((row) => {
-      const a = row?.attributes ?? {};
-      return {
-        txHash: String(a.tx_hash ?? ""),
-        blockNumber: toNum(a.block_number),
-        blockTimestamp: String(a.block_timestamp ?? ""),
-        kind: a.kind === "remove" ? "remove" : "add",
-        volumeInUsd: toNum(a.volume_in_usd),
-        baseTokenAmount: toNum(a.base_token_amount),
-        quoteTokenAmount: toNum(a.quote_token_amount),
-      };
-    });
-    return { events, raw: payload };
+  async getPoolLiquidityEvents(
+    poolAddress: string,
+    maxPages = 2
+  ): Promise<{ events: LiquidityEvent[]; raw: unknown[] }> {
+    const events: LiquidityEvent[] = [];
+    const raw: unknown[] = [];
+    let cursor: string | undefined;
+
+    for (let page = 0; page < maxPages; page++) {
+      const payload = await this.requestJson<any>(
+        `/onchain/networks/solana/pools/${poolAddress}/liquidity_events`,
+        { per_page: 50, cursor }
+      );
+      raw.push(payload);
+      const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
+      for (const row of rows) {
+        const a = row?.attributes ?? {};
+        events.push({
+          txHash: String(a.tx_hash ?? ""),
+          blockNumber: toNum(a.block_number),
+          blockTimestamp: String(a.block_timestamp ?? ""),
+          kind: a.kind === "remove" ? "remove" : "add",
+          volumeInUsd: toNum(a.volume_in_usd),
+          baseTokenAmount: toNum(a.base_token_amount),
+          quoteTokenAmount: toNum(a.quote_token_amount),
+        });
+      }
+      const nextCursor = payload?.meta?.next_cursor;
+      if (!nextCursor || typeof nextCursor !== "string") break;
+      cursor = nextCursor;
+    }
+
+    return { events, raw };
   }
 
   async getCoinTickersDepth(coinId: string): Promise<{ depth: CexDepthSummary; raw: unknown }> {

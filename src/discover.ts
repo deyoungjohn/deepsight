@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CoinGeckoClient } from "./coingecko.js";
 import { requireCoinGeckoApiKey } from "./env.js";
-import { evaluatePhase1Gate, scoreLens1, scoreLens2, scoreLens3 } from "./scoring.js";
+import { evaluatePhase1Gate, isGhostTrader, scoreLens1, scoreLens2, scoreLens3 } from "./scoring.js";
 import type {
   CandidateEvaluation,
   CexDepthSummary,
@@ -20,28 +20,32 @@ interface CliArgs {
   limit: number;
   walletsPerToken: number;
   tradePages: number;
+  maxStage2: number;
   saveSnapshots: boolean;
 }
 
 function parseArgs(argv: string[]): CliArgs {
-  let limit = 20;
-  let walletsPerToken = 10;
+  let limit = 36;
+  let walletsPerToken = 12;
   let tradePages = 2;
+  let maxStage2 = 10;
   let saveSnapshots = false;
 
   for (const arg of argv) {
     if (arg.startsWith("--limit=")) {
-      limit = Math.max(1, Math.min(60, Number(arg.slice("--limit=".length)) || 20));
+      limit = Math.max(1, Math.min(80, Number(arg.slice("--limit=".length)) || 36));
     } else if (arg.startsWith("--wallets=")) {
-      walletsPerToken = Math.max(3, Math.min(20, Number(arg.slice("--wallets=".length)) || 10));
+      walletsPerToken = Math.max(3, Math.min(20, Number(arg.slice("--wallets=".length)) || 12));
     } else if (arg.startsWith("--trade-pages=")) {
       tradePages = Math.max(1, Math.min(4, Number(arg.slice("--trade-pages=".length)) || 2));
+    } else if (arg.startsWith("--max-stage2=")) {
+      maxStage2 = Math.max(3, Math.min(25, Number(arg.slice("--max-stage2=".length)) || 10));
     } else if (arg === "--save-snapshots") {
       saveSnapshots = true;
     }
   }
 
-  return { limit, walletsPerToken, tradePages, saveSnapshots };
+  return { limit, walletsPerToken, tradePages, maxStage2, saveSnapshots };
 }
 
 function formatMarkdownReport(report: SpecimensReport): string {
@@ -50,7 +54,8 @@ function formatMarkdownReport(report: SpecimensReport): string {
     "",
     `**Attribution:** ${report.attribution}  `,
     `**Generated At:** ${report.generatedAt}  `,
-    `**Candidates Scanned:** ${report.scannedCount}  `,
+    `**Candidates Screened (Stage 1):** ${report.scannedCount}  `,
+    `**Candidates Deep-Probed (Stage 2):** ${report.stage2ProbedCount}  `,
     `**Wallet Endpoints Healthy:** ${report.walletEndpointHealthy ? "YES" : "NO"}  `,
     `**Gate Verdict:** \`${report.verdict}\``,
     "",
@@ -95,14 +100,14 @@ function formatMarkdownReport(report: SpecimensReport): string {
 
   lines.push("", "## Top Scanned Candidates Summary", "");
   lines.push(
-    "| Token | DEX | L1 Ghosts(>$25k) | L1 Clusters/Shadow | L2 Anom Txs (%) | L3 LP Events (Aligned) | Score |"
+    "| Token | Bucket | DEX | Reserve ($) | L1 Ghosts(>$25k) | L1 Clust/Shadow | L2 Anom (%) | L3 LP (Aligned) | Stage2 | Score |"
   );
-  lines.push("| :--- | :--- | ---: | ---: | ---: | ---: | ---: |");
+  lines.push("| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: |");
 
   const sorted = [...report.allCandidates].sort((a, b) => b.compositeScore - a.compositeScore);
   for (const e of sorted) {
     lines.push(
-      `| ${e.candidate.tokenSymbol} | ${e.candidate.dexId} | ${e.lens1.ghostWalletsOver25k} | ${e.lens1.transferClusterCount}/${e.lens1.shadowCabalPairCount} | ${e.lens2.anomalousTradeCount} (${e.lens2.anomalousVolumePct}%) | ${e.lens3.eventCount} (${e.lens3.alignedSpikeCount}) | ${e.compositeScore} |`
+      `| ${e.candidate.tokenSymbol} | ${e.candidate.sourceBucket ?? "-"} | ${e.candidate.dexId} | ${Math.round(e.candidate.reserveUsd).toLocaleString("en-US")} | ${e.lens1.ghostWalletsOver25k} | ${e.lens1.transferClusterCount}/${e.lens1.shadowCabalPairCount} | ${e.lens2.anomalousTradeCount} (${e.lens2.anomalousVolumePct}%) | ${e.lens3.eventCount} (${e.lens3.alignedSpikeCount}) | ${e.stage2Probed ? "Y" : "-"} | ${e.compositeScore} |`
     );
   }
 
@@ -110,32 +115,35 @@ function formatMarkdownReport(report: SpecimensReport): string {
   return lines.join("\n") + "\n";
 }
 
-async function probeCandidate(
+interface Stage1Result {
+  candidate: PoolCandidate;
+  holders: TopHolder[];
+  traders: TopTrader[];
+  trades: TokenTrade[];
+  events: LiquidityEvent[];
+  ghostsOver25k: number;
+  anomalousTradeCount: number;
+  alignedLpSpikes: number;
+  stage1Priority: number;
+  errors: string[];
+  rawBundle: Record<string, unknown>;
+}
+
+async function runStage1Screen(
   client: CoinGeckoClient,
-  candidate: PoolCandidate,
-  args: CliArgs
-): Promise<{ evaluation: CandidateEvaluation; rawBundle: Record<string, unknown> }> {
+  candidate: PoolCandidate
+): Promise<Stage1Result> {
   const errors: string[] = [];
-  let coingeckoCoinId: string | null = null;
   let holders: TopHolder[] = [];
   let traders: TopTrader[] = [];
   let trades: TokenTrade[] = [];
   let events: LiquidityEvent[] = [];
-  let cexDepth: CexDepthSummary | null = null;
 
   const rawBundle: Record<string, unknown> = {
     attribution: "Data by CoinGecko API",
     capturedAt: new Date().toISOString(),
     candidate,
   };
-
-  try {
-    const info = await client.getTokenInfo(candidate.tokenAddress);
-    coingeckoCoinId = info.coingeckoCoinId;
-    rawBundle.tokenInfo = info.raw;
-  } catch (err) {
-    errors.push(`info: ${(err as Error).message}`);
-  }
 
   try {
     const res = await client.getTopHolders(candidate.tokenAddress);
@@ -154,7 +162,7 @@ async function probeCandidate(
   }
 
   try {
-    const res = await client.getTokenTrades(candidate.tokenAddress, args.tradePages);
+    const res = await client.getTokenTrades(candidate.tokenAddress, 1);
     trades = res.trades;
     rawBundle.tradesPages = res.rawPages;
   } catch (err) {
@@ -162,79 +170,149 @@ async function probeCandidate(
   }
 
   try {
-    const res = await client.getPoolLiquidityEvents(candidate.poolAddress);
+    const res = await client.getPoolLiquidityEvents(candidate.poolAddress, 2);
     events = res.events;
     rawBundle.liquidityEvents = res.raw;
   } catch (err) {
     errors.push(`liquidity_events: ${(err as Error).message}`);
   }
 
-  if (coingeckoCoinId) {
-    try {
-      const res = await client.getCoinTickersDepth(coingeckoCoinId);
-      cexDepth = res.depth;
-      rawBundle.cexTickers = res.raw;
-    } catch (err) {
-      errors.push(`tickers_depth: ${(err as Error).message}`);
-    }
-  }
+  const holderByAddr = new Map(holders.map((h) => [h.address, h]));
+  const ghostsOver25k = [...traders]
+    .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd)
+    .slice(0, 25)
+    .filter((t) => t.realizedPnlUsd > 25_000 && isGhostTrader(t, holderByAddr.get(t.address))).length;
 
-  // Probe top union wallets for Lens 1 transfers & shadow-cabal balances
-  const unionWallets: string[] = [];
-  const seen = new Set<string>();
-  for (const h of holders.slice(0, 6)) {
-    if (!seen.has(h.address)) {
-      seen.add(h.address);
-      unionWallets.push(h.address);
-    }
-  }
-  for (const t of traders.slice(0, 8)) {
-    if (!seen.has(t.address)) {
-      seen.add(t.address);
-      unionWallets.push(t.address);
-    }
-  }
-  const probeList = unionWallets.slice(0, args.walletsPerToken);
+  const anomalousTradeCount = trades.filter((t) => t.isAnomalous).length;
+  const prelimL3 = scoreLens3({
+    events,
+    trades,
+    reserveUsd: candidate.reserveUsd,
+    topClusterUsd: 0,
+    cexDepth: null,
+  });
+
+  const stage1Priority =
+    (ghostsOver25k >= 3 ? 40 : ghostsOver25k * 10) +
+    (anomalousTradeCount >= 15 ? 40 : anomalousTradeCount) +
+    (events.length >= 20 && prelimL3.alignedSpikeCount >= 1 ? 40 : Math.min(20, events.length));
+
+  return {
+    candidate,
+    holders,
+    traders,
+    trades,
+    events,
+    ghostsOver25k,
+    anomalousTradeCount,
+    alignedLpSpikes: prelimL3.alignedSpikeCount,
+    stage1Priority,
+    errors,
+    rawBundle,
+  };
+}
+
+async function finalizeEvaluation(
+  client: CoinGeckoClient,
+  s1: Stage1Result,
+  runStage2: boolean,
+  args: CliArgs
+): Promise<CandidateEvaluation> {
+  const errors = [...s1.errors];
+  let coingeckoCoinId: string | null = null;
+  let cexDepth: CexDepthSummary | null = null;
+  let trades = s1.trades;
 
   const walletTransfers = new Map<string, WalletTransfer[]>();
   const walletBalances = new Map<string, WalletBalanceItem[]>();
+  let walletsProbed = 0;
   let walletTransferCallsSucceeded = 0;
   let walletBalanceCallsSucceeded = 0;
 
-  for (const wallet of probeList) {
-    try {
-      const txs = await client.getWalletTransfers(wallet);
-      walletTransfers.set(wallet, txs);
-      walletTransferCallsSucceeded++;
-    } catch (err) {
-      errors.push(`transfers(${wallet.slice(0, 6)}): ${(err as Error).message}`);
+  if (runStage2) {
+    // Expand trade history if requested
+    if (args.tradePages > 1) {
+      try {
+        const res = await client.getTokenTrades(s1.candidate.tokenAddress, args.tradePages);
+        trades = res.trades;
+        s1.rawBundle.tradesPages = res.rawPages;
+      } catch (err) {
+        errors.push(`trades_p2: ${(err as Error).message}`);
+      }
     }
+
+    // Check CoinGecko CEX listing & orderbook depth
     try {
-      const bals = await client.getWalletBalances(wallet);
-      walletBalances.set(wallet, bals);
-      walletBalanceCallsSucceeded++;
+      const info = await client.getTokenInfo(s1.candidate.tokenAddress);
+      coingeckoCoinId = info.coingeckoCoinId;
+      s1.rawBundle.tokenInfo = info.raw;
     } catch (err) {
-      errors.push(`balances(${wallet.slice(0, 6)}): ${(err as Error).message}`);
+      errors.push(`info: ${(err as Error).message}`);
     }
+
+    if (coingeckoCoinId) {
+      try {
+        const res = await client.getCoinTickersDepth(coingeckoCoinId);
+        cexDepth = res.depth;
+        s1.rawBundle.cexTickers = res.raw;
+      } catch (err) {
+        errors.push(`tickers_depth: ${(err as Error).message}`);
+      }
+    }
+
+    // Deep-probe union of top holders + top ghost/realized-PnL traders
+    const unionWallets: string[] = [];
+    const seen = new Set<string>();
+    for (const t of s1.traders.slice(0, 8)) {
+      if (!seen.has(t.address)) {
+        seen.add(t.address);
+        unionWallets.push(t.address);
+      }
+    }
+    for (const h of s1.holders.slice(0, 8)) {
+      if (!seen.has(h.address)) {
+        seen.add(h.address);
+        unionWallets.push(h.address);
+      }
+    }
+    const probeList = unionWallets.slice(0, args.walletsPerToken);
+    walletsProbed = probeList.length;
+
+    for (const wallet of probeList) {
+      try {
+        const txs = await client.getWalletTransfers(wallet);
+        walletTransfers.set(wallet, txs);
+        walletTransferCallsSucceeded++;
+      } catch (err) {
+        errors.push(`transfers(${wallet.slice(0, 6)}): ${(err as Error).message}`);
+      }
+      try {
+        const bals = await client.getWalletBalances(wallet);
+        walletBalances.set(wallet, bals);
+        walletBalanceCallsSucceeded++;
+      } catch (err) {
+        errors.push(`balances(${wallet.slice(0, 6)}): ${(err as Error).message}`);
+      }
+    }
+
+    s1.rawBundle.walletTransfers = Object.fromEntries(walletTransfers);
+    s1.rawBundle.walletBalances = Object.fromEntries(walletBalances);
   }
 
-  rawBundle.walletTransfers = Object.fromEntries(walletTransfers);
-  rawBundle.walletBalances = Object.fromEntries(walletBalances);
-
   const lens1 = scoreLens1({
-    targetMint: candidate.tokenAddress,
-    holders,
-    traders,
+    targetMint: s1.candidate.tokenAddress,
+    holders: s1.holders,
+    traders: s1.traders,
     walletTransfers,
     walletBalances,
-    walletsProbed: probeList.length,
+    walletsProbed,
     walletTransferCallsSucceeded,
     walletBalanceCallsSucceeded,
   });
 
   const topWalletSet = new Set<string>([
-    ...holders.map((h) => h.address),
-    ...traders.map((t) => t.address),
+    ...s1.holders.map((h) => h.address),
+    ...s1.traders.map((t) => t.address),
   ]);
 
   const lens2 = scoreLens2({
@@ -242,67 +320,101 @@ async function probeCandidate(
     topWalletAddresses: topWalletSet,
   });
 
-  const topClusterUsd = holders.slice(0, 5).reduce((sum, h) => sum + h.valueUsd, 0);
+  const topClusterUsd = s1.holders.slice(0, 5).reduce((sum, h) => sum + h.valueUsd, 0);
   const lens3 = scoreLens3({
-    events,
+    events: s1.events,
     trades,
-    reserveUsd: candidate.reserveUsd,
+    reserveUsd: s1.candidate.reserveUsd,
     topClusterUsd,
     cexDepth,
   });
 
   const compositeScore = Number(
     (
-      (lens1.passesGate ? 35 : Math.min(25, lens1.ghostWalletsOver25k * 6 + lens1.shadowCabalPairCount * 4)) +
+      (lens1.passesGate
+        ? 35
+        : Math.min(25, lens1.ghostWalletsOver25k * 6 + lens1.shadowCabalPairCount * 4)) +
       (lens2.passesGate ? 35 : Math.min(25, lens2.anomalousTradeCount + lens2.anomalousVolumePct)) +
       (lens3.passesGate ? 30 : Math.min(20, lens3.eventCount * 0.5 + lens3.alignedSpikeCount * 5))
     ).toFixed(1)
   );
 
   return {
-    evaluation: {
-      candidate,
-      coingeckoCoinId,
-      lens1,
-      lens2,
-      lens3,
-      compositeScore,
-      errors,
-    },
-    rawBundle,
+    candidate: s1.candidate,
+    coingeckoCoinId,
+    stage2Probed: runStage2,
+    lens1,
+    lens2,
+    lens3,
+    compositeScore,
+    errors,
   };
 }
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const apiKey = requireCoinGeckoApiKey();
-  const client = new CoinGeckoClient({ apiKey, minDelayMs: 220 });
+  const client = new CoinGeckoClient({ apiKey, minDelayMs: 180 });
 
   console.log(
-    `=== Deepsight Phase 1 Discovery (limit=${args.limit}, wallets=${args.walletsPerToken}, tradePages=${args.tradePages}) ===`
+    `=== Deepsight Phase 1 Smart Discovery (limit=${args.limit}, maxStage2=${args.maxStage2}, wallets=${args.walletsPerToken}) ===`
   );
   console.log("Data by CoinGecko API\n");
 
   const candidates = await client.getCandidatePools(args.limit);
-  console.log(`Harvested ${candidates.length} Solana PumpSwap / Meteora DAMM v2 candidate pools.\n`);
+  console.log(
+    `Harvested ${candidates.length} filtered Solana PumpSwap / Meteora DAMM v2 pools across 3 buckets.\n`
+  );
 
+  // Stage 1: Fast 4-call screen across all candidates
+  console.log("--- Stage 1: Fast 4-Call Screen ---");
+  const stage1Results: Stage1Result[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i]!;
+    const s1 = await runStage1Screen(client, c);
+    stage1Results.push(s1);
+    console.log(
+      `[S1 ${i + 1}/${candidates.length}] ${c.tokenSymbol} (${c.dexId}, ${c.sourceBucket}, res=$${Math.round(c.reserveUsd).toLocaleString("en-US")}) -> ghosts>25k=${s1.ghostsOver25k}, anom=${s1.anomalousTradeCount}, lp=${s1.events.length}(aligned=${s1.alignedLpSpikes}) [prio=${s1.stage1Priority}]`
+    );
+  }
+
+  // Pick top Stage 2 candidates: guarantee top picks from each lens + highest priority overall
+  const stage2Set = new Set<string>();
+  const pickTop = (list: Stage1Result[], count: number) => {
+    for (const item of list.slice(0, count)) {
+      if (stage2Set.size < args.maxStage2) stage2Set.add(item.candidate.tokenAddress);
+    }
+  };
+  pickTop([...stage1Results].sort((a, b) => b.ghostsOver25k - a.ghostsOver25k), 4);
+  pickTop([...stage1Results].sort((a, b) => b.anomalousTradeCount - a.anomalousTradeCount), 3);
+  pickTop(
+    [...stage1Results].sort(
+      (a, b) => b.alignedLpSpikes * 20 + b.events.length - (a.alignedLpSpikes * 20 + a.events.length)
+    ),
+    3
+  );
+  pickTop([...stage1Results].sort((a, b) => b.stage1Priority - a.stage1Priority), args.maxStage2);
+
+  console.log(`\n--- Stage 2: Deep Wallet & CEX Probe (${stage2Set.size} finalists) ---`);
   const evaluations: CandidateEvaluation[] = [];
   const rawBundlesByMint = new Map<string, Record<string, unknown>>();
 
-  for (let i = 0; i < candidates.length; i++) {
-    const c = candidates[i]!;
-    console.log(
-      `[${i + 1}/${candidates.length}] Probing ${c.tokenSymbol} (${c.dexId}) mint=${c.tokenAddress.slice(0, 8)}...`
-    );
-    const { evaluation, rawBundle } = await probeCandidate(client, c, args);
-    evaluations.push(evaluation);
-    rawBundlesByMint.set(c.tokenAddress, rawBundle);
+  for (const s1 of stage1Results) {
+    const runS2 = stage2Set.has(s1.candidate.tokenAddress);
+    if (runS2) {
+      console.log(`[S2] Deep-probing ${s1.candidate.tokenSymbol} (${s1.candidate.dexId})...`);
+    }
+    const ev = await finalizeEvaluation(client, s1, runS2, args);
+    evaluations.push(ev);
+    rawBundlesByMint.set(s1.candidate.tokenAddress, s1.rawBundle);
 
-    console.log(
-      `   -> L1:${evaluation.lens1.passesGate ? "PASS" : "fail"} (ghosts>25k=${evaluation.lens1.ghostWalletsOver25k}, clusters=${evaluation.lens1.transferClusterCount}, shadow=${evaluation.lens1.shadowCabalPairCount})` +
-        ` | L2:${evaluation.lens2.passesGate ? "PASS" : "fail"} (anom=${evaluation.lens2.anomalousTradeCount}/${evaluation.lens2.anomalousVolumePct}%)` +
-        ` | L3:${evaluation.lens3.passesGate ? "PASS" : "fail"} (lp=${evaluation.lens3.eventCount}, aligned=${evaluation.lens3.alignedSpikeCount})`
-    );
+    if (runS2) {
+      console.log(
+        `   -> L1:${ev.lens1.passesGate ? "PASS" : "fail"} (ghosts>25k=${ev.lens1.ghostWalletsOver25k}, clust=${ev.lens1.transferClusterCount}, shadow=${ev.lens1.shadowCabalPairCount})` +
+          ` | L2:${ev.lens2.passesGate ? "PASS" : "fail"} (anom=${ev.lens2.anomalousTradeCount}/${ev.lens2.anomalousVolumePct}%)` +
+          ` | L3:${ev.lens3.passesGate ? "PASS" : "fail"} (lp=${ev.lens3.eventCount}, aligned=${ev.lens3.alignedSpikeCount}, cexRatio=${ev.lens3.dumpToDepthRatio ?? "n/a"})`
+      );
+    }
   }
 
   const report = evaluatePhase1Gate(evaluations);
