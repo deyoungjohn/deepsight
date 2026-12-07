@@ -1,0 +1,591 @@
+// Theme-aware 60fps HiDPI HTML5 Canvas 3-Lens Force-Directed Graph Engine
+
+export function fmtUsd(n) {
+  if (!Number.isFinite(n)) return "$0";
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(1)}K`;
+  return `${sign}$${abs.toFixed(2)}`;
+}
+
+export function fmtPct(n) {
+  return `${Number(n || 0).toFixed(2)}%`;
+}
+
+function getPalette() {
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  return isLight
+    ? {
+        holderFill: "rgba(2, 132, 199, 0.85)",
+        holderStroke: "#0369a1",
+        ghostFill: "rgba(239, 138, 44, 0.16)",
+        ghostStroke: "#d97706",
+        ghostLabel: "#92400e",
+        bothFill: "rgba(20, 156, 107, 0.88)",
+        washFill: "rgba(220, 59, 66, 0.9)",
+        washStroke: "#991b1b",
+        transferEdge: "#0284c7",
+        shadowEdge: "#7c3aed",
+        washEdge: "#dc3b42",
+        nodeDarkText: "#ffffff",
+        labelBg: "rgba(244, 245, 247, 0.94)",
+        labelShadowText: "#5b21b6",
+        poolFillAdd: "rgba(20, 156, 107, 0.14)",
+        poolFillRem: "rgba(220, 59, 66, 0.14)",
+        poolStrokeAdd: "#149c6b",
+        poolStrokeRem: "#dc3b42",
+        poolTitle: "#171c26",
+      }
+    : {
+        holderFill: "rgba(56, 189, 248, 0.84)",
+        holderStroke: "#7dd3fc",
+        ghostFill: "rgba(245, 146, 51, 0.16)",
+        ghostStroke: "#f59233",
+        ghostLabel: "#fde68a",
+        bothFill: "rgba(34, 197, 139, 0.86)",
+        washFill: "rgba(240, 86, 92, 0.9)",
+        washStroke: "#fda4af",
+        transferEdge: "#38bdf8",
+        shadowEdge: "#c4b5fd",
+        washEdge: "#f0565c",
+        nodeDarkText: "#0b1117",
+        labelBg: "rgba(20, 21, 24, 0.92)",
+        labelShadowText: "#ddd6fe",
+        poolFillAdd: "rgba(34, 197, 139, 0.16)",
+        poolFillRem: "rgba(240, 86, 92, 0.16)",
+        poolStrokeAdd: "#22c58b",
+        poolStrokeRem: "#f0565c",
+        poolTitle: "#f5f6f8",
+      };
+}
+
+function computeNodeRadius(node) {
+  if (node.nodeType === "ghost") {
+    return Math.max(11, Math.min(34, Math.sqrt(Math.max(1, node.realizedPnlUsd)) * 0.042 + 8));
+  }
+  if (node.nodeType === "wash_actor" || node.anomalousTxCount >= 5) {
+    return Math.max(12, Math.min(34, Math.sqrt(Math.max(1, node.anomalousTxCount)) * 3.4 + 8));
+  }
+  const bySupply = Math.sqrt(Math.max(0.05, node.supplyPct)) * 7.2;
+  const byPnl = Math.sqrt(Math.max(0, node.realizedPnlUsd)) * 0.028;
+  return Math.max(10, Math.min(36, Math.max(bySupply, byPnl) + 7));
+}
+
+export class GraphCanvasController {
+  constructor(canvas, tooltipEl, callbacks) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.tooltipEl = tooltipEl;
+    this.callbacks = callbacks || {};
+
+    this.graph = null;
+    this.lens = "ghost";
+    this.nodes = [];
+    this.edges = [];
+    this.nodeById = new Map();
+    this.selectedNodeId = null;
+    this.selectedClusterId = null;
+    this.selectedBucketIdx = null;
+    this.hoveredNodeId = null;
+    this.physicsRunning = true;
+    this.camera = { x: 0, y: 0, zoom: 1 };
+    this.dragNode = null;
+    this.panning = false;
+    this.panStart = { x: 0, y: 0 };
+    this.pulsePhase = 0;
+    this.rafId = null;
+    this.disposed = false;
+
+    this.bindEvents();
+    this.loop();
+  }
+
+  setGraph(graph, lens = "ghost") {
+    this.graph = graph;
+    this.lens = lens;
+    const rect = this.canvas.getBoundingClientRect();
+    this.camera = { x: (rect.width || 640) / 2, y: (rect.height || 440) / 2, zoom: 1 };
+    this.selectedNodeId = null;
+    this.selectedClusterId = null;
+    this.selectedBucketIdx = null;
+
+    this.nodes = graph.nodes.map((n, idx) => {
+      const angle = (idx / Math.max(1, graph.nodes.length)) * Math.PI * 2;
+      const ring = n.clusterId ? 105 : 185 + (idx % 3) * 32;
+      return {
+        ...n,
+        r: computeNodeRadius(n),
+        x: Math.cos(angle) * ring + (Math.random() - 0.5) * 24,
+        y: Math.sin(angle) * ring + (Math.random() - 0.5) * 24,
+        vx: 0,
+        vy: 0,
+      };
+    });
+    this.nodeById = new Map(this.nodes.map((n) => [n.id, n]));
+    this.edges = graph.edges
+      .map((e) => ({ ...e, src: this.nodeById.get(e.source), tgt: this.nodeById.get(e.target) }))
+      .filter((e) => e.src && e.tgt);
+
+    for (let i = 0; i < 95; i++) this.stepPhysics();
+  }
+
+  setLens(lens) {
+    this.lens = lens;
+    for (let i = 0; i < 20; i++) this.stepPhysics();
+  }
+
+  resetView() {
+    const rect = this.canvas.getBoundingClientRect();
+    this.camera = { x: (rect.width || 640) / 2, y: (rect.height || 440) / 2, zoom: 1 };
+    this.selectedNodeId = null;
+    this.selectedClusterId = null;
+    this.callbacks.onSelectNode?.(null);
+  }
+
+  stepPhysics() {
+    const nodes = this.nodes;
+    const edges = this.edges;
+    const n = nodes.length;
+    if (n === 0) return;
+
+    const lpMode = this.lens === "lp";
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      if (a === this.dragNode) continue;
+      a.vx += -a.x * 0.0022;
+      a.vy += -a.y * 0.0022;
+      if (lpMode) {
+        const dist = Math.sqrt(a.x * a.x + a.y * a.y) || 1;
+        const minCore = 92 + a.r;
+        if (dist < minCore) {
+          const push = (minCore - dist) * 0.25;
+          a.x += (a.x / dist) * push;
+          a.y += (a.y / dist) * push;
+        }
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = nodes[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let distSq = dx * dx + dy * dy;
+        if (distSq < 1) {
+          dx = (Math.random() - 0.5) * 2;
+          dy = (Math.random() - 0.5) * 2;
+          distSq = dx * dx + dy * dy;
+        }
+        const dist = Math.sqrt(distSq);
+        const repulse = 1400 / distSq;
+        const fx = (dx / dist) * repulse;
+        const fy = (dy / dist) * repulse;
+        if (a !== this.dragNode) {
+          a.vx -= fx;
+          a.vy -= fy;
+        }
+        if (b !== this.dragNode) {
+          b.vx += fx;
+          b.vy += fy;
+        }
+        const minDist = a.r + b.r + 12;
+        if (dist < minDist) {
+          const push = (minDist - dist) * 0.35;
+          const px = (dx / dist) * push;
+          const py = (dy / dist) * push;
+          if (a !== this.dragNode) {
+            a.x -= px;
+            a.y -= py;
+          }
+          if (b !== this.dragNode) {
+            b.x += px;
+            b.y += py;
+          }
+        }
+      }
+    }
+
+    for (const e of edges) {
+      const dx = e.tgt.x - e.src.x;
+      const dy = e.tgt.y - e.src.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      const targetLen = e.edgeType === "transfer" ? 86 : 112;
+      const strength = e.edgeType === "transfer" ? 0.026 : 0.018;
+      const force = (dist - targetLen) * strength;
+      const fx = (dx / dist) * force;
+      const fy = (dy / dist) * force;
+      if (e.src !== this.dragNode) {
+        e.src.vx += fx;
+        e.src.vy += fy;
+      }
+      if (e.tgt !== this.dragNode) {
+        e.tgt.vx -= fx;
+        e.tgt.vy -= fy;
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      if (a === this.dragNode) {
+        a.vx = 0;
+        a.vy = 0;
+        continue;
+      }
+      a.vx *= 0.84;
+      a.vy *= 0.84;
+      a.x += a.vx;
+      a.y += a.vy;
+    }
+  }
+
+  render() {
+    const ctx = this.ctx;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    if (
+      this.canvas.width !== Math.round(rect.width * dpr) ||
+      this.canvas.height !== Math.round(rect.height * dpr)
+    ) {
+      this.canvas.width = Math.round(rect.width * dpr);
+      this.canvas.height = Math.round(rect.height * dpr);
+    }
+
+    const pal = getPalette();
+    const bucket =
+      this.selectedBucketIdx !== null && this.graph
+        ? this.graph.timeline[this.selectedBucketIdx]
+        : null;
+    const activeBucketWallets = bucket ? new Set(bucket.activeWallets) : null;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    ctx.translate(this.camera.x, this.camera.y);
+    ctx.scale(this.camera.zoom, this.camera.zoom);
+
+    // Cluster hulls in Ghost lens
+    if (this.lens === "ghost" && this.graph) {
+      for (const c of this.graph.clusters) {
+        const members = c.members.map((id) => this.nodeById.get(id)).filter(Boolean);
+        if (members.length < 2) continue;
+        let cx = 0;
+        let cy = 0;
+        for (const m of members) {
+          cx += m.x;
+          cy += m.y;
+        }
+        cx /= members.length;
+        cy /= members.length;
+        let maxR = 0;
+        for (const m of members) {
+          const d = Math.hypot(m.x - cx, m.y - cy) + m.r + 16;
+          if (d > maxR) maxR = d;
+        }
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+        ctx.fillStyle = c.hasShadowEdges ? "rgba(139, 92, 246, 0.08)" : "rgba(56, 189, 248, 0.07)";
+        ctx.fill();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = c.hasShadowEdges ? pal.shadowEdge : pal.transferEdge;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Central Pool Core in LP lens
+    if (this.lens === "lp" && this.graph) {
+      if (activeBucketWallets) {
+        for (const node of this.nodes) {
+          if (!activeBucketWallets.has(node.id)) continue;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(node.x, node.y);
+          ctx.strokeStyle = bucket && bucket.lpRemoveUsd > 0 ? pal.poolStrokeRem : pal.poolStrokeAdd;
+          ctx.globalAlpha = 0.65;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      const pulse = 1 + Math.sin(this.pulsePhase) * 0.04;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, 56 * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = bucket && bucket.lpRemoveUsd > 0 ? pal.poolFillRem : pal.poolFillAdd;
+      ctx.fill();
+      ctx.strokeStyle = bucket && bucket.lpRemoveUsd > 0 ? pal.poolStrokeRem : pal.poolStrokeAdd;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = pal.poolTitle;
+      ctx.font = "700 12px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${this.graph.token.symbol} POOL`, 0, -14);
+      ctx.fillStyle = pal.poolStrokeAdd;
+      ctx.font = "600 11px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+      ctx.fillText(fmtUsd(this.graph.token.reserveUsd), 0, 2);
+      if (bucket && (bucket.lpRemoveUsd > 0 || bucket.lpAddUsd > 0)) {
+        ctx.fillStyle = bucket.lpRemoveUsd > 0 ? pal.poolStrokeRem : pal.poolStrokeAdd;
+        ctx.font = "700 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+        ctx.fillText(
+          bucket.lpRemoveUsd > 0 ? `-${fmtUsd(bucket.lpRemoveUsd)}` : `+${fmtUsd(bucket.lpAddUsd)}`,
+          0,
+          18
+        );
+      }
+      ctx.restore();
+    }
+
+    // Edges
+    for (const e of this.edges) {
+      const relevant =
+        (this.lens === "ghost" && (e.edgeType === "transfer" || e.edgeType === "shadow_cabal")) ||
+        (this.lens === "wash" && e.edgeType === "wash_loop") ||
+        (this.lens === "lp" && e.edgeType === "transfer");
+      if (!relevant) continue;
+
+      let alpha = 0.88;
+      if (this.selectedClusterId) {
+        alpha =
+          e.src.clusterId === this.selectedClusterId && e.tgt.clusterId === this.selectedClusterId
+            ? 1
+            : 0.08;
+      }
+      if (this.selectedNodeId) {
+        alpha = e.src.id === this.selectedNodeId || e.tgt.id === this.selectedNodeId ? 1 : 0.1;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      if (e.edgeType === "transfer") {
+        ctx.strokeStyle = pal.transferEdge;
+        ctx.lineWidth = Math.min(4, 1.8 + Math.log2(e.weight + 1) * 0.6);
+      } else if (e.edgeType === "shadow_cabal") {
+        ctx.strokeStyle = pal.shadowEdge;
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([4, 5]);
+      } else {
+        ctx.strokeStyle = pal.washEdge;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 4]);
+      }
+      ctx.moveTo(e.src.x, e.src.y);
+      ctx.lineTo(e.tgt.x, e.tgt.y);
+      ctx.stroke();
+
+      if (e.edgeType === "shadow_cabal" && alpha > 0.5) {
+        const mx = (e.src.x + e.tgt.x) / 2;
+        const my = (e.src.y + e.tgt.y) / 2;
+        ctx.setLineDash([]);
+        ctx.fillStyle = pal.labelBg;
+        ctx.fillRect(mx - 25, my - 8, 50, 15);
+        ctx.fillStyle = pal.labelShadowText;
+        ctx.font = "600 9px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`${e.weight} shared`, mx, my);
+      }
+      ctx.restore();
+    }
+
+    // Nodes
+    for (const node of this.nodes) {
+      const isSelected = node.id === this.selectedNodeId;
+      const isHovered = node.id === this.hoveredNodeId;
+      const inCluster = !this.selectedClusterId || node.clusterId === this.selectedClusterId;
+      const inBucket = !activeBucketWallets || activeBucketWallets.has(node.id);
+
+      let alpha = 1;
+      if (!inCluster) alpha = 0.14;
+      if (this.lens === "lp" && activeBucketWallets && !inBucket) alpha = 0.18;
+      if (this.lens === "wash" && node.anomalousTxCount === 0 && !isSelected) alpha = 0.12;
+
+      const isWashHit = this.lens === "wash" && node.anomalousTxCount > 0;
+      const isLpHit = this.lens === "lp" && activeBucketWallets && inBucket;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      if (isWashHit || isLpHit) {
+        const pulse = 1 + Math.sin(this.pulsePhase) * 0.14;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, (node.r + 7) * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = isWashHit ? pal.washEdge : pal.poolStrokeAdd;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
+
+      if (isWashHit || node.nodeType === "wash_actor") {
+        ctx.fillStyle = pal.washFill;
+        ctx.fill();
+        ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : pal.washStroke;
+        ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.5;
+        ctx.stroke();
+      } else if (isLpHit) {
+        ctx.fillStyle = pal.bothFill;
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (node.nodeType === "ghost") {
+        ctx.fillStyle = pal.ghostFill;
+        ctx.fill();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = pal.ghostStroke;
+        ctx.lineWidth = isSelected || isHovered ? 3 : 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (node.nodeType === "both") {
+        ctx.fillStyle = pal.bothFill;
+        ctx.fill();
+        ctx.strokeStyle = pal.ghostStroke;
+        ctx.lineWidth = isSelected || isHovered ? 3 : 2;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = pal.holderFill;
+        ctx.fill();
+        ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : pal.holderStroke;
+        ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.3;
+        ctx.stroke();
+      }
+
+      if (node.r >= 16 || isSelected || isHovered || isWashHit) {
+        ctx.fillStyle =
+          node.nodeType === "ghost" && !isWashHit && !isLpHit ? pal.ghostLabel : pal.nodeDarkText;
+        ctx.font = "600 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        let tag = node.shortAddress.slice(0, 4);
+        if (isWashHit) tag = `${node.anomalousTxCount} tx`;
+        else if (node.clusterId && this.lens === "ghost") tag = node.clusterId;
+        else if (node.nodeType === "ghost") tag = fmtUsd(node.realizedPnlUsd);
+        else if (node.supplyPct > 0) tag = `${node.supplyPct.toFixed(1)}%`;
+        ctx.fillText(tag, node.x, node.y);
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  screenToWorld(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left - this.camera.x) / this.camera.zoom,
+      y: (clientY - rect.top - this.camera.y) / this.camera.zoom,
+    };
+  }
+
+  hitTest(wx, wy) {
+    for (let i = this.nodes.length - 1; i >= 0; i--) {
+      const n = this.nodes[i];
+      if ((wx - n.x) ** 2 + (wy - n.y) ** 2 <= (n.r + 3) ** 2) return n;
+    }
+    return null;
+  }
+
+  bindEvents() {
+    this._onDown = (ev) => {
+      const w = this.screenToWorld(ev.clientX, ev.clientY);
+      const hit = this.hitTest(w.x, w.y);
+      if (hit) {
+        this.dragNode = hit;
+        this.selectedNodeId = hit.id;
+        this.callbacks.onSelectNode?.(hit);
+      } else {
+        this.panning = true;
+        this.panStart = { x: ev.clientX - this.camera.x, y: ev.clientY - this.camera.y };
+      }
+    };
+
+    this._onMove = (ev) => {
+      if (this.dragNode) {
+        const w = this.screenToWorld(ev.clientX, ev.clientY);
+        this.dragNode.x = w.x;
+        this.dragNode.y = w.y;
+        return;
+      }
+      if (this.panning) {
+        this.camera.x = ev.clientX - this.panStart.x;
+        this.camera.y = ev.clientY - this.panStart.y;
+        return;
+      }
+      const rect = this.canvas.getBoundingClientRect();
+      if (
+        ev.clientX < rect.left ||
+        ev.clientX > rect.right ||
+        ev.clientY < rect.top ||
+        ev.clientY > rect.bottom
+      ) {
+        this.tooltipEl?.classList.add("hidden");
+        this.hoveredNodeId = null;
+        return;
+      }
+      const w = this.screenToWorld(ev.clientX, ev.clientY);
+      const hit = this.hitTest(w.x, w.y);
+      this.hoveredNodeId = hit ? hit.id : null;
+      if (hit && this.tooltipEl) {
+        this.tooltipEl.innerHTML = `
+          <strong>${hit.label || hit.shortAddress}</strong> (${hit.nodeType.replace("_", " ")})<br/>
+          Holding: ${fmtUsd(hit.holdingUsd)} (${fmtPct(hit.supplyPct)})<br/>
+          Realized PnL: ${fmtUsd(hit.realizedPnlUsd)}<br/>
+          Anomalous: ${hit.anomalousTxCount} txs (${fmtPct(hit.anomalyRatio * 100)})
+        `;
+        this.tooltipEl.style.left = `${Math.min(rect.width - 240, ev.clientX - rect.left + 14)}px`;
+        this.tooltipEl.style.top = `${Math.max(10, ev.clientY - rect.top - 10)}px`;
+        this.tooltipEl.classList.remove("hidden");
+      } else {
+        this.tooltipEl?.classList.add("hidden");
+      }
+    };
+
+    this._onUp = () => {
+      this.dragNode = null;
+      this.panning = false;
+    };
+
+    this._onWheel = (ev) => {
+      ev.preventDefault();
+      const factor = ev.deltaY < 0 ? 1.1 : 0.91;
+      this.camera.zoom = Math.max(0.35, Math.min(3.5, this.camera.zoom * factor));
+    };
+
+    this.canvas.addEventListener("pointerdown", this._onDown);
+    window.addEventListener("pointermove", this._onMove);
+    window.addEventListener("pointerup", this._onUp);
+    this.canvas.addEventListener("wheel", this._onWheel, { passive: false });
+  }
+
+  loop() {
+    if (this.disposed) return;
+    this.pulsePhase += 0.06;
+    if (this.physicsRunning) this.stepPhysics();
+    this.render();
+    this.rafId = requestAnimationFrame(() => this.loop());
+  }
+
+  destroy() {
+    this.disposed = true;
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.canvas.removeEventListener("pointerdown", this._onDown);
+    window.removeEventListener("pointermove", this._onMove);
+    window.removeEventListener("pointerup", this._onUp);
+    this.canvas.removeEventListener("wheel", this._onWheel);
+  }
+}
