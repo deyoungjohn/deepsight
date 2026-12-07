@@ -273,7 +273,7 @@ export function scoreLens3(params: {
   let maxSingleRemoveUsd = 0;
 
   const heavyTradeTimestampsMs = params.trades
-    .filter((t) => t.isAnomalous || t.volumeInUsd >= 5_000)
+    .filter((t) => t.isAnomalous || t.volumeInUsd >= 1_500)
     .map((t) => Date.parse(t.blockTimestamp))
     .filter((ms) => Number.isFinite(ms));
 
