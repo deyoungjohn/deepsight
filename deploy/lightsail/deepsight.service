@@ -1,0 +1,22 @@
+[Unit]
+Description=DeepSight Equities — Solana Tokenized Stocks Microstructure Terminal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/deepsight
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+EnvironmentFile=/home/ubuntu/deepsight/.env
+ExecStart=/usr/bin/node /home/ubuntu/deepsight/dist/src/server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

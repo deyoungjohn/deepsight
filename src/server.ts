@@ -152,7 +152,9 @@ export function createApiServer(
       const blinkMatch = pathname.match(/^\/api\/actions\/stock\/([A-Za-z0-9._-]{1,24})$/);
       if (blinkMatch) {
         const evaluation = await stockService.evaluateStock(blinkMatch[1]!);
-        const origin = `${url.protocol}//${url.host}`;
+        const rawProto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim();
+        const proto = rawProto === "https" || rawProto === "http" ? `${rawProto}:` : url.protocol;
+        const origin = `${proto}//${url.host}`;
         sendJson(res, 200, stockService.buildActionBlink(evaluation, origin));
         return;
       }
@@ -198,11 +200,13 @@ const isDirectRun =
   process.argv[1] &&
   (process.argv[1].endsWith("/server.js") || process.argv[1].endsWith("\\server.js"));
 
+const HOST = process.env.HOST ?? "0.0.0.0";
+
 if (isDirectRun) {
   const server = createApiServer();
-  server.listen(PORT, () => {
+  server.listen(PORT, HOST, () => {
     console.log(
-      `DeepSight Equities listening on http://localhost:${PORT} (Data by CoinGecko API)`
+      `DeepSight Equities listening on http://${HOST}:${PORT} (Data by CoinGecko API)`
     );
   });
 }
