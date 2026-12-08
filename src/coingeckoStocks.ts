@@ -217,7 +217,12 @@ export class CoinGeckoStocksClient {
     const payload = await this.requestJson<any>(`/rwas/${encodeURIComponent(rwaId)}/market_chart`, {
       days,
     });
-    const prices: any[] = Array.isArray(payload?.prices) ? payload.prices : [];
+    const rawPrices =
+      payload?.prices ??
+      payload?.data?.prices ??
+      payload?.data?.attributes?.prices ??
+      [];
+    const prices: any[] = Array.isArray(rawPrices) ? rawPrices : [];
     return prices
       .filter((p) => Array.isArray(p) && p.length >= 2)
       .map((p) => [toNum(p[0]), toNum(p[1])] as [number, number]);
@@ -244,13 +249,22 @@ export class CoinGeckoStocksClient {
       const poolAddress = String(attrs?.address ?? "");
       if (!poolAddress) continue;
 
+      const baseTokenId = String(rels?.base_token?.data?.id ?? "");
+      const quoteTokenId = String(rels?.quote_token?.data?.id ?? "");
+      const mintIsQuote = quoteTokenId.endsWith(`_${mint}`) || quoteTokenId === mint;
+      const mintIsBase = baseTokenId.endsWith(`_${mint}`) || baseTokenId === mint;
+      const tokenPriceUsd =
+        mintIsQuote && !mintIsBase
+          ? toNum(attrs?.quote_token_price_usd)
+          : toNum(attrs?.base_token_price_usd);
+
       pools.push({
         poolAddress,
         dexId,
         name,
         baseSymbol,
         quoteSymbol,
-        priceUsd: toNum(attrs?.base_token_price_usd),
+        priceUsd: tokenPriceUsd,
         reserveUsd: toNum(attrs?.reserve_in_usd),
         volume24hUsd: toNum(attrs?.volume_usd?.h24),
         supportsLiquidityEvents: SUPPORTED_LP_DEXES.has(dexId),
