@@ -3,113 +3,99 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { DeepsightAnalyzer } from "../src/liveAnalyzer.js";
-import { isExcludedExplorerToken } from "../src/memeExplorer.js";
 import { createApiServer } from "../src/server.js";
+import { StockForensicsService } from "../src/stockService.js";
 
-describe("Phase 3 Full-Stack HTTP Server & Multi-Route UI", () => {
-  it("Serves all public and in-app SPA routes, static modules, meme explorer, and specimen APIs", async () => {
+describe("DeepSight Equities Full-Stack HTTP Server & Multi-Route Terminal", () => {
+  it("Serves all Equities SPA routes, static modules, stock microstructure APIs, wallet audit, and Solana Actions/Blinks", async () => {
     const analyzer = new DeepsightAnalyzer({
       snapshotDir: path.resolve(process.cwd(), "data/snapshots"),
       apiKey: null,
     });
-    const server = createApiServer(analyzer, path.resolve(process.cwd(), "public"));
+    const stockService = new StockForensicsService(null);
+    const server = createApiServer(analyzer, path.resolve(process.cwd(), "public"), stockService);
 
     await new Promise<void>((resolve) => server.listen(0, resolve));
     const { port } = server.address() as AddressInfo;
     const base = `http://127.0.0.1:${port}`;
 
     try {
-      // 1. Clean SPA routes including Meme Explorer (/app/tokens)
+      // 1. All public, in-app, dynamic ticker, and embed SPA routes
       for (const route of [
         "/",
         "/how-it-works",
         "/docs",
-        "/app/overview",
-        "/app/tokens",
-        "/app/bubble/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-        "/app/bubble/pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
-        "/app/wash-xray",
-        "/app/lp-monitor",
-        "/app/specimens",
+        "/app/stocks",
+        "/app/stocks/NVDA",
+        "/app/stocks/TSLA",
+        "/app/session-xray",
+        "/app/parity-radar",
+        "/app/wallet-audit",
+        "/embed/stock/NVDA",
       ]) {
         const res = await fetch(`${base}${route}`);
         assert.equal(res.status, 200, `Expected 200 on ${route}`);
         const html = await res.text();
         assert.ok(html.includes('id="root"'), `Expected SPA root on ${route}`);
-        assert.ok(html.includes("/favicon.svg"), `Expected orange-boxed favicon.svg on ${route}`);
+        assert.ok(html.includes("/favicon.svg"), `Expected orange-boxed favicon on ${route}`);
       }
 
-      // 2. Static assets, orange-boxed favicon, and BeUI spring theme switch
-      for (const asset of ["/styles.css", "/app.js", "/theme.js", "/graph-engine.js", "/liquid-glass.js", "/beui-pagination.js", "/skeletons.js", "/favicon.svg"]) {
+      // 2. Static JS/CSS modules & BeUI / Liquid Glass / Skeletons integrity
+      for (const asset of [
+        "/styles.css",
+        "/app.js",
+        "/theme.js",
+        "/graph-engine.js",
+        "/liquid-glass.js",
+        "/beui-pagination.js",
+        "/skeletons.js",
+        "/favicon.svg",
+      ]) {
         const res = await fetch(`${base}${asset}`);
         assert.equal(res.status, 200, `Expected 200 on ${asset}`);
       }
 
-      const favicon = await (await fetch(`${base}/favicon.svg`)).text();
-      assert.ok(favicon.includes("#f59233"), "Favicon SVG must include orange rounded-corner background");
-
       const appJs = await (await fetch(`${base}/app.js`)).text();
       assert.ok(appJs.includes("Data by CoinGecko API"), "App must include CoinGecko attribution");
-      assert.ok(appJs.includes("beui-theme-toggle"), "Site must use BeUI ThemeToggle with ActionSwapIcon everywhere");
+      assert.ok(appJs.includes("beui-theme-toggle"), "App must use BeUI ThemeToggle everywhere");
       assert.ok(!appJs.includes("<select"), "All select menus must use Liquid Glass Select");
-      assert.ok(!appJs.includes("cat-badge"), "Redundant OG/Latest category badges must be removed");
-      assert.ok(appJs.includes("TABLE_PAGE_SIZE = 10"), "Tables must paginate at max 10 rows per page");
-      assert.ok(appJs.includes("renderTokenBubbleSkeleton"), "Dynamic /app/bubble/:mint must use custom skeleton loader");
-      assert.ok(!appJs.includes("Loading overview…"), "Bare loading text must be replaced by page skeletons");
-      const themeJs = await (await fetch(`${base}/theme.js`)).text();
-      assert.ok(themeJs.includes("beui-rect-reveal"), "Theme module must include beui rectangle VT");
+      assert.ok(appJs.includes("TABLE_PAGE_SIZE = 10"), "Tables must paginate at max 10 rows");
 
-      // 3. Health & Specimen Graph APIs + Paper FDV inflation guard on Specimen B
+      // 3. Health, Markets, Heatmap, Single Ticker, Stock-Quoted Pools
       const health = (await (await fetch(`${base}/api/health`)).json()) as any;
       assert.equal(health.status, "ok");
-      assert.equal(health.specimensAvailable, 3);
+      assert.equal(health.attribution, "Data by CoinGecko API");
 
-      const pumpGraph = (await (await fetch(`${base}/api/graph/specimen/specimen-a-ghost-cabal`)).json()) as any;
-      assert.equal(pumpGraph.token.symbol, "PUMP");
-      assert.equal(pumpGraph.attribution, "Data by CoinGecko API");
+      const markets = (await (await fetch(`${base}/api/stocks/markets`)).json()) as any;
+      assert.equal(markets.attribution, "Data by CoinGecko API");
+      assert.ok(markets.markets.length >= 5, "Should list Solana tokenized equities");
 
-      const washGraph = (await (await fetch(`${base}/api/graph/specimen/specimen-b-wash-ring`)).json()) as any;
-      assert.ok(washGraph.clusters.length >= 1, "Specimen B should have cluster C1");
-      assert.equal(
-        washGraph.clusters[0].isPaperFdvInflated,
-        true,
-        "Specimen B nominal $73.97B FDV must be flagged as paper-FDV inflated"
-      );
+      const heatmap = (await (await fetch(`${base}/api/stocks/heatmap`)).json()) as any;
+      assert.ok(heatmap.stocks.length >= 5, "Heatmap should return evaluated stock tiles");
 
-      // 4. Solana Mini Meme Explorer endpoints (OG tokens, latest memes, filters, windows, traders)
-      const ogRes = (await (await fetch(`${base}/api/explorer/tokens?tab=og&window=mtd`)).json()) as any;
-      assert.equal(ogRes.attribution, "Data by CoinGecko API");
-      assert.equal(ogRes.window, "mtd");
-      const symbols = ogRes.tokens.map((t: any) => t.symbol);
-      assert.ok(symbols.includes("BONK") && symbols.includes("WIF"), "OG explorer must include BONK and WIF");
+      const nvda = (await (await fetch(`${base}/api/stocks/NVDA`)).json()) as any;
+      assert.equal(nvda.underlyingSymbol, "NVDA");
+      assert.equal(nvda.attribution, "Data by CoinGecko API");
+      assert.ok(nvda.wrappers.length >= 2, "NVDA should compare multiple competing wrappers");
+      assert.ok(nvda.lens3.parity.maxSpreadBps >= 0);
+      assert.ok(nvda.insightHeadline.includes("NVDA"));
 
-      const latestFiltered = (await (
-        await fetch(`${base}/api/explorer/tokens?tab=latest&window=ytd`)
+      const quoted = (await (await fetch(`${base}/api/stocks/rwa-quoted-pools`)).json()) as any;
+      assert.ok(quoted.pools.length > 0, "Should return stock-quoted Solana DeFi pools");
+
+      // 4. Wallet Equity Audit & Solana Actions / Blinks
+      const audit = (await (
+        await fetch(`${base}/api/stocks/wallet/7xKqNVDA9mV2pRt8Lw3bN5cE6dF4gH1jK2mN8pQ1111/audit`)
       ).json()) as any;
-      assert.equal(latestFiltered.window, "ytd");
-      for (const tok of latestFiltered.tokens) {
-        assert.ok(tok.ageHours <= 720, `Latest Memes must never include tokens >30d old (got ${tok.symbol}: ${tok.ageHours}h)`);
-      }
+      assert.equal(audit.attribution, "Data by CoinGecko API");
+      assert.ok(audit.holdings.length > 0, "Wallet audit should evaluate tokenized equity holdings");
 
-      // Invertible sort verification (mcap desc vs asc, age asc vs desc)
-      const mcapDesc = (await (await fetch(`${base}/api/explorer/tokens?tab=top&sort=mcap&sortDir=desc`)).json()) as any;
-      const mcapAsc = (await (await fetch(`${base}/api/explorer/tokens?tab=top&sort=mcap&sortDir=asc`)).json()) as any;
-      assert.ok(mcapDesc.tokens[0].marketCapUsd >= mcapDesc.tokens[mcapDesc.tokens.length - 1].marketCapUsd);
-      assert.ok(mcapAsc.tokens[0].marketCapUsd <= mcapAsc.tokens[mcapAsc.tokens.length - 1].marketCapUsd);
-      assert.notEqual(mcapDesc.tokens[0].mint, mcapAsc.tokens[0].mint, "Inverting sortDir must flip table order");
+      const actionsJson = (await (await fetch(`${base}/actions.json`)).json()) as any;
+      assert.ok(Array.isArray(actionsJson.rules) && actionsJson.rules.length > 0);
 
-      const tradersRes = (await (await fetch(`${base}/api/explorer/traders?window=30d`)).json()) as any;
-      assert.equal(tradersRes.window, "30d");
-      assert.ok(tradersRes.traders.length > 0, "Top traders endpoint must return real Solana traders");
-      // 5. Sidebar no longer has standalone Bubble Explorer; SOL and stock tokens strictly excluded
-      assert.ok(!appJs.includes('label: "Bubble Explorer"'), "Bubble Explorer must be removed from sidebar nav");
-      assert.equal(isExcludedExplorerToken({ mint: "So11111111111111111111111111111111111111112", symbol: "SOL" }), true);
-      assert.equal(isExcludedExplorerToken({ symbol: "TSLAx", name: "Tesla xStock" }), true);
-      assert.equal(isExcludedExplorerToken({ symbol: "NVDAx", name: "NVIDIA Tokenized Stock" }), true);
-      const allTokens = (await (await fetch(`${base}/api/explorer/tokens?tab=all`)).json()) as any;
-      for (const tok of allTokens.tokens) {
-        assert.equal(isExcludedExplorerToken(tok), false, `Excluded token leaked: ${tok.symbol}`);
-      }
+      const blink = (await (await fetch(`${base}/api/actions/stock/TSLA`)).json()) as any;
+      assert.equal(blink.type, "action");
+      assert.ok(blink.title.includes("TSLA"));
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

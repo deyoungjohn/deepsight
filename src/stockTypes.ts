@@ -1,0 +1,182 @@
+import type { LiquidityEvent, TokenTrade, TopHolder, TopTrader } from "./types.js";
+
+export type TradingSession =
+  | "US_RTH"
+  | "ASIA_OVERNIGHT"
+  | "EUROPE_PREMARKET"
+  | "US_AFTER_HOURS"
+  | "WEEKEND";
+
+export interface RwaAssetSummary {
+  rwaId: string;
+  symbol: string;
+  name: string;
+  assetClass: string;
+  currentPriceUsd: number | null;
+  marketCapUsd: number | null;
+  volume24hUsd: number | null;
+  priceChange24hPct: number | null;
+}
+
+export interface StockWrapperToken {
+  rwaId: string;
+  underlyingSymbol: string;
+  underlyingName: string;
+  issuer: string;
+  tokenSymbol: string;
+  tokenName: string;
+  mint: string;
+  coinId: string | null;
+  priceUsd: number;
+  volume24hUsd: number;
+  marketCapUsd: number;
+  topPools: StockPoolSnapshot[];
+}
+
+export interface StockPoolSnapshot {
+  poolAddress: string;
+  dexId: string;
+  name: string;
+  baseSymbol: string;
+  quoteSymbol: string;
+  priceUsd: number;
+  reserveUsd: number;
+  volume24hUsd: number;
+  supportsLiquidityEvents: boolean;
+  poolCreatedAt: string | null;
+}
+
+export interface WalletPnlSummary {
+  walletAddress: string;
+  network: "solana";
+  totalRealizedPnlUsd: number;
+  totalUnrealizedPnlUsd: number;
+  totalTokensTraded: number;
+  tier: "SMART_MONEY" | "PROFITABLE" | "NEUTRAL" | "UNPROFITABLE";
+}
+
+export interface EnrichedEquityTrade extends TokenTrade {
+  session: TradingSession;
+  wrapperSymbol: string;
+  issuer: string;
+  walletPnl: WalletPnlSummary | null;
+}
+
+export interface SessionStats {
+  session: TradingSession;
+  tradeCount: number;
+  volumeUsd: number;
+  buyVolumeUsd: number;
+  sellVolumeUsd: number;
+  netFlowUsd: number;
+  buySharePct: number;
+  anomalousVolumePct: number;
+}
+
+export interface CrossIssuerParity {
+  underlyingSymbol: string;
+  wrapperCount: number;
+  referenceCloseUsd: number | null;
+  cheapestWrapper: { symbol: string; issuer: string; mint: string; priceUsd: number } | null;
+  richestWrapper: { symbol: string; issuer: string; mint: string; priceUsd: number } | null;
+  maxSpreadBps: number;
+  medianPriceUsd: number;
+  offHoursDriftBps: number | null;
+}
+
+export interface StockLens1Score {
+  topHolderCount: number;
+  topTraderCount: number;
+  smartMoneyWalletCount: number;
+  smartMoneyNetFlowUsd: number;
+  retailNetFlowUsd: number;
+  crossWrapperSharedWallets: string[];
+  topSmartMoneyWallets: WalletPnlSummary[];
+  convictionBias: "BULLISH" | "BEARISH" | "NEUTRAL";
+}
+
+export interface StockLens2Score {
+  totalTradeCount: number;
+  totalVolumeUsd: number;
+  offHoursVolumeSharePct: number;
+  anomalousTradeCount: number;
+  anomalousVolumePct: number;
+  sessions: SessionStats[];
+  recentEnrichedTrades: EnrichedEquityTrade[];
+}
+
+export interface StockLens3Score {
+  parity: CrossIssuerParity;
+  totalSolanaReserveUsd: number;
+  dexBreakdown: Array<{ dexId: string; poolCount: number; reserveUsd: number; volume24hUsd: number }>;
+  meteoraLpEvents: LiquidityEvent[];
+  reserveDeltaPct24h: number | null;
+  rwaQuotedPoolCount: number;
+  depegSeverity: "NORMAL" | "ELEVATED" | "SEVERE";
+}
+
+export interface StockEvaluation {
+  attribution: "Data by CoinGecko API";
+  mode?: "live" | "preview";
+  generatedAt: string;
+  rwaId: string;
+  underlyingSymbol: string;
+  underlyingName: string;
+  wrappers: StockWrapperToken[];
+  lens1: StockLens1Score;
+  lens2: StockLens2Score;
+  lens3: StockLens3Score;
+  compositeRiskScore: number;
+  insightHeadline: string;
+  errors: string[];
+}
+
+export interface StockQuotedPool {
+  poolAddress: string;
+  dexId: string;
+  name: string;
+  baseSymbol: string;
+  baseAddress: string;
+  quoteSymbol: string;
+  quoteAddress: string;
+  reserveUsd: number;
+  volume24hUsd: number;
+  priceChange24hPct: number;
+}
+
+export interface WalletEquityHoldingAudit {
+  mint: string;
+  tokenSymbol: string;
+  underlyingSymbol: string;
+  issuer: string;
+  valueUsd: number;
+  wrapperSpreadBps: number;
+  offHoursDriftBps: number | null;
+  totalPoolReserveUsd: number;
+  depegSeverity: "NORMAL" | "ELEVATED" | "SEVERE";
+  warning: string | null;
+}
+
+export interface WalletEquityAudit {
+  attribution: "Data by CoinGecko API";
+  generatedAt: string;
+  walletAddress: string;
+  walletPnl: WalletPnlSummary | null;
+  totalEquityValueUsd: number;
+  holdings: WalletEquityHoldingAudit[];
+  issuerConcentration: Array<{ issuer: string; sharePct: number; valueUsd: number }>;
+  summaryHeadline: string;
+}
+
+export interface HoldersChartPoint {
+  timestamp: string;
+  holders: number;
+}
+
+export interface WrapperAnalysisBundle {
+  wrapper: StockWrapperToken;
+  holders: TopHolder[];
+  traders: TopTrader[];
+  trades: TokenTrade[];
+  lpEvents: LiquidityEvent[];
+}

@@ -3041,3 +3041,195 @@ html[data-theme="light"] {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   DEEPSIGHT EQUITIES — BASIS HEATMAP, INSIGHT BANNER, SESSION BARS & EMBED
+   ========================================================================== */
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+  gap: 12px;
+}
+
+.heatmap-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 170ms var(--ease-out), border-color 170ms var(--ease-out), box-shadow 170ms var(--ease-out);
+}
+
+.heatmap-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--card-shadow);
+}
+
+.heatmap-tile.sev-severe {
+  border-color: rgba(240, 86, 92, 0.45);
+  background: linear-gradient(160deg, rgba(240, 86, 92, 0.13) 0%, var(--surface-2) 65%);
+}
+
+.heatmap-tile.sev-elevated {
+  border-color: rgba(245, 146, 51, 0.45);
+  background: linear-gradient(160deg, rgba(245, 146, 51, 0.12) 0%, var(--surface-2) 65%);
+}
+
+.heatmap-tile.sev-normal {
+  border-color: rgba(34, 197, 139, 0.32);
+  background: linear-gradient(160deg, rgba(34, 197, 139, 0.08) 0%, var(--surface-2) 65%);
+}
+
+.heatmap-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.heatmap-sym {
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.heatmap-name {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.heatmap-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.heatmap-price {
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.heatmap-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.insight-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.session-bars-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.session-row {
+  display: grid;
+  grid-template-columns: 158px 1fr 120px;
+  align-items: center;
+  gap: 12px;
+}
+
+.session-row-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.session-bar-track {
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+}
+
+.session-bar-buy {
+  height: 100%;
+  background: var(--positive);
+}
+
+.session-bar-sell {
+  height: 100%;
+  background: var(--danger);
+}
+
+.session-row-val {
+  text-align: right;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.issuer-bar-track {
+  height: 14px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  margin-top: 6px;
+}
+
+.embed-shell {
+  min-height: 100dvh;
+  padding: 16px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.embed-card {
+  width: 100%;
+  max-width: 560px;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (max-width: 720px) {
+  .session-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .session-row-val {
+    text-align: left;
+  }
+}
