@@ -409,15 +409,14 @@ export class StockForensicsService {
         const refAnchor = wrapper.priceUsd > 0 ? wrapper.priceUsd : (canonicalRwaPriceUsd ?? 0);
         const validPools = pools
           .filter((p) => {
-            if (p.priceUsd <= 0) return false;
-            if (refAnchor > 0 && (p.priceUsd < refAnchor * 0.5 || p.priceUsd > refAnchor * 2.0)) {
+            if (p.priceUsd <= 0 || p.reserveUsd < 25_000) return false;
+            if (refAnchor > 0 && (p.priceUsd < refAnchor * 0.85 || p.priceUsd > refAnchor * 1.15)) {
               return false;
             }
             return true;
           })
           .sort((a, b) => b.reserveUsd - a.reserveUsd);
-        const bestLivePool =
-          validPools.find((p) => p.reserveUsd >= 10_000) ?? validPools[0];
+        const bestLivePool = validPools[0];
         if (bestLivePool && bestLivePool.priceUsd > 0) {
           wrapper.priceUsd = bestLivePool.priceUsd;
         }

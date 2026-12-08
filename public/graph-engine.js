@@ -91,6 +91,7 @@ export class GraphCanvasController {
     this.selectedBucketIdx = null;
     this.hoveredNodeId = null;
     this.physicsRunning = true;
+    this.alpha = 1;
     this.camera = { x: 0, y: 0, zoom: 1 };
     this.dragNode = null;
     this.panning = false;
@@ -153,14 +154,30 @@ export class GraphCanvasController {
     this.selectedClusterId = null;
     this.selectedBucketIdx = null;
 
+    const hubNodes = graph.nodes.filter((n) => String(n.id).startsWith("wrapper:"));
+    const outerNodes = graph.nodes.filter((n) => !String(n.id).startsWith("wrapper:"));
+    const posMap = new Map();
+    hubNodes.forEach((n, idx) => {
+      const angle = (idx / Math.max(1, hubNodes.length)) * Math.PI * 2 - Math.PI / 2;
+      const ring = hubNodes.length === 1 ? 0 : 92;
+      posMap.set(n.id, { x: Math.cos(angle) * ring, y: Math.sin(angle) * ring });
+    });
+    outerNodes.forEach((n, idx) => {
+      const angle = (idx / Math.max(1, outerNodes.length)) * Math.PI * 2 - Math.PI / 2;
+      const ring = 220 + (idx % 2) * 36;
+      posMap.set(n.id, { x: Math.cos(angle) * ring, y: Math.sin(angle) * ring });
+    });
+
     this.nodes = graph.nodes.map((n, idx) => {
-      const angle = (idx / Math.max(1, graph.nodes.length)) * Math.PI * 2;
-      const ring = n.clusterId ? 105 : 185 + (idx % 3) * 32;
+      const pos = posMap.get(n.id) || {
+        x: Math.cos((idx / Math.max(1, graph.nodes.length)) * Math.PI * 2) * 190,
+        y: Math.sin((idx / Math.max(1, graph.nodes.length)) * Math.PI * 2) * 190,
+      };
       return {
         ...n,
         r: computeNodeRadius(n),
-        x: Math.cos(angle) * ring + (Math.random() - 0.5) * 24,
-        y: Math.sin(angle) * ring + (Math.random() - 0.5) * 24,
+        x: pos.x,
+        y: pos.y,
         vx: 0,
         vy: 0,
       };
@@ -170,13 +187,17 @@ export class GraphCanvasController {
       .map((e) => ({ ...e, src: this.nodeById.get(e.source), tgt: this.nodeById.get(e.target) }))
       .filter((e) => e.src && e.tgt);
 
-    for (let i = 0; i < 110; i++) this.stepPhysics();
+    this.alpha = 1;
+    for (let i = 0; i < 140; i++) this.stepPhysics();
+    this.alpha = 0.25;
     this.fitToView();
   }
 
   setLens(lens) {
     this.lens = lens;
-    for (let i = 0; i < 24; i++) this.stepPhysics();
+    this.alpha = 0.45;
+    for (let i = 0; i < 36; i++) this.stepPhysics();
+    this.alpha = 0.15;
     this.fitToView();
   }
 
@@ -234,9 +255,9 @@ export class GraphCanvasController {
           b.vx += fx;
           b.vy += fy;
         }
-        const minDist = a.r + b.r + 14;
+        const minDist = a.r + b.r + 18;
         if (dist < minDist) {
-          const push = (minDist - dist) * 0.35;
+          const push = (minDist - dist) * 0.22;
           const px = (dx / dist) * push;
           const py = (dy / dist) * push;
           if (a !== this.dragNode) {
@@ -255,8 +276,8 @@ export class GraphCanvasController {
       const dx = e.tgt.x - e.src.x;
       const dy = e.tgt.y - e.src.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      const targetLen = e.edgeType === "transfer" ? 86 : 112;
-      const strength = e.edgeType === "transfer" ? 0.026 : 0.018;
+      const targetLen = e.src.r + e.tgt.r + (e.edgeType === "transfer" ? 68 : 96);
+      const strength = e.edgeType === "transfer" ? 0.016 : 0.011;
       const force = (dist - targetLen) * strength;
       const fx = (dx / dist) * force;
       const fy = (dy / dist) * force;
@@ -270,6 +291,8 @@ export class GraphCanvasController {
       }
     }
 
+    const stepScale = this.dragNode ? 0.65 : this.alpha;
+    const maxSpeed = 6;
     for (let i = 0; i < n; i++) {
       const a = nodes[i];
       if (a === this.dragNode) {
@@ -277,10 +300,19 @@ export class GraphCanvasController {
         a.vy = 0;
         continue;
       }
-      a.vx *= 0.84;
-      a.vy *= 0.84;
-      a.x += a.vx;
-      a.y += a.vy;
+      a.vx *= 0.72;
+      a.vy *= 0.72;
+      const speed = Math.sqrt(a.vx * a.vx + a.vy * a.vy);
+      if (speed > maxSpeed) {
+        a.vx = (a.vx / speed) * maxSpeed;
+        a.vy = (a.vy / speed) * maxSpeed;
+      }
+      a.x += a.vx * stepScale;
+      a.y += a.vy * stepScale;
+    }
+
+    if (!this.dragNode) {
+      this.alpha = Math.max(0, this.alpha * 0.965);
     }
   }
 
@@ -516,10 +548,11 @@ export class GraphCanvasController {
 
       // Radius-aware inner label — never overflows bubble edge
       if (node.r >= 15 || isSelected || isHovered || isWashHit) {
-        let tag = node.shortAddress.slice(0, 4);
+        let tag = node.shortAddress.slice(0, 6);
         if (isWashHit) tag = `${node.anomalousTxCount} tx`;
-        else if (node.clusterId && this.lens === "ghost") tag = node.clusterId;
+        else if (String(node.id).startsWith("wrapper:")) tag = node.shortAddress;
         else if (node.nodeType === "ghost") tag = fmtUsd(node.realizedPnlUsd);
+        else if (node.clusterId && this.lens === "ghost") tag = node.clusterId;
         else if (node.supplyPct > 0) tag = `${node.supplyPct.toFixed(1)}%`;
 
         const fontSize = Math.min(10, Math.max(8, Math.floor(node.r * 0.48)));
@@ -561,6 +594,7 @@ export class GraphCanvasController {
       const hit = this.hitTest(w.x, w.y);
       if (hit) {
         this.dragNode = hit;
+        this.alpha = 0.55;
         this.selectedNodeId = hit.id;
         this.callbacks.onSelectNode?.(hit);
       } else {
@@ -596,8 +630,15 @@ export class GraphCanvasController {
       const hit = this.hitTest(w.x, w.y);
       this.hoveredNodeId = hit ? hit.id : null;
       if (hit && this.tooltipEl) {
+        const roleLabel = String(hit.id).startsWith("wrapper:")
+          ? "Wrapper Pool"
+          : hit.nodeType === "ghost"
+            ? "Smart Money"
+            : hit.nodeType === "wash_actor"
+              ? "Anomalous Actor"
+              : "Profitable Trader";
         this.tooltipEl.innerHTML = `
-          <strong>${hit.label || hit.shortAddress}</strong> (${hit.nodeType.replace("_", " ")})<br/>
+          <strong>${hit.label || hit.shortAddress}</strong> (${roleLabel})<br/>
           Holding: ${fmtUsd(hit.holdingUsd)} (${fmtPct(hit.supplyPct)})<br/>
           Realized PnL: ${fmtUsd(hit.realizedPnlUsd)}<br/>
           Anomalous: ${hit.anomalousTxCount} txs (${fmtPct(hit.anomalyRatio * 100)})
@@ -630,7 +671,7 @@ export class GraphCanvasController {
   loop() {
     if (this.disposed) return;
     this.pulsePhase += 0.06;
-    if (this.physicsRunning) this.stepPhysics();
+    if (this.physicsRunning && (this.alpha > 0.015 || this.dragNode)) this.stepPhysics();
     this.render();
     this.rafId = requestAnimationFrame(() => this.loop());
   }
