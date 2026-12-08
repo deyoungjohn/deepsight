@@ -23,7 +23,12 @@ async function main(): Promise<void> {
   let sampleRwaId = "";
   let sampleWrapperCount = 0;
 
-  for (const rwa of rwas.slice(0, 15)) {
+  const equityRwas = rwas.filter(
+    (r) => !r.assetClass.includes("commodity") && !r.assetClass.includes("treasury") && r.rwaId !== "gold" && r.rwaId !== "silver"
+  );
+  const scanList = equityRwas.length > 0 ? equityRwas : rwas;
+
+  for (const rwa of scanList.slice(0, 25)) {
     try {
       const detail = await stockClient.getRwaSolanaWrappers(rwa.rwaId);
       if (detail.wrappers.length > 0) {
