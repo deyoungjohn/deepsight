@@ -2,6 +2,14 @@ import { fmtPct, fmtUsd, GraphCanvasController } from "./graph-engine.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
+  renderLpMonitorSkeleton,
+  renderOverviewSkeleton,
+  renderSpecimensSkeleton,
+  renderTokenBubbleSkeleton,
+  renderTokenTableSkeleton,
+  renderWashXraySkeleton,
+} from "./skeletons.js";
+import {
   bindGlassSearch,
   bindGlassSelect,
   bindGlassTabs,
@@ -783,7 +791,7 @@ function toggleSidebarInPlace(forceExpand = false) {
    ========================================================================== */
 
 async function renderOverviewPage() {
-  renderAppShell("/app/overview", `<div class="page-header-card"><h1 class="page-header-title">Loading overview…</h1></div>`);
+  renderAppShell("/app/overview", renderOverviewSkeleton());
   const [[pump, wash, win], memeRes] = await Promise.all([
     fetchAllSpecimens(),
     fetch("/api/explorer/tokens?tab=og_memes&window=24h&limit=8").then((r) => r.json()).catch(() => ({ tokens: [] })),
@@ -945,10 +953,7 @@ async function renderTokenBubblePage(mint) {
   appState.explorerLens = lensParam;
   appState.explorerLiveMint = cleanMint;
 
-  renderAppShell(
-    "/app/tokens",
-    `<div class="page-header-card"><div><a href="/app/tokens" data-link class="bubble-breadcrumb">← Back to Token Explorer</a><h1 class="page-header-title">Scanning ${cleanMint.slice(0, 6)}…${cleanMint.slice(-4)}…</h1><p class="page-header-desc">Building behavioral graph, exited ghost PnL, anomalous volume split, and LP choreography…</p></div></div>`
-  );
+  renderAppShell("/app/tokens", renderTokenBubbleSkeleton(cleanMint));
 
   let graph;
   try {
@@ -1353,7 +1358,7 @@ async function renderTokenBubblePage(mint) {
 }
 
 async function renderWashXrayPage() {
-  renderAppShell("/app/wash-xray", `<div class="page-header-card"><h1 class="page-header-title">Loading Anomalous X-Ray…</h1></div>`);
+  renderAppShell("/app/wash-xray", renderWashXraySkeleton());
   const wash = await fetchSpecimen("specimen-b-wash-ring");
   const actors = wash.nodes.filter((n) => n.anomalousTxCount > 0).sort((a, b) => b.anomalousTxCount - a.anomalousTxCount);
 
@@ -1426,7 +1431,7 @@ async function renderWashXrayPage() {
 }
 
 async function renderLpMonitorPage() {
-  renderAppShell("/app/lp-monitor", `<div class="page-header-card"><h1 class="page-header-title">Loading LP Choreography…</h1></div>`);
+  renderAppShell("/app/lp-monitor", renderLpMonitorSkeleton());
   const [pump, , win] = await fetchAllSpecimens();
 
   renderAppShell(
@@ -1478,7 +1483,7 @@ async function renderLpMonitorPage() {
 }
 
 async function renderSpecimensPage() {
-  renderAppShell("/app/specimens", `<div class="page-header-card"><h1 class="page-header-title">Loading Golden Specimens…</h1></div>`);
+  renderAppShell("/app/specimens", renderSpecimensSkeleton());
   const [pump, wash, win] = await fetchAllSpecimens();
 
   const cards = [
@@ -1653,7 +1658,7 @@ async function renderMemeExplorerPage() {
         </div>
       </div>
       <div id="meme-table-slot" style="margin-top:8px;">
-        <p class="muted" style="font-size:0.85rem;">Loading Solana token feed…</p>
+        ${renderTokenTableSkeleton(appState.memeTab === "traders")}
       </div>
     </section>
   `;
@@ -1667,6 +1672,7 @@ async function renderMemeExplorerPage() {
 
     const selectsWrap = document.getElementById("meme-selects-wrap");
     if (selectsWrap) selectsWrap.style.display = isTraders ? "none" : "flex";
+    slot.innerHTML = renderTokenTableSkeleton(isTraders);
 
     if (isTraders) {
       const qs = new URLSearchParams({
