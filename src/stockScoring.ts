@@ -171,9 +171,9 @@ export function scoreStockLens1(
     .slice(0, 10);
 
   const convictionBias: StockLens1Score["convictionBias"] =
-    smartMoneyNetFlowUsd > 10_000
+    smartMoneyNetFlowUsd > 1_000
       ? "BULLISH"
-      : smartMoneyNetFlowUsd < -10_000
+      : smartMoneyNetFlowUsd < -1_000
         ? "BEARISH"
         : "NEUTRAL";
 

@@ -22,8 +22,8 @@ import type {
   WrapperAnalysisBundle,
 } from "./stockTypes.js";
 
-const LARGE_TRADE_USD_THRESHOLD = 5_000;
-const MAX_WALLET_PNL_LOOKUPS_PER_TICKER = 8;
+const LARGE_TRADE_USD_THRESHOLD = 250;
+const MAX_WALLET_PNL_LOOKUPS_PER_TICKER = 10;
 
 function isPlaceholderAddress(addr: string): boolean {
   if (!addr) return true;
@@ -382,13 +382,17 @@ export class StockForensicsService {
           }));
       }
 
+      const canonicalRwaPriceUsd =
+        wrappers.find((w) => w.priceUsd > 0)?.priceUsd ?? null;
+
       const priceSeries = await this.stockClient
         .getRwaMarketChart(rwaId, 7)
         .catch((err: Error) => {
           errors.push(`market_chart: ${err.message}`);
           return [] as Array<[number, number]>;
         });
-      const referenceCloseUsd = findLastRegularClosePrice(priceSeries);
+      const referenceCloseUsd =
+        findLastRegularClosePrice(priceSeries) ?? canonicalRwaPriceUsd;
 
       const bundles: WrapperAnalysisBundle[] = [];
       for (const wrapper of wrappers) {
@@ -399,8 +403,23 @@ export class StockForensicsService {
             return [];
           });
         wrapper.topPools = pools;
-        if (wrapper.priceUsd <= 0 && pools[0]?.priceUsd) {
-          wrapper.priceUsd = pools[0].priceUsd;
+
+        // Prefer the deepest live Solana DEX pool price (guarding against illiquid/outlier pools)
+        // so cross-issuer parity reflects real onchain Solana spreads rather than identical RWA oracle prices.
+        const refAnchor = wrapper.priceUsd > 0 ? wrapper.priceUsd : (canonicalRwaPriceUsd ?? 0);
+        const validPools = pools
+          .filter((p) => {
+            if (p.priceUsd <= 0) return false;
+            if (refAnchor > 0 && (p.priceUsd < refAnchor * 0.5 || p.priceUsd > refAnchor * 2.0)) {
+              return false;
+            }
+            return true;
+          })
+          .sort((a, b) => b.reserveUsd - a.reserveUsd);
+        const bestLivePool =
+          validPools.find((p) => p.reserveUsd >= 10_000) ?? validPools[0];
+        if (bestLivePool && bestLivePool.priceUsd > 0) {
+          wrapper.priceUsd = bestLivePool.priceUsd;
         }
 
         const [holdersRes, tradersRes, tradesRes] = await Promise.all([
@@ -428,13 +447,46 @@ export class StockForensicsService {
       }
 
       const candidateWallets = new Set<string>();
+
+      // 1. Largest recent onchain swaps (>= $250)
+      const sortedTrades = bundles
+        .flatMap((b) => b.trades)
+        .filter((tr) => tr.volumeInUsd >= LARGE_TRADE_USD_THRESHOLD && tr.txFromAddress)
+        .sort((a, b) => b.volumeInUsd - a.volumeInUsd);
+      for (const tr of sortedTrades) {
+        candidateWallets.add(tr.txFromAddress);
+        if (candidateWallets.size >= 4) break;
+      }
+
+      // 2. Cross-wrapper shared wallets (active across >= 2 competing stock issuers)
+      const walletMintCounts = new Map<string, Set<string>>();
       for (const b of bundles) {
-        for (const tr of b.trades) {
-          if (tr.volumeInUsd >= LARGE_TRADE_USD_THRESHOLD && tr.txFromAddress) {
-            candidateWallets.add(tr.txFromAddress);
-          }
+        for (const h of b.holders) {
+          const s = walletMintCounts.get(h.address) ?? new Set<string>();
+          s.add(b.wrapper.mint);
+          walletMintCounts.set(h.address, s);
+        }
+        for (const t of b.traders) {
+          const s = walletMintCounts.get(t.address) ?? new Set<string>();
+          s.add(b.wrapper.mint);
+          walletMintCounts.set(t.address, s);
+        }
+      }
+      for (const [addr, mints] of walletMintCounts.entries()) {
+        if (mints.size >= 2) {
+          candidateWallets.add(addr);
           if (candidateWallets.size >= MAX_WALLET_PNL_LOOKUPS_PER_TICKER) break;
         }
+      }
+
+      // 3. Top profitable traders from CoinGecko /top_traders
+      const topTradersSorted = bundles
+        .flatMap((b) => b.traders)
+        .filter((t) => Boolean(t.address))
+        .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd);
+      for (const t of topTradersSorted) {
+        if (candidateWallets.size >= MAX_WALLET_PNL_LOOKUPS_PER_TICKER) break;
+        candidateWallets.add(t.address);
       }
 
       const walletPnlMap = new Map<string, WalletPnlSummary>();
