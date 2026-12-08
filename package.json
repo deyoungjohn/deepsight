@@ -12,7 +12,8 @@
     "smoke": "npm run build && node dist/src/smoke.js",
     "discover": "npm run build && node dist/src/discover.js",
     "start:api": "npm run build && node dist/src/server.js",
-    "start": "npm run start:api"
+    "start": "npm run start:api",
+    "smoke:stocks": "npm run build && node dist/src/smoke-stocks.js"
   },
   "engines": {
     "node": ">=18.18.0"

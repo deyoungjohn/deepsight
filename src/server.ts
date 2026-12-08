@@ -3,13 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { loadLocalEnv } from "./env.js";
 import { DeepsightAnalyzer } from "./liveAnalyzer.js";
-import {
-  MemeExplorerService,
-  parseExplorerWindow,
-  type ExplorerSort,
-  type ExplorerSortDir,
-  type ExplorerTab,
-} from "./memeExplorer.js";
+import { StockForensicsService } from "./stockService.js";
 
 loadLocalEnv();
 
@@ -29,13 +23,14 @@ const SPA_ROUTES = new Set([
   "/how-it-works",
   "/docs",
   "/app",
-  "/app/overview",
-  "/app/tokens",
-  "/app/explorer",
-  "/app/wash-xray",
-  "/app/lp-monitor",
-  "/app/specimens",
+  "/app/stocks",
+  "/app/session-xray",
+  "/app/parity-radar",
+  "/app/wallet-audit",
 ]);
+
+const STOCK_DETAIL_ROUTE_RE = /^\/app\/stocks\/[A-Za-z0-9._-]{1,24}$/;
+const EMBED_STOCK_ROUTE_RE = /^\/embed\/stock\/[A-Za-z0-9._-]{1,24}$/;
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, {
@@ -48,11 +43,12 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
   res.end(JSON.stringify(body));
 }
 
-const BUBBLE_TOKEN_ROUTE_RE = /^\/app\/bubble\/[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-
 function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: string): boolean {
   const normalized = pathname.replace(/\/+$/, "") || "/";
-  const isSpaRoute = SPA_ROUTES.has(normalized) || BUBBLE_TOKEN_ROUTE_RE.test(normalized);
+  const isSpaRoute =
+    SPA_ROUTES.has(normalized) ||
+    STOCK_DETAIL_ROUTE_RE.test(normalized) ||
+    EMBED_STOCK_ROUTE_RE.test(normalized);
   const targetRel = isSpaRoute ? "index.html" : pathname.replace(/^\/+/, "");
   if (targetRel.includes("..")) return false;
   const fullPath = path.join(publicDir, targetRel);
@@ -69,17 +65,13 @@ function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: s
   return true;
 }
 
-function parseOptionalNumber(raw: string | null): number {
-  if (!raw) return 0;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
 export function createApiServer(
   customAnalyzer = analyzer,
-  publicDir = path.resolve(process.cwd(), "public")
+  publicDir = path.resolve(process.cwd(), "public"),
+  customStockService?: StockForensicsService
 ): http.Server {
-  const memeExplorer = new MemeExplorerService(customAnalyzer);
+  const stockService =
+    customStockService ?? new StockForensicsService(process.env.COINGECKO_PRO_API_KEY);
 
   return http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
@@ -101,79 +93,83 @@ export function createApiServer(
     const pathname = url.pathname;
 
     try {
-      if (pathname === "/api/health") {
+      if (pathname === "/actions.json") {
         sendJson(res, 200, {
-          status: "ok",
-          attribution: "Data by CoinGecko API",
-          specimensAvailable: customAnalyzer.listSpecimens().length,
-          liveProxyConfigured: Boolean(
-            process.env.COINGECKO_PRO_API_KEY &&
-              process.env.COINGECKO_PRO_API_KEY !== "your_analyst_api_key_here"
-          ),
+          rules: [{ pathPattern: "/app/stocks/*", apiPath: "/api/actions/stock/*" }],
         });
         return;
       }
 
+      if (pathname === "/api/health") {
+        sendJson(res, 200, {
+          status: "ok",
+          product: "DeepSight Equities",
+          attribution: "Data by CoinGecko API",
+          liveProxyConfigured: stockService.isLiveConfigured,
+        });
+        return;
+      }
+
+      if (pathname === "/api/stocks/markets") {
+        const markets = await stockService.listRwaStocks();
+        sendJson(res, 200, { attribution: "Data by CoinGecko API", markets });
+        return;
+      }
+
+      if (pathname === "/api/stocks/heatmap") {
+        const rawTickers = url.searchParams.get("tickers");
+        const tickers = rawTickers
+          ? rawTickers.split(",").map((s) => s.trim()).filter(Boolean)
+          : undefined;
+        const stocks = await stockService.getHeatmapSummaries(tickers);
+        sendJson(res, 200, {
+          attribution: "Data by CoinGecko API",
+          liveConfigured: stockService.isLiveConfigured,
+          stocks,
+        });
+        return;
+      }
+
+      if (pathname === "/api/stocks/rwa-quoted-pools") {
+        const pools = await stockService.getRwaStockQuotedPools();
+        sendJson(res, 200, { attribution: "Data by CoinGecko API", pools });
+        return;
+      }
+
+      const walletAuditMatch = pathname.match(
+        /^\/api\/stocks\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44})\/audit$/
+      );
+      if (walletAuditMatch) {
+        const tickers = (url.searchParams.get("tickers") ?? "NVDA,TSLA,AAPL,SPY,QQQ,COIN,MSTR")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const audit = await stockService.auditWalletEquities(walletAuditMatch[1]!, tickers);
+        sendJson(res, 200, audit);
+        return;
+      }
+
+      const blinkMatch = pathname.match(/^\/api\/actions\/stock\/([A-Za-z0-9._-]{1,24})$/);
+      if (blinkMatch) {
+        const evaluation = await stockService.evaluateStock(blinkMatch[1]!);
+        const origin = `${url.protocol}//${url.host}`;
+        sendJson(res, 200, stockService.buildActionBlink(evaluation, origin));
+        return;
+      }
+
+      const stockMatch = pathname.match(/^\/api\/stocks\/([A-Za-z0-9._-]{1,24})$/);
+      if (stockMatch) {
+        const evaluation = await stockService.evaluateStock(stockMatch[1]!);
+        sendJson(res, 200, evaluation);
+        return;
+      }
+
+      // Keep /api/specimens & /api/graph/live/:mint available for underlying SPL deep inspection
       if (pathname === "/api/specimens") {
         sendJson(res, 200, {
           attribution: "Data by CoinGecko API",
           specimens: customAnalyzer.listSpecimens(),
         });
-        return;
-      }
-
-      if (pathname === "/api/explorer/tokens") {
-        const rawTab = url.searchParams.get("tab");
-        const tab: ExplorerTab =
-          rawTab === "top" || rawTab === "og_memes" || rawTab === "latest" || rawTab === "all" || rawTab === "og"
-            ? rawTab
-            : "top";
-        const rawSort = url.searchParams.get("sort");
-        const sort: ExplorerSort | undefined =
-          rawSort === "mcap" ||
-          rawSort === "volume" ||
-          rawSort === "liquidity" ||
-          rawSort === "change" ||
-          rawSort === "age" ||
-          rawSort === "activity"
-            ? rawSort
-            : undefined;
-        const result = await memeExplorer.getTokens({
-          tab,
-          window: parseExplorerWindow(url.searchParams.get("window")),
-          q: url.searchParams.get("q") ?? "",
-          minMcap: parseOptionalNumber(url.searchParams.get("minMcap")),
-          minLiquidity: parseOptionalNumber(url.searchParams.get("minLiquidity")),
-          minVolume: parseOptionalNumber(url.searchParams.get("minVolume")),
-          minAgeHours: parseOptionalNumber(url.searchParams.get("minAgeHours")),
-          sort,
-          sortDir: (url.searchParams.get("sortDir") === "asc" || url.searchParams.get("sortDir") === "desc"
-            ? url.searchParams.get("sortDir")
-            : undefined) as ExplorerSortDir | undefined,
-          limit: parseOptionalNumber(url.searchParams.get("limit")) || 100,
-        });
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (pathname === "/api/explorer/traders") {
-        const result = memeExplorer.getTopTraders(
-          parseExplorerWindow(url.searchParams.get("window")),
-          url.searchParams.get("q") ?? ""
-        );
-        sendJson(res, 200, result);
-        return;
-      }
-
-      const specimenMatch = pathname.match(/^\/api\/graph\/specimen\/([a-z0-9-]+)$/);
-      if (specimenMatch) {
-        const slug = specimenMatch[1]!;
-        const graph = customAnalyzer.getSpecimenGraph(slug);
-        if (!graph) {
-          sendJson(res, 404, { error: `Unknown specimen: ${slug}` });
-          return;
-        }
-        sendJson(res, 200, graph);
         return;
       }
 
@@ -205,6 +201,8 @@ const isDirectRun =
 if (isDirectRun) {
   const server = createApiServer();
   server.listen(PORT, () => {
-    console.log(`Deepsight app listening on http://localhost:${PORT} (Data by CoinGecko API)`);
+    console.log(
+      `DeepSight Equities listening on http://localhost:${PORT} (Data by CoinGecko API)`
+    );
   });
 }
