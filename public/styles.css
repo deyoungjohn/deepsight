@@ -2925,3 +2925,119 @@ html[data-theme="light"] {
   line-height: 1.45;
   padding: 4px 0 2px;
 }
+
+/* ==========================================================================
+   CUSTOM PAGE SKELETON LOADERS (Dual-Theme Shimmer + Bubble Constellation)
+   ========================================================================== */
+
+:root,
+html[data-theme="dark"] {
+  --sk-base: rgba(255, 255, 255, 0.06);
+  --sk-shine: rgba(255, 255, 255, 0.13);
+  --sk-bubble-ring: rgba(245, 146, 51, 0.22);
+}
+
+html[data-theme="light"] {
+  --sk-base: rgba(15, 23, 42, 0.07);
+  --sk-shine: rgba(255, 255, 255, 0.72);
+  --sk-bubble-ring: rgba(239, 138, 44, 0.26);
+}
+
+.ds-sk-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ds-sk {
+  display: inline-block;
+  position: relative;
+  overflow: hidden;
+  background: var(--sk-base);
+  flex-shrink: 0;
+}
+
+.ds-sk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--sk-shine) 48%,
+    transparent 100%
+  );
+  animation: ds-shimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes ds-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes ds-bubble-float {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.96);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.04);
+    opacity: 1;
+  }
+}
+
+.ds-sk-constellation {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.ds-sk-orbit {
+  position: relative;
+  width: 340px;
+  height: 300px;
+  max-width: 90%;
+}
+
+.ds-sk-bubble {
+  position: absolute;
+  border-radius: 999px !important;
+  border: 1.5px dashed var(--sk-bubble-ring);
+  transform: translate(-50%, -50%);
+  animation: ds-bubble-float 2.2s ease-in-out infinite;
+}
+
+.ds-sk-b-core { width: 84px; height: 84px; left: 50%; top: 50%; border-style: solid; animation-delay: 0ms; }
+.ds-sk-b1     { width: 56px; height: 56px; left: 22%; top: 28%; animation-delay: 140ms; }
+.ds-sk-b2     { width: 64px; height: 64px; left: 78%; top: 26%; animation-delay: 280ms; }
+.ds-sk-b3     { width: 46px; height: 46px; left: 16%; top: 68%; animation-delay: 420ms; }
+.ds-sk-b4     { width: 58px; height: 58px; left: 76%; top: 74%; animation-delay: 560ms; }
+.ds-sk-b5     { width: 40px; height: 40px; left: 50%; top: 14%; animation-delay: 700ms; }
+.ds-sk-b6     { width: 44px; height: 44px; left: 46%; top: 86%; animation-delay: 840ms; }
+.ds-sk-b7     { width: 34px; height: 34px; left: 88%; top: 52%; animation-delay: 980ms; }
+
+.ds-sk-scan-pill {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-sk::after,
+  .ds-sk-bubble {
+    animation: none;
+  }
+}

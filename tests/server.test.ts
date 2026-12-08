@@ -40,7 +40,7 @@ describe("Phase 3 Full-Stack HTTP Server & Multi-Route UI", () => {
       }
 
       // 2. Static assets, orange-boxed favicon, and BeUI spring theme switch
-      for (const asset of ["/styles.css", "/app.js", "/theme.js", "/graph-engine.js", "/liquid-glass.js", "/beui-pagination.js", "/favicon.svg"]) {
+      for (const asset of ["/styles.css", "/app.js", "/theme.js", "/graph-engine.js", "/liquid-glass.js", "/beui-pagination.js", "/skeletons.js", "/favicon.svg"]) {
         const res = await fetch(`${base}${asset}`);
         assert.equal(res.status, 200, `Expected 200 on ${asset}`);
       }
@@ -54,6 +54,8 @@ describe("Phase 3 Full-Stack HTTP Server & Multi-Route UI", () => {
       assert.ok(!appJs.includes("<select"), "All select menus must use Liquid Glass Select");
       assert.ok(!appJs.includes("cat-badge"), "Redundant OG/Latest category badges must be removed");
       assert.ok(appJs.includes("TABLE_PAGE_SIZE = 10"), "Tables must paginate at max 10 rows per page");
+      assert.ok(appJs.includes("renderTokenBubbleSkeleton"), "Dynamic /app/bubble/:mint must use custom skeleton loader");
+      assert.ok(!appJs.includes("Loading overview…"), "Bare loading text must be replaced by page skeletons");
       const themeJs = await (await fetch(`${base}/theme.js`)).text();
       assert.ok(themeJs.includes("beui-rect-reveal"), "Theme module must include beui rectangle VT");
 
