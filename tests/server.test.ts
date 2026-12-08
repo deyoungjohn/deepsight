@@ -76,7 +76,10 @@ describe("DeepSight Equities Full-Stack HTTP Server & Multi-Route Terminal", () 
       const nvda = (await (await fetch(`${base}/api/stocks/NVDA`)).json()) as any;
       assert.equal(nvda.underlyingSymbol, "NVDA");
       assert.equal(nvda.attribution, "Data by CoinGecko API");
-      assert.ok(nvda.wrappers.length >= 2, "NVDA should compare multiple competing wrappers");
+      assert.ok(nvda.wrappers.length >= 1, "NVDA should include real verified Solana wrapper mints");
+      const mstrText = await (await fetch(`${base}/api/stocks/MSTR`)).text();
+      assert.ok(!mstrText.includes("Retail888"), "API must never emit synthetic Retail888 wallets");
+      assert.ok(!mstrText.includes("111111111111"), "API must never emit fake placeholder addresses");
       assert.ok(nvda.lens3.parity.maxSpreadBps >= 0);
       assert.ok(nvda.insightHeadline.includes("NVDA"));
 
