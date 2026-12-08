@@ -25,6 +25,14 @@ import type {
 const LARGE_TRADE_USD_THRESHOLD = 5_000;
 const MAX_WALLET_PNL_LOOKUPS_PER_TICKER = 8;
 
+function isPlaceholderAddress(addr: string): boolean {
+  if (!addr) return true;
+  if (/1{8,}/.test(addr)) return true;
+  if (/^(Retail888|Retail999)/i.test(addr)) return true;
+  return false;
+}
+
+
 interface CuratedEquitySeed {
   rwaId: string;
   symbol: string;
@@ -191,90 +199,39 @@ const CURATED_QUOTED_POOLS: StockQuotedPool[] = [
 ];
 
 function buildPreviewEvaluation(seed: CuratedEquitySeed): StockEvaluation {
-  const wrappers: StockWrapperToken[] = seed.wrappers.map((w) => ({
-    rwaId: seed.rwaId,
-    underlyingSymbol: seed.symbol,
-    underlyingName: seed.name,
-    issuer: w.issuer,
-    tokenSymbol: w.tokenSymbol,
-    tokenName: w.tokenName,
-    mint: w.mint,
-    coinId: null,
-    priceUsd: w.priceUsd,
-    volume24hUsd: w.volume24hUsd,
-    marketCapUsd: Math.round(seed.marketCapUsd / seed.wrappers.length),
-    topPools: [
-      {
-        poolAddress: w.poolAddress,
-        dexId: w.dexId,
-        name: `${w.tokenSymbol} / USDC`,
-        baseSymbol: w.tokenSymbol,
-        quoteSymbol: "USDC",
-        priceUsd: w.priceUsd,
-        reserveUsd: w.reserveUsd,
-        volume24hUsd: w.volume24hUsd,
-        supportsLiquidityEvents: w.dexId === "meteora-damm-v2" || w.dexId === "pumpswap",
-        poolCreatedAt: "2026-06-15T14:00:00Z",
-      },
-    ],
-  }));
+  const realWrappers: StockWrapperToken[] = seed.wrappers
+    .filter((w) => !isPlaceholderAddress(w.mint))
+    .map((w) => ({
+      rwaId: seed.rwaId,
+      underlyingSymbol: seed.symbol,
+      underlyingName: seed.name,
+      issuer: w.issuer,
+      tokenSymbol: w.tokenSymbol,
+      tokenName: w.tokenName,
+      mint: w.mint,
+      coinId: null,
+      priceUsd: w.priceUsd,
+      volume24hUsd: w.volume24hUsd,
+      marketCapUsd: Math.round(seed.marketCapUsd / Math.max(1, seed.wrappers.length)),
+      topPools: [],
+    }));
 
-  const smartWallets: WalletPnlSummary[] = [
-    { walletAddress: `7xKq${seed.symbol.padEnd(4, "X")}9mV2pRt8Lw3bN5cE6dF4gH1jK2mN8pQ`, network: "solana", totalRealizedPnlUsd: 284_500, totalUnrealizedPnlUsd: 42_100, totalTokensTraded: 19, tier: "SMART_MONEY" },
-    { walletAddress: `4bRm${seed.symbol.padEnd(4, "Y")}3nW8qSx5Kz2cM7vB9fG1hJ6kL4pT9rU`, network: "solana", totalRealizedPnlUsd: 146_200, totalUnrealizedPnlUsd: 18_400, totalTokensTraded: 14, tier: "SMART_MONEY" },
-    { walletAddress: `9cPn${seed.symbol.padEnd(4, "Z")}6tY4rUv2Jx8dN3wC5gH7kM1mQ2sW6vA`, network: "solana", totalRealizedPnlUsd: 64_800, totalUnrealizedPnlUsd: 9_200, totalTokensTraded: 11, tier: "SMART_MONEY" },
-    { walletAddress: `2dLm${seed.symbol.padEnd(4, "A")}5wZ7sXy4Kv9eP2xD6hJ8nR3qT5uV1bC`, network: "solana", totalRealizedPnlUsd: 14_300, totalUnrealizedPnlUsd: 3_100, totalTokensTraded: 8, tier: "PROFITABLE" },
-  ];
-  const pnlMap = new Map(smartWallets.map((w) => [w.walletAddress, w]));
-
-  const w0 = wrappers[0]!;
-  const w1 = wrappers[1] ?? w0;
-  const sampleTrades: EnrichedEquityTrade[] = [
-    { txHash: `${seed.symbol}-tx1`, blockTimestamp: "2026-12-08T02:15:00Z", kind: "buy", volumeInUsd: 68_400, txFromAddress: smartWallets[0]!.walletAddress, isAnomalous: false, session: classifyTradingSession("2026-12-08T02:15:00Z"), wrapperSymbol: w0.tokenSymbol, issuer: w0.issuer, walletPnl: smartWallets[0]! },
-    { txHash: `${seed.symbol}-tx2`, blockTimestamp: "2026-12-08T09:40:00Z", kind: "buy", volumeInUsd: 44_200, txFromAddress: smartWallets[1]!.walletAddress, isAnomalous: false, session: classifyTradingSession("2026-12-08T09:40:00Z"), wrapperSymbol: w1.tokenSymbol, issuer: w1.issuer, walletPnl: smartWallets[1]! },
-    { txHash: `${seed.symbol}-tx3`, blockTimestamp: "2026-12-07T15:20:00Z", kind: "sell", volumeInUsd: 29_800, txFromAddress: smartWallets[2]!.walletAddress, isAnomalous: false, session: classifyTradingSession("2026-12-07T15:20:00Z"), wrapperSymbol: w0.tokenSymbol, issuer: w0.issuer, walletPnl: smartWallets[2]! },
-    { txHash: `${seed.symbol}-tx4`, blockTimestamp: "2026-12-07T22:10:00Z", kind: "buy", volumeInUsd: 38_500, txFromAddress: smartWallets[0]!.walletAddress, isAnomalous: false, session: classifyTradingSession("2026-12-07T22:10:00Z"), wrapperSymbol: w1.tokenSymbol, issuer: w1.issuer, walletPnl: smartWallets[0]! },
-    { txHash: `${seed.symbol}-tx5`, blockTimestamp: "2026-12-06T18:05:00Z", kind: "buy", volumeInUsd: 21_900, txFromAddress: smartWallets[3]!.walletAddress, isAnomalous: false, session: classifyTradingSession("2026-12-06T18:05:00Z"), wrapperSymbol: w0.tokenSymbol, issuer: w0.issuer, walletPnl: smartWallets[3]! },
-    { txHash: `${seed.symbol}-tx6`, blockTimestamp: "2026-12-07T16:45:00Z", kind: "sell", volumeInUsd: 16_400, txFromAddress: "Retail8881111111111111111111111111111111111", isAnomalous: true, session: classifyTradingSession("2026-12-07T16:45:00Z"), wrapperSymbol: w0.tokenSymbol, issuer: w0.issuer, walletPnl: null },
-    { txHash: `${seed.symbol}-tx7`, blockTimestamp: "2026-12-07T14:30:00Z", kind: "buy", volumeInUsd: 32_100, txFromAddress: "Retail9991111111111111111111111111111111111", isAnomalous: false, session: classifyTradingSession("2026-12-07T14:30:00Z"), wrapperSymbol: w1.tokenSymbol, issuer: w1.issuer, walletPnl: null },
-  ];
-
-  const bundles: WrapperAnalysisBundle[] = wrappers.map((w, idx) => ({
+  const bundles: WrapperAnalysisBundle[] = realWrappers.map((w) => ({
     wrapper: w,
-    holders: smartWallets.slice(0, 3).map((sw, i) => ({
-      rank: i + 1,
-      address: sw.walletAddress,
-      label: idx === 0 && i === 0 ? "Cross-Issuer Arb" : null,
-      amount: Math.round((150_000 / Math.max(1, w.priceUsd)) * (1 - i * 0.2)),
-      percentage: Number((4.8 - i * 1.1).toFixed(2)),
-      valueUsd: Math.round(150_000 * (1 - i * 0.2)),
-      realizedPnlUsd: sw.totalRealizedPnlUsd,
-      unrealizedPnlUsd: sw.totalUnrealizedPnlUsd,
-      avgBuyPriceUsd: Number((w.priceUsd * 0.96).toFixed(2)),
-    })),
-    traders: smartWallets.map((sw) => ({
-      address: sw.walletAddress,
-      name: null,
-      label: null,
-      type: "wallet",
-      realizedPnlUsd: sw.totalRealizedPnlUsd,
-      unrealizedPnlUsd: sw.totalUnrealizedPnlUsd,
-      averageBuyPriceUsd: Number((w.priceUsd * 0.96).toFixed(2)),
-      currentBalance: 420,
-      totalBuyTokenAmount: 1200,
-    })),
-    trades: sampleTrades.filter((t) => t.wrapperSymbol === w.tokenSymbol),
+    holders: [],
+    traders: [],
+    trades: [],
     lpEvents: [],
   }));
 
-  const parity = computeCrossIssuerParity(seed.symbol, wrappers, seed.referenceCloseUsd);
-  const lens1 = scoreStockLens1(bundles, sampleTrades, pnlMap);
-  const lens2 = scoreStockLens2(sampleTrades);
+  const parity = computeCrossIssuerParity(seed.symbol, realWrappers, seed.referenceCloseUsd);
+  const lens1 = scoreStockLens1(bundles, [], new Map());
+  const lens2 = scoreStockLens2([]);
   const lens3 = scoreStockLens3(
     parity,
     bundles,
     CURATED_QUOTED_POOLS.filter((p) => p.quoteSymbol.toUpperCase().startsWith(seed.symbol)).length,
-    1.8
+    null
   );
 
   return {
@@ -282,11 +239,13 @@ function buildPreviewEvaluation(seed: CuratedEquitySeed): StockEvaluation {
       rwaId: seed.rwaId,
       underlyingSymbol: seed.symbol,
       underlyingName: seed.name,
-      wrappers,
+      wrappers: realWrappers,
       lens1,
       lens2,
       lens3,
-      errors: [],
+      errors: [
+        "COINGECKO_PRO_API_KEY is not configured; live onchain pools, wallets, and trade telemetry require an Analyst API key.",
+      ],
     }),
     mode: "preview",
   };
@@ -391,8 +350,36 @@ export class StockForensicsService {
         errors.push(`rwa_detail: ${(err as Error).message}`);
       }
 
+      if (wrappers.length === 0 && curatedMatch && curatedMatch.rwaId !== rwaId) {
+        try {
+          const fallbackDetail = await this.stockClient.getRwaSolanaWrappers(curatedMatch.rwaId);
+          underlyingSymbol = fallbackDetail.underlyingSymbol || curatedMatch.symbol;
+          underlyingName = fallbackDetail.underlyingName || curatedMatch.name;
+          wrappers = fallbackDetail.wrappers;
+        } catch (err) {
+          errors.push(`rwa_detail_fallback(${curatedMatch.rwaId}): ${(err as Error).message}`);
+        }
+      }
+
       if (wrappers.length === 0 && curatedMatch) {
-        return buildPreviewEvaluation(curatedMatch);
+        underlyingSymbol = curatedMatch.symbol;
+        underlyingName = curatedMatch.name;
+        wrappers = curatedMatch.wrappers
+          .filter((w) => !isPlaceholderAddress(w.mint))
+          .map((w) => ({
+            rwaId: curatedMatch.rwaId,
+            underlyingSymbol: curatedMatch.symbol,
+            underlyingName: curatedMatch.name,
+            issuer: w.issuer,
+            tokenSymbol: w.tokenSymbol,
+            tokenName: w.tokenName,
+            mint: w.mint,
+            coinId: null,
+            priceUsd: 0,
+            volume24hUsd: 0,
+            marketCapUsd: 0,
+            topPools: [],
+          }));
       }
 
       const priceSeries = await this.stockClient
@@ -551,10 +538,10 @@ export class StockForensicsService {
           warning: nvda.lens3.depegSeverity === "SEVERE" ? `Wrapper spread at ${nvda.lens3.parity.maxSpreadBps} bps.` : null,
         },
         {
-          mint: tsla.wrappers[1]!.mint,
-          tokenSymbol: tsla.wrappers[1]!.tokenSymbol,
+          mint: (tsla.wrappers[1] ?? tsla.wrappers[0])!.mint,
+          tokenSymbol: (tsla.wrappers[1] ?? tsla.wrappers[0])!.tokenSymbol,
           underlyingSymbol: "TSLA",
-          issuer: tsla.wrappers[1]!.issuer,
+          issuer: (tsla.wrappers[1] ?? tsla.wrappers[0])!.issuer,
           valueUsd: 28_400,
           wrapperSpreadBps: tsla.lens3.parity.maxSpreadBps,
           offHoursDriftBps: tsla.lens3.parity.offHoursDriftBps,
