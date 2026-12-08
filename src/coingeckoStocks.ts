@@ -133,7 +133,10 @@ export class CoinGeckoStocksClient {
     underlyingName: string;
     wrappers: StockWrapperToken[];
   }> {
-    const payload = await this.requestJson<any>(`/rwas/${encodeURIComponent(rwaId)}`);
+    const payload = await this.requestJson<any>(`/rwas/${encodeURIComponent(rwaId)}`, {
+      tokens: true,
+      tokenized_market_data: true,
+    });
     const root = payload?.data ?? payload ?? {};
     const underlyingSymbol = String(root?.symbol ?? rwaId).toUpperCase();
     const underlyingName = String(root?.name ?? underlyingSymbol);
@@ -149,18 +152,32 @@ export class CoinGeckoStocksClient {
           : "");
       if (!solMint) continue;
 
+      const tmd = tok?.tokenized_market_data ?? {};
+      const rootMd = root?.tokenized_market_data ?? {};
       wrappers.push({
         rwaId,
         underlyingSymbol,
         underlyingName,
-        issuer: String(tok?.issuer?.name ?? tok?.issuer_name ?? tok?.issuer ?? "Unknown Issuer"),
-        tokenSymbol: String(tok?.symbol ?? underlyingSymbol),
+        issuer: String(
+          tok?.issuer_details?.name ??
+            tok?.issuer?.name ??
+            tok?.issuer_name ??
+            tok?.issuer ??
+            "Unknown Issuer"
+        ),
+        tokenSymbol: String(tok?.symbol ?? underlyingSymbol).toUpperCase(),
         tokenName: String(tok?.name ?? underlyingName),
         mint: solMint,
         coinId: tok?.coin_id ? String(tok.coin_id) : tok?.id ? String(tok.id) : null,
-        priceUsd: toNum(tok?.price_usd ?? tok?.current_price ?? root?.market_data?.current_price?.usd),
-        volume24hUsd: toNum(tok?.volume_24h ?? tok?.total_volume),
-        marketCapUsd: toNum(tok?.market_cap),
+        priceUsd: toNum(
+          tmd?.current_price ??
+            tok?.price_usd ??
+            tok?.current_price ??
+            rootMd?.current_price ??
+            root?.market_data?.current_price?.usd
+        ),
+        volume24hUsd: toNum(tmd?.total_volume ?? tok?.volume_24h ?? tok?.total_volume),
+        marketCapUsd: toNum(tmd?.market_cap ?? tok?.market_cap),
         topPools: [],
       });
     }
@@ -198,7 +215,6 @@ export class CoinGeckoStocksClient {
    */
   async getRwaMarketChart(rwaId: string, days = 7): Promise<Array<[number, number]>> {
     const payload = await this.requestJson<any>(`/rwas/${encodeURIComponent(rwaId)}/market_chart`, {
-      vs_currency: "usd",
       days,
     });
     const prices: any[] = Array.isArray(payload?.prices) ? payload.prices : [];
