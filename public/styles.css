@@ -1062,7 +1062,20 @@ input {
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.canvas-header-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.canvas-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .canvas-header-meta strong {
@@ -3236,13 +3249,10 @@ html[data-theme="light"] {
 }
 
 /* UX Polish: flush right rail DEX breakdown & full-viewport skeletons */
-.dex-breakdown-scroll {
+.dex-breakdown-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 310px;
-  overflow-y: auto;
-  padding-right: 4px;
 }
 
 .inspector-takeaway {
