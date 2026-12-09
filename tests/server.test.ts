@@ -31,7 +31,10 @@ describe("DeepSight Equities Full-Stack HTTP Server & Multi-Route Terminal", () 
         "/app/session-xray",
         "/app/parity-radar",
         "/app/wallet-audit",
+        "/app/embed-demo",
+        "/embed-demo",
         "/embed/stock/NVDA",
+        "/embed/stock/taiwan-semiconductor-manufacturing",
       ]) {
         const res = await fetch(`${base}${route}`);
         assert.equal(res.status, 200, `Expected 200 on ${route}`);
@@ -83,6 +86,8 @@ describe("DeepSight Equities Full-Stack HTTP Server & Multi-Route Terminal", () 
       assert.ok(!mstrText.includes("Retail888"), "API must never emit synthetic Retail888 wallets");
       assert.ok(!mstrText.includes("111111111111"), "API must never emit fake placeholder addresses");
       assert.ok(nvda.lens3.parity.maxSpreadBps >= 0);
+      assert.ok(nvda.lens3.lpDrainAlert && typeof nvda.lens3.lpDrainAlert.level === "string");
+      assert.ok(Array.isArray(nvda.lens3.rwaTickers));
       assert.ok(nvda.insightHeadline.includes("NVDA"));
 
       const quoted = (await (await fetch(`${base}/api/stocks/rwa-quoted-pools`)).json()) as any;
