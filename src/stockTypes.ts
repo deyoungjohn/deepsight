@@ -12,10 +12,14 @@ export interface RwaAssetSummary {
   symbol: string;
   name: string;
   assetClass: string;
+  image?: string | null;
   currentPriceUsd: number | null;
   marketCapUsd: number | null;
   volume24hUsd: number | null;
   priceChange24hPct: number | null;
+  priceChange7dPct?: number | null;
+  priceChange30dPct?: number | null;
+  sparkline7d?: number[];
 }
 
 export interface StockWrapperToken {

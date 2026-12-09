@@ -1,4 +1,5 @@
 import { fmtPct, fmtUsd, GraphCanvasController } from "./graph-engine.js";
+import { computeSquarifiedTreemap, renderSparklineSvg } from "./treemap.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
@@ -27,7 +28,6 @@ const MAIN_NAV = [
   { href: "/app/session-xray", label: "24/7 Session X-Ray", icon: "session" },
   { href: "/app/parity-radar", label: "Parity & DeFi Radar", icon: "parity" },
   { href: "/app/wallet-audit", label: "Wallet Equity Audit", icon: "audit" },
-  { href: "/app/embed-demo", label: "Embed Studio", icon: "embed" },
 ];
 
 const FOOTER_NAV = [
@@ -94,13 +94,15 @@ const appState = {
   mobileDrawerOpen: false,
   activeFaqId: FAQ_ITEMS[0].id,
   heatmapCache: null,
+  knownMarkets: null,
   stockCache: new Map(),
   heatmapQuery: "",
-  heatmapMetric: "spread",
-  heatmapSort: "spread",
-  heatmapSortDir: "desc",
+  treemapTier: "top20",
+  treemapTimeframe: "24h",
+  treemapSizeBy: "mcap",
   sessionTicker: "NVDA",
   sessionTapePage: 1,
+  parityTab: "parity",
   parityPoolsPage: 1,
   auditWallet: "",
   canvasCtrl: null,
@@ -149,6 +151,130 @@ async function fetchStock(ticker, bypassCache = false) {
   const data = await res.json();
   appState.stockCache.set(key, data);
   return data;
+}
+
+async function fetchKnownMarkets() {
+  if (Array.isArray(appState.knownMarkets) && appState.knownMarkets.length > 0) {
+    return appState.knownMarkets;
+  }
+  const res = await fetch("/api/stocks/markets");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const list = Array.isArray(data?.markets) ? data.markets : [];
+  appState.knownMarkets = list;
+  return list;
+}
+
+function resolveKnownMarket(rawQuery, markets) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q || !Array.isArray(markets)) return null;
+  return (
+    markets.find((m) => String(m.symbol || "").toLowerCase() === q) ||
+    markets.find((m) => String(m.rwaId || "").toLowerCase() === q) ||
+    null
+  );
+}
+
+function attachStructuredTickerValidation({ formId, inputId, hintId, dropdownId, markets, onValidSubmit }) {
+  const form = document.getElementById(formId);
+  const input = document.getElementById(inputId);
+  const hint = document.getElementById(hintId);
+  const dropdown = document.getElementById(dropdownId);
+  const submitBtn = form?.querySelector('button[type="submit"]');
+  if (!form || !input || !submitBtn) return;
+
+  const setBtnState = (valid) => {
+    submitBtn.disabled = !valid;
+    submitBtn.classList.toggle("is-disabled", !valid);
+  };
+
+  const renderDropdown = (q) => {
+    if (!dropdown) return;
+    const trimmed = q.trim().toLowerCase();
+    if (!trimmed) {
+      dropdown.innerHTML = "";
+      dropdown.classList.add("hidden");
+      return;
+    }
+    const matches = markets
+      .filter(
+        (m) =>
+          String(m.symbol || "").toLowerCase().includes(trimmed) ||
+          String(m.name || "").toLowerCase().includes(trimmed) ||
+          String(m.rwaId || "").toLowerCase().includes(trimmed)
+      )
+      .slice(0, 8);
+
+    if (matches.length === 0) {
+      dropdown.innerHTML = `<div class="structured-dd-empty">No matching tokenized equity in CoinGecko catalog.</div>`;
+      dropdown.classList.remove("hidden");
+      return;
+    }
+
+    dropdown.innerHTML = matches
+      .map(
+        (m) => `<button type="button" class="structured-dd-item" data-pick-rwa="${m.rwaId}" data-pick-sym="${m.symbol}">
+          <span class="structured-dd-sym">${m.symbol}</span>
+          <span class="structured-dd-name">${m.name}</span>
+          <span class="structured-dd-id">${m.rwaId}</span>
+        </button>`
+      )
+      .join("");
+    dropdown.classList.remove("hidden");
+  };
+
+  const syncValidation = (showDropdown = false) => {
+    const val = input.value.trim();
+    const matched = resolveKnownMarket(val, markets);
+    setBtnState(Boolean(matched));
+    if (hint) {
+      if (!val) {
+        hint.textContent = `Structured input: pick from ${markets.length} verified CoinGecko tokenized equities.`;
+        hint.className = "input-validation-hint muted";
+      } else if (matched) {
+        hint.textContent = `Verified: ${matched.symbol} · ${matched.name}`;
+        hint.className = "input-validation-hint is-valid";
+      } else {
+        hint.textContent = `Unknown ticker "${val}" — choose a verified tokenized equity from the list.`;
+        hint.className = "input-validation-hint is-invalid";
+      }
+    }
+    if (showDropdown) renderDropdown(val);
+  };
+
+  input.addEventListener("input", () => syncValidation(true));
+  input.addEventListener("focus", () => {
+    if (input.value.trim()) renderDropdown(input.value);
+  });
+
+  dropdown?.addEventListener("mousedown", (e) => {
+    const btn = e.target.closest("[data-pick-rwa]");
+    if (!btn) return;
+    e.preventDefault();
+    const sym = btn.getAttribute("data-pick-sym") || "";
+    const rwaId = btn.getAttribute("data-pick-rwa") || sym;
+    input.value = sym;
+    dropdown.classList.add("hidden");
+    syncValidation(false);
+    onValidSubmit({ symbol: sym, rwaId });
+  });
+
+  input.addEventListener("blur", () => {
+    setTimeout(() => dropdown?.classList.add("hidden"), 150);
+  });
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const matched = resolveKnownMarket(input.value, markets);
+    if (!matched) {
+      syncValidation(true);
+      return;
+    }
+    dropdown?.classList.add("hidden");
+    onValidSubmit(matched);
+  });
+
+  syncValidation(false);
 }
 
 function renderLpDrainChip(alert) {
@@ -507,6 +633,7 @@ function renderPublicNav(pathname) {
         <nav class="public-links">
           <a href="/" data-link class="${pathname === "/" ? "active" : ""}">Home</a>
           <a href="/how-it-works" data-link class="${pathname === "/how-it-works" ? "active" : ""}">How it works</a>
+          <a href="/embed-widget" data-link class="${pathname === "/embed-widget" ? "active" : ""}">Embed Widget</a>
           <a href="/docs" data-link class="${pathname === "/docs" ? "active" : ""}">API Docs</a>
           <a href="/app/stocks" data-link>Basis Heatmap</a>
         </nav>
@@ -529,6 +656,7 @@ function renderPublicFooter() {
         </div>
         <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
           <a href="/how-it-works" data-link>How it works</a>
+          <a href="/embed-widget" data-link>Embed Widget</a>
           <a href="/docs" data-link>API Docs</a>
           <a href="/app/stocks" data-link>Basis Heatmap</a>
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:600;">Data by CoinGecko API</a>
@@ -874,33 +1002,52 @@ function toggleSidebarInPlace(forceExpand = false) {
 
 async function renderBasisHeatmapPage() {
   renderAppShell("/app/stocks", renderHeatmapSkeleton());
-  const data = await fetchHeatmap();
-  const stocks = data.stocks || [];
+  const [markets, heatmapData] = await Promise.all([
+    fetchKnownMarkets().catch(() => []),
+    fetchHeatmap().catch(() => ({ stocks: [] })),
+  ]);
 
-  const totalReserve = stocks.reduce((a, s) => a + s.lens3.totalSolanaReserveUsd, 0);
-  const maxSpreadItem = [...stocks].sort((a, b) => b.lens3.parity.maxSpreadBps - a.lens3.parity.maxSpreadBps)[0];
-  const smartBullishCount = stocks.filter((s) => s.lens1.convictionBias === "BULLISH").length;
-  const avgOffHours =
-    stocks.length > 0
-      ? (stocks.reduce((a, s) => a + s.lens2.offHoursVolumeSharePct, 0) / stocks.length).toFixed(1)
-      : "0.0";
+  const liveBySymbol = new Map();
+  for (const s of heatmapData.stocks || []) {
+    liveBySymbol.set(String(s.underlyingSymbol || "").toUpperCase(), s);
+    liveBySymbol.set(String(s.rwaId || "").toLowerCase(), s);
+  }
+
+  const allEquities = markets.map((m, idx) => {
+    const live =
+      liveBySymbol.get(String(m.symbol || "").toUpperCase()) ||
+      liveBySymbol.get(String(m.rwaId || "").toLowerCase()) ||
+      null;
+    return {
+      ...m,
+      catalogRank: idx + 1,
+      live,
+      effectivePrice: m.currentPriceUsd ?? live?.lens3?.parity?.medianPriceUsd ?? null,
+      effectiveMcap: m.marketCapUsd ?? 0,
+      effectiveVol: m.volume24hUsd ?? live?.lens2?.totalVolumeUsd ?? 0,
+    };
+  });
+
+  const totalMcap = allEquities.reduce((a, e) => a + (e.effectiveMcap || 0), 0);
+  const totalVol = allEquities.reduce((a, e) => a + (e.effectiveVol || 0), 0);
+  const advancers = allEquities.filter((e) => (e.priceChange24hPct ?? 0) > 0).length;
+  const decliners = allEquities.filter((e) => (e.priceChange24hPct ?? 0) < 0).length;
 
   const html = `
     <div class="page-header-card">
       <div>
-        <h1 class="page-header-title">Solana Equities Basis Heatmap</h1>
-        <p class="page-header-desc">Live cross-issuer spreads, off-hours drift vs. 16:00 ET close, and smart-money conviction across Solana tokenized stocks. Click any tile to open its consolidated tape &amp; whale graph.</p>
+        <h1 class="page-header-title">Tokenized Equities Heatmap</h1>
+        <p class="page-header-desc">Area-proportional squarified treemap of all ${allEquities.length} CoinGecko tokenized stocks &amp; ETFs sized by market cap or 24h volume and colored by performance. Click any tile to open its Solana 3-lens terminal.</p>
       </div>
       <div class="page-header-actions">
         ${renderGlassTabsHtml({
-          id: "heatmap-metric-tabs",
-          ariaLabel: "Heatmap highlight metric",
+          id: "treemap-size-tabs",
+          ariaLabel: "Size treemap tiles by",
           size: "sm",
-          value: appState.heatmapMetric,
+          value: appState.treemapSizeBy,
           options: [
-            { value: "spread", label: "Issuer Spread" },
-            { value: "drift", label: "Off-Hours Drift" },
-            { value: "conviction", label: "Smart Money" },
+            { value: "mcap", label: "Size: Market Cap" },
+            { value: "volume", label: "Size: 24h Volume" },
           ],
         })}
       </div>
@@ -908,162 +1055,278 @@ async function renderBasisHeatmapPage() {
 
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Tracked Equities</span><span class="kpi-chip chip-amber">Solana RWA</span></div>
-        <div class="kpi-value">${stocks.length}</div>
-        <div class="kpi-sub">Multi-issuer canonical tickers</div>
+        <div class="kpi-top"><span class="kpi-label">Indexed RWAs</span><span class="kpi-chip chip-amber">CoinGecko</span></div>
+        <div class="kpi-value">${allEquities.length}</div>
+        <div class="kpi-sub">All tokenized stocks, ETFs &amp; commodities</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Widest Issuer Spread</span><span class="kpi-chip chip-danger">Parity</span></div>
-        <div class="kpi-value">${maxSpreadItem ? `${maxSpreadItem.lens3.parity.maxSpreadBps} bps` : "0 bps"}</div>
-        <div class="kpi-sub">${maxSpreadItem ? `${maxSpreadItem.underlyingSymbol} (${maxSpreadItem.lens3.parity.cheapestWrapper?.symbol} vs ${maxSpreadItem.lens3.parity.richestWrapper?.symbol})` : "No spread"}</div>
+        <div class="kpi-top"><span class="kpi-label">Tokenized Market Cap</span><span class="kpi-chip chip-positive">Onchain</span></div>
+        <div class="kpi-value">${totalMcap > 0 ? fmtUsd(totalMcap) : "Live"}</div>
+        <div class="kpi-sub">Aggregated across issuers</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Off-Hours Flow Share</span><span class="kpi-chip chip-shadow">24/7</span></div>
-        <div class="kpi-value">${avgOffHours}%</div>
-        <div class="kpi-sub">Volume outside U.S. RTH</div>
+        <div class="kpi-top"><span class="kpi-label">24h Tokenized Volume</span><span class="kpi-chip chip-shadow">24/7</span></div>
+        <div class="kpi-value">${totalVol > 0 ? fmtUsd(totalVol) : "Live"}</div>
+        <div class="kpi-sub">CEX + Solana DEX turnover</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Solana DEX Reserves</span><span class="kpi-chip chip-positive">Liquidity</span></div>
-        <div class="kpi-value">${fmtUsd(totalReserve)}</div>
-        <div class="kpi-sub">${smartBullishCount}/${stocks.length} tickers bullish smart-money flow</div>
+        <div class="kpi-top"><span class="kpi-label">24h Breadth</span><span class="kpi-chip ${advancers >= decliners ? "chip-positive" : "chip-danger"}">${advancers}↑ / ${decliners}↓</span></div>
+        <div class="kpi-value">${allEquities.length > 0 ? Math.round((advancers / allEquities.length) * 100) : 0}%</div>
+        <div class="kpi-sub">Advancing over the last 24h</div>
       </div>
     </div>
 
-    <section class="section-card">
-      <div class="meme-filters-row" style="margin-bottom:8px;">
-        ${renderGlassSearchHtml({
-          id: "heatmap-search-form",
-          inputId: "heatmap-search-input",
-          value: appState.heatmapQuery,
-          placeholder: "Filter NVDA, TSLA, SPY, xStocks, Ondo...",
-          ariaLabel: "Filter tokenized stocks",
-          compact: true,
-        })}
-        ${renderGlassSelectHtml({
-          id: "heatmap-sort",
-          ariaLabel: "Sort equities",
-          value: appState.heatmapSort,
-          options: [
-            { value: "spread", label: "Sort: Spread (bps)" },
-            { value: "drift", label: "Sort: Off-Hours Drift" },
-            { value: "reserve", label: "Sort: DEX Reserve" },
-            { value: "risk", label: "Sort: Risk Score" },
-          ],
-        })}
+    <section class="section-card treemap-section-card">
+      <div class="treemap-topbar">
+        <div class="treemap-tiers" id="treemap-tier-bar" role="tablist" aria-label="Heatmap rank tiers">
+          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top20" ? "active" : ""}" data-tm-tier="top20"><span class="tm-dot"></span>Top 20</button>
+          <span class="tm-tier-sep">›</span>
+          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top21_50" ? "active" : ""}" data-tm-tier="top21_50"><span class="tm-dot"></span>Top 21–50</button>
+          <span class="tm-tier-sep">›</span>
+          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–100</button>
+        </div>
+        <div class="treemap-controls-right">
+          <div style="min-width:210px;max-width:280px;flex:1;">
+            ${renderGlassSearchHtml({
+              id: "heatmap-search-form",
+              inputId: "heatmap-search-input",
+              value: appState.heatmapQuery,
+              placeholder: "Filter all 100 RWAs...",
+              ariaLabel: "Filter all 100 tokenized stocks",
+              compact: true,
+            })}
+          </div>
+          ${renderGlassSelectHtml({
+            id: "treemap-timeframe-select",
+            ariaLabel: "Performance timeframe",
+            value: appState.treemapTimeframe,
+            options: [
+              { value: "24h", label: "24H" },
+              { value: "7d", label: "7D" },
+              { value: "30d", label: "30D" },
+            ],
+          })}
+        </div>
       </div>
-      <div id="heatmap-tiles-slot"></div>
+
+      <div class="treemap-canvas-wrap">
+        <div id="treemap-canvas" class="treemap-canvas"></div>
+        <div id="treemap-tooltip" class="tooltip hidden"></div>
+      </div>
+
+      <div class="treemap-legend-bar">
+        <span class="muted" id="treemap-legend-meta" style="font-size:0.75rem;">Tile area = ${appState.treemapSizeBy === "volume" ? "24h Volume" : "Market Cap"} · Color = performance (${appState.treemapTimeframe.toUpperCase()}) · Sparkline = 7d trend</span>
+        <div class="tm-scale">
+          <span class="tm-scale-lbl">-5%+</span>
+          <span class="tm-scale-swatch" style="background:#5c1623;"></span>
+          <span class="tm-scale-swatch" style="background:#38161d;"></span>
+          <span class="tm-scale-swatch" style="background:#1c2326;"></span>
+          <span class="tm-scale-swatch" style="background:#0f3a29;"></span>
+          <span class="tm-scale-swatch" style="background:#0c5c3a;"></span>
+          <span class="tm-scale-lbl">+5%+</span>
+        </div>
+      </div>
     </section>
   `;
 
   renderAppShell("/app/stocks", html);
 
-  const renderTiles = () => {
-    const slot = document.getElementById("heatmap-tiles-slot");
-    if (!slot) return;
+  const getChangePct = (item) => {
+    if (appState.treemapTimeframe === "7d") return item.priceChange7dPct ?? item.priceChange24hPct ?? 0;
+    if (appState.treemapTimeframe === "30d") return item.priceChange30dPct ?? item.priceChange24hPct ?? 0;
+    return item.priceChange24hPct ?? 0;
+  };
+
+  const getTileColors = (pct) => {
+    const abs = Math.min(6, Math.abs(pct || 0));
+    const t = abs / 6;
+    if (pct > 0.05) {
+      const bg = `rgba(${Math.round(12 - 2 * t)}, ${Math.round(46 + 46 * t)}, ${Math.round(35 + 24 * t)}, 0.94)`;
+      const border = `rgba(34, 197, 94, ${(0.22 + 0.35 * t).toFixed(2)})`;
+      const stroke = "#4ade80";
+      return { bg, border, stroke, text: "#dcfce7" };
+    }
+    if (pct < -0.05) {
+      const bg = `rgba(${Math.round(52 + 64 * t)}, ${Math.round(19 + 6 * t)}, ${Math.round(28 + 14 * t)}, 0.94)`;
+      const border = `rgba(244, 63, 94, ${(0.24 + 0.38 * t).toFixed(2)})`;
+      const stroke = "#fb7185";
+      return { bg, border, stroke, text: "#ffe4e6" };
+    }
+    return {
+      bg: "rgba(26, 32, 38, 0.92)",
+      border: "rgba(148, 163, 184, 0.22)",
+      stroke: "#94a3b8",
+      text: "#e2e8f0",
+    };
+  };
+
+  const renderTreemap = () => {
+    const canvasEl = document.getElementById("treemap-canvas");
+    const tipEl = document.getElementById("treemap-tooltip");
+    const legendMeta = document.getElementById("treemap-legend-meta");
+    if (!canvasEl) return;
+
+    if (legendMeta) {
+      legendMeta.textContent = `Tile area = ${appState.treemapSizeBy === "volume" ? "24h Volume" : "Market Cap"} · Color = performance (${appState.treemapTimeframe.toUpperCase()}) · Sparkline = 7d trend`;
+    }
+
     const q = appState.heatmapQuery.trim().toLowerCase();
-    const dir = appState.heatmapSortDir === "asc" ? 1 : -1;
+    const sorted = [...allEquities].sort((a, b) => {
+      const wa = appState.treemapSizeBy === "volume" ? (a.effectiveVol || 0) : (a.effectiveMcap || 0);
+      const wb = appState.treemapSizeBy === "volume" ? (b.effectiveVol || 0) : (b.effectiveMcap || 0);
+      if (wb !== wa) return wb - wa;
+      return a.catalogRank - b.catalogRank;
+    });
 
-    const filtered = stocks
-      .filter((s) => {
-        if (!q) return true;
-        const hay = `${s.underlyingSymbol} ${s.underlyingName} ${s.wrappers.map((w) => `${w.tokenSymbol} ${w.issuer}`).join(" ")}`.toLowerCase();
-        return hay.includes(q);
-      })
-      .sort((a, b) => {
-        let cmp = 0;
-        if (appState.heatmapSort === "drift") {
-          cmp = Math.abs(a.lens3.parity.offHoursDriftBps ?? 0) - Math.abs(b.lens3.parity.offHoursDriftBps ?? 0);
-        } else if (appState.heatmapSort === "reserve") {
-          cmp = a.lens3.totalSolanaReserveUsd - b.lens3.totalSolanaReserveUsd;
-        } else if (appState.heatmapSort === "risk") {
-          cmp = a.compositeRiskScore - b.compositeRiskScore;
-        } else {
-          cmp = a.lens3.parity.maxSpreadBps - b.lens3.parity.maxSpreadBps;
-        }
-        return cmp * dir;
-      });
+    const ranked = sorted.map((it, i) => ({ ...it, rank: i + 1 }));
 
-    if (filtered.length === 0) {
-      slot.innerHTML = `<p class="muted" style="font-size:0.85rem;padding:12px 0;">No matching Solana equities.</p>`;
+    let slice;
+    if (q) {
+      slice = ranked.filter((it) =>
+        `${it.symbol} ${it.name} ${it.rwaId}`.toLowerCase().includes(q)
+      );
+    } else if (appState.treemapTier === "top21_50") {
+      slice = ranked.slice(20, 50);
+    } else if (appState.treemapTier === "top51_100") {
+      slice = ranked.slice(50, 100);
+    } else {
+      slice = ranked.slice(0, 20);
+    }
+
+    if (slice.length === 0) {
+      canvasEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;"><p class="muted">No matching tokenized equities found.</p></div>`;
       return;
     }
 
-    slot.innerHTML = `
-      <div class="heatmap-grid">
-        ${filtered
-          .map((s) => {
-            const sevClass =
-              s.lens3.depegSeverity === "SEVERE"
-                ? "sev-severe"
-                : s.lens3.depegSeverity === "ELEVATED"
-                  ? "sev-elevated"
-                  : "sev-normal";
-            const badgeText =
-              appState.heatmapMetric === "drift"
-                ? fmtBps(s.lens3.parity.offHoursDriftBps)
-                : appState.heatmapMetric === "conviction"
-                  ? s.lens1.convictionBias
-                  : `${s.lens3.parity.maxSpreadBps} bps`;
-            const badgeClass =
-              s.lens3.depegSeverity === "SEVERE"
-                ? "chip-danger"
-                : s.lens3.depegSeverity === "ELEVATED"
-                  ? "chip-amber"
-                  : "chip-positive";
+    const weighted = slice.map((it) => ({
+      ...it,
+      weight: appState.treemapSizeBy === "volume" ? (it.effectiveVol || 0) : (it.effectiveMcap || 0),
+    }));
 
-            return `
-            <a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="heatmap-tile ${sevClass}">
-              <div class="heatmap-tile-head">
-                <span class="heatmap-sym">${s.underlyingSymbol}</span>
-                <span class="kpi-chip ${badgeClass}">${badgeText}</span>
+    const rects = computeSquarifiedTreemap(weighted, 1000, 580);
+    canvasEl.innerHTML = rects
+      .map((r) => {
+        const it = r.item;
+        const pct = getChangePct(it);
+        const colors = getTileColors(pct);
+        const pctLabel = `${pct >= 0 ? "+" : ""}${Number(pct || 0).toFixed(2)}%`;
+        const isLarge = r.areaPct >= 5.5;
+        const isMedium = r.areaPct >= 2.2;
+        const isTiny = r.widthPct < 9 || r.heightPct < 12;
+        const isTop3 = it.rank <= 3;
+        const top3Border =
+          it.rank === 1
+            ? "rgba(250, 204, 21, 0.72)"
+            : it.rank === 2
+              ? "rgba(244, 114, 182, 0.65)"
+              : it.rank === 3
+                ? "rgba(251, 146, 60, 0.65)"
+                : colors.border;
+
+        const iconHtml = it.image
+          ? `<img src="${it.image}" alt="" class="tm-icon" loading="lazy" />`
+          : `<span class="tm-monogram">${it.symbol.slice(0, 2)}</span>`;
+
+        const sparkHtml =
+          !isTiny && r.heightPct >= 17 && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2
+            ? renderSparklineSvg(it.sparkline7d, colors.stroke)
+            : "";
+
+        return `
+          <a
+            href="/app/stocks/${encodeURIComponent(it.rwaId)}"
+            data-link
+            class="tm-tile ${isLarge ? "tm-lg" : isMedium ? "tm-md" : "tm-sm"} ${isTop3 ? "tm-top3" : ""}"
+            data-tm-rwa="${it.rwaId}"
+            style="left:${r.leftPct}%;top:${r.topPct}%;width:${r.widthPct}%;height:${r.heightPct}%;--tm-bg:${colors.bg};--tm-border:${top3Border};--tm-text:${colors.text};"
+          >
+            <div class="tm-tile-inner">
+              <div class="tm-head">
+                <div class="tm-id-wrap">
+                  ${!isTiny ? iconHtml : ""}
+                  <span class="tm-sym">${it.symbol}</span>
+                </div>
+                ${isTop3 ? `<span class="tm-rank tm-rank-${it.rank}">${it.rank}</span>` : isMedium ? `<span class="tm-rank-sub">#${it.rank}</span>` : ""}
               </div>
-              <span class="heatmap-name">${s.underlyingName} · ${s.wrappers.length} wrappers</span>
-              <div class="heatmap-price-row">
-                <span class="heatmap-price">${fmtPrice(s.lens3.parity.medianPriceUsd)}</span>
-                <span style="font-size:0.74rem;font-weight:700;color:${(s.lens3.parity.offHoursDriftBps ?? 0) >= 0 ? "var(--positive)" : "var(--danger)"};">${fmtBps(s.lens3.parity.offHoursDriftBps)}</span>
-              </div>
-              <div class="heatmap-meta-row">
-                <span>DEX ${fmtUsd(s.lens3.totalSolanaReserveUsd)}</span>
-                <span style="color:var(--accent-text);font-weight:600;">Terminal ↗</span>
-              </div>
-            </a>`;
-          })
-          .join("")}
-      </div>
-    `;
+              <div class="tm-metric">${pctLabel}</div>
+              ${isLarge && it.effectivePrice ? `<div class="tm-sub">${fmtPrice(it.effectivePrice)} · ${it.effectiveMcap > 0 ? fmtUsd(it.effectiveMcap) : it.name}</div>` : isMedium && it.effectiveMcap > 0 ? `<div class="tm-sub">${fmtUsd(it.effectiveMcap)}</div>` : ""}
+              ${sparkHtml}
+            </div>
+          </a>
+        `;
+      })
+      .join("");
+
+    const itemMap = new Map(slice.map((it) => [it.rwaId, it]));
+    canvasEl.querySelectorAll(".tm-tile").forEach((tile) => {
+      tile.addEventListener("mouseenter", () => {
+        const it = itemMap.get(tile.getAttribute("data-tm-rwa"));
+        if (!it || !tipEl) return;
+        const pct = getChangePct(it);
+        const liveBadge = it.live
+          ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--accent-text);">Solana Spread: <strong>${it.live.lens3.parity.maxSpreadBps} bps</strong> · DEX Reserve: ${fmtUsd(it.live.lens3.totalSolanaReserveUsd)}</div>`
+          : "";
+        tipEl.innerHTML = `
+          <div style="font-weight:700;font-size:0.86rem;">#${it.rank} ${it.symbol} · ${it.name}</div>
+          <div style="font-size:0.78rem;margin-top:3px;">
+            Price: <strong>${it.effectivePrice ? fmtPrice(it.effectivePrice) : "N/A"}</strong> ·
+            ${appState.treemapTimeframe.toUpperCase()}: <strong style="color:${pct >= 0 ? "var(--positive)" : "var(--danger)"};">${pct >= 0 ? "+" : ""}${Number(pct || 0).toFixed(2)}%</strong>
+          </div>
+          <div style="font-size:0.75rem;opacity:0.85;margin-top:2px;">
+            MCap: ${it.effectiveMcap > 0 ? fmtUsd(it.effectiveMcap) : "N/A"} · 24h Vol: ${it.effectiveVol > 0 ? fmtUsd(it.effectiveVol) : "N/A"}
+          </div>
+          ${liveBadge}
+        `;
+        tipEl.classList.remove("hidden");
+      });
+      tile.addEventListener("mousemove", (e) => {
+        if (!tipEl) return;
+        const wrapRect = canvasEl.getBoundingClientRect();
+        const x = Math.min(wrapRect.width - 260, Math.max(8, e.clientX - wrapRect.left + 14));
+        const y = Math.min(wrapRect.height - 110, Math.max(8, e.clientY - wrapRect.top + 14));
+        tipEl.style.left = `${x}px`;
+        tipEl.style.top = `${y}px`;
+      });
+      tile.addEventListener("mouseleave", () => {
+        tipEl?.classList.add("hidden");
+      });
+    });
   };
 
-  bindGlassTabs(rootEl, "heatmap-metric-tabs", (val) => {
-    appState.heatmapMetric = val;
-    renderTiles();
+  document.getElementById("treemap-tier-bar")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tm-tier]");
+    if (!btn) return;
+    appState.treemapTier = btn.getAttribute("data-tm-tier");
+    document.querySelectorAll("[data-tm-tier]").forEach((b) =>
+      b.classList.toggle("active", b.getAttribute("data-tm-tier") === appState.treemapTier)
+    );
+    renderTreemap();
   });
 
-  const formatSort = (field, dir) => {
-    const map = { spread: "Spread (bps)", drift: "Off-Hours Drift", reserve: "DEX Reserve", risk: "Risk Score" };
-    return `Sort: ${map[field] || field} ${dir === "desc" ? "↓" : "↑"}`;
-  };
-  setGlassSelectDisplay(rootEl, "heatmap-sort", formatSort(appState.heatmapSort, appState.heatmapSortDir));
-  bindGlassSelect(rootEl, "heatmap-sort", (val, isReselect) => {
-    if (isReselect || appState.heatmapSort === val) {
-      appState.heatmapSortDir = appState.heatmapSortDir === "desc" ? "asc" : "desc";
-    } else {
-      appState.heatmapSort = val;
-      appState.heatmapSortDir = "desc";
-    }
-    setGlassSelectDisplay(rootEl, "heatmap-sort", formatSort(appState.heatmapSort, appState.heatmapSortDir));
-    renderTiles();
+  bindGlassTabs(rootEl, "treemap-size-tabs", (val) => {
+    appState.treemapSizeBy = val;
+    renderTreemap();
   });
 
-  bindSiteGlassSearch("heatmap-search-input", {
-    includePages: false,
-    showDroplets: false,
-    onQueryChange: (q) => {
-      appState.heatmapQuery = q;
-      renderTiles();
+  setGlassSelectDisplay(rootEl, "treemap-timeframe-select", appState.treemapTimeframe.toUpperCase());
+  bindGlassSelect(rootEl, "treemap-timeframe-select", (val) => {
+    appState.treemapTimeframe = val;
+    setGlassSelectDisplay(rootEl, "treemap-timeframe-select", val.toUpperCase());
+    renderTreemap();
+  });
+
+  bindGlassSearch(rootEl, "heatmap-search-form", {
+    onInput: (val) => {
+      appState.heatmapQuery = val;
+      renderTreemap();
+    },
+    onSubmit: (val) => {
+      appState.heatmapQuery = val;
+      renderTreemap();
     },
   });
 
-  renderTiles();
+  renderTreemap();
 }
 
 /* ==========================================================================
@@ -1427,15 +1690,17 @@ async function renderSessionXrayPage() {
       </div>
     </div>
 
-    <section class="section-card" style="padding:14px 18px;">
+    <section class="section-card" style="padding:14px 18px;position:relative;">
       ${renderGlassSearchHtml({
         id: "session-xray-search-form",
         inputId: "session-xray-search-input",
         value: STARTER_TICKERS.includes(currentTicker) ? "" : currentTicker,
-        placeholder: "Search any tokenized stock ticker on Solana (e.g. PLTR, HOOD, AMZN, NVDA)...",
+        placeholder: "Type a verified tokenized stock ticker (e.g. PLTR, HOOD, AMZN, TSM, TTWO)...",
         ariaLabel: "Search any tokenized stock for 24/7 Session X-Ray",
         submitLabel: "X-Ray Ticker",
       })}
+      <div id="session-xray-hint" class="input-validation-hint muted">Loading verified CoinGecko tokenized equity catalog…</div>
+      <div id="session-xray-suggestions" class="structured-dropdown hidden"></div>
     </section>
 
     <div id="session-xray-body" style="min-height:620px;display:flex;flex-direction:column;gap:16px;">
@@ -1582,10 +1847,16 @@ async function renderSessionXrayPage() {
     loadTickerIntoBody(nextTicker);
   });
 
-  document.getElementById("session-xray-search-form")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const val = document.getElementById("session-xray-search-input")?.value.trim();
-    if (val) loadTickerIntoBody(val);
+  const knownMarkets = await fetchKnownMarkets().catch(() => []);
+  attachStructuredTickerValidation({
+    formId: "session-xray-search-form",
+    inputId: "session-xray-search-input",
+    hintId: "session-xray-hint",
+    dropdownId: "session-xray-suggestions",
+    markets: knownMarkets,
+    onValidSubmit: (matched) => {
+      loadTickerIntoBody(matched.rwaId || matched.symbol);
+    },
   });
 
   await loadTickerIntoBody(currentTicker);
@@ -1603,6 +1874,7 @@ async function renderParityRadarPage() {
   ]);
   const stocks = heatmap.stocks || [];
   const pools = quotedRes.pools || [];
+  const activeTab = appState.parityTab === "pools" ? "pools" : "parity";
 
   const html = `
     <div class="page-header-card">
@@ -1612,40 +1884,20 @@ async function renderParityRadarPage() {
       </div>
     </div>
 
-    <section class="section-card">
-      <h2 class="section-title">Cross-Issuer Parity Monitor (${stocks.length})</h2>
-      <div class="data-table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Ticker</th><th>Cheapest Wrapper</th><th>Richest Wrapper</th><th>Spread</th><th>Off-Hours Drift</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            ${stocks
-              .slice(0, 10)
-              .map(
-                (s) => `<tr>
-                  <td><strong>${s.underlyingSymbol}</strong></td>
-                  <td>${s.lens3.parity.cheapestWrapper ? `${s.lens3.parity.cheapestWrapper.symbol} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A"}</td>
-                  <td>${s.lens3.parity.richestWrapper ? `${s.lens3.parity.richestWrapper.symbol} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A"}</td>
-                  <td style="font-weight:700;color:var(--accent-text);">${s.lens3.parity.maxSpreadBps} bps</td>
-                  <td>${fmtBps(s.lens3.parity.offHoursDriftBps)}</td>
-                  <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</td>
-                  <td><a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a></td>
-                </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <div class="radar-big-tabs-wrap">
+      ${renderGlassTabsHtml({
+        id: "parity-radar-view-tabs",
+        ariaLabel: "Switch between Cross-Issuer Parity Monitor and Stock-Quoted DeFi Pools",
+        size: "lg",
+        value: activeTab,
+        options: [
+          { value: "parity", label: `Cross-Issuer Parity Monitor (${stocks.length})` },
+          { value: "pools", label: `Stock-Quoted Solana DeFi Pools (${pools.length})` },
+        ],
+      })}
+    </div>
 
-    <section class="section-card">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">Stock-Quoted Solana DeFi Pools (${pools.length})</h2>
-          <p class="section-desc">On-chain liquidity pairs where tokenized stocks serve directly as the quote asset.</p>
-        </div>
-      </div>
-      <div id="parity-pools-slot"></div>
-    </section>
+    <div id="parity-radar-tab-body"></div>
   `;
 
   renderAppShell("/app/parity-radar", html);
@@ -1656,22 +1908,22 @@ async function renderParityRadarPage() {
     const totalPages = Math.max(1, Math.ceil(pools.length / TABLE_PAGE_SIZE));
     appState.parityPoolsPage = Math.min(totalPages, Math.max(1, appState.parityPoolsPage));
     const start = (appState.parityPoolsPage - 1) * TABLE_PAGE_SIZE;
-    const slice = pools.slice(start, start + TABLE_PAGE_SIZE);
+    const pageRows = pools.slice(start, start + TABLE_PAGE_SIZE);
 
     slot.innerHTML = `
       <div class="data-table-wrap">
         <table class="data-table">
-          <thead><tr><th>Pool Pair</th><th>DEX</th><th>Quote Stock</th><th>Reserve</th><th>24h Volume</th><th>24h Change</th></tr></thead>
+          <thead><tr><th>Pool Pair</th><th>DEX</th><th>Quote Equity</th><th>Reserve</th><th>24h Volume</th><th>24h Change</th></tr></thead>
           <tbody>
-            ${slice
+            ${pageRows
               .map(
                 (p) => `<tr>
                   <td><strong>${p.name}</strong></td>
                   <td><span class="kpi-chip chip-amber">${p.dexId}</span></td>
-                  <td>${p.quoteSymbol}</td>
+                  <td><strong>${p.quoteSymbol}</strong></td>
                   <td>${fmtUsd(p.reserveUsd)}</td>
                   <td>${fmtUsd(p.volume24hUsd)}</td>
-                  <td style="color:${p.priceChange24hPct >= 0 ? "var(--positive)" : "var(--danger)"};font-weight:700;">${p.priceChange24hPct >= 0 ? "+" : ""}${p.priceChange24hPct.toFixed(1)}%</td>
+                  <td style="color:${p.priceChange24hPct >= 0 ? "var(--positive)" : "var(--danger)"};font-weight:700;">${p.priceChange24hPct >= 0 ? "+" : ""}${p.priceChange24hPct.toFixed(2)}%</td>
                 </tr>`
               )
               .join("")}
@@ -1691,7 +1943,64 @@ async function renderParityRadarPage() {
       renderPoolsPage();
     });
   };
-  renderPoolsPage();
+
+  const renderActiveRadarTab = () => {
+    const body = document.getElementById("parity-radar-tab-body");
+    if (!body) return;
+    if (appState.parityTab === "pools") {
+      body.innerHTML = `
+        <section class="section-card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Stock-Quoted Solana DeFi Pools (${pools.length})</h2>
+              <p class="section-desc">On-chain liquidity pairs where tokenized stocks serve directly as the quote asset.</p>
+            </div>
+          </div>
+          <div id="parity-pools-slot"></div>
+        </section>
+      `;
+      renderPoolsPage();
+    } else {
+      body.innerHTML = `
+        <section class="section-card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Cross-Issuer Parity Monitor (${stocks.length})</h2>
+              <p class="section-desc">Live basis spreads and pre-close LP-drain status across competing Solana wrappers.</p>
+            </div>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Ticker</th><th>Cheapest Wrapper</th><th>Richest Wrapper</th><th>Spread</th><th>Off-Hours Drift</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                ${stocks
+                  .slice(0, 10)
+                  .map(
+                    (s) => `<tr>
+                      <td><strong>${s.underlyingSymbol}</strong></td>
+                      <td>${s.lens3.parity.cheapestWrapper ? `${s.lens3.parity.cheapestWrapper.symbol} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A"}</td>
+                      <td>${s.lens3.parity.richestWrapper ? `${s.lens3.parity.richestWrapper.symbol} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A"}</td>
+                      <td style="font-weight:700;color:var(--accent-text);">${s.lens3.parity.maxSpreadBps} bps</td>
+                      <td>${fmtBps(s.lens3.parity.offHoursDriftBps)}</td>
+                      <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</td>
+                      <td><a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+  };
+
+  bindGlassTabs(rootEl, "parity-radar-view-tabs", (val) => {
+    appState.parityTab = val;
+    renderActiveRadarTab();
+  });
+
+  renderActiveRadarTab();
 }
 
 /* ==========================================================================
@@ -1723,6 +2032,7 @@ async function renderWalletAuditPage() {
         ariaLabel: "Solana wallet address to audit",
         submitLabel: "Audit Wallet",
       })}
+      <div id="wallet-audit-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain.</div>
     </section>
 
     <div id="wallet-audit-results">${
@@ -1829,13 +2139,48 @@ async function renderWalletAuditPage() {
     }
   };
 
-  document.getElementById("wallet-audit-form")?.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const val = document.getElementById("wallet-audit-input")?.value.trim();
-    if (val) {
-      appState.auditWallet = val;
-      runAudit(val);
+  const walletForm = document.getElementById("wallet-audit-form");
+  const walletInput = document.getElementById("wallet-audit-input");
+  const walletHint = document.getElementById("wallet-audit-hint");
+  const walletBtn = walletForm?.querySelector('button[type="submit"]');
+
+  const syncWalletValidation = () => {
+    const val = walletInput?.value.trim() || "";
+    const isAddr = isSolanaAddress(val);
+    const isSns = isSnsName(val);
+    const valid = isAddr || isSns;
+    if (walletBtn) {
+      walletBtn.disabled = !valid;
+      walletBtn.classList.toggle("is-disabled", !valid);
     }
+    if (walletHint) {
+      if (!val) {
+        walletHint.textContent = "Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain.";
+        walletHint.className = "input-validation-hint muted";
+      } else if (isAddr) {
+        walletHint.textContent = "Valid Solana wallet address.";
+        walletHint.className = "input-validation-hint is-valid";
+      } else if (isSns) {
+        walletHint.textContent = `Valid SNS domain (${val.toLowerCase()}).`;
+        walletHint.className = "input-validation-hint is-valid";
+      } else {
+        walletHint.textContent = "Invalid format — paste a 32–44 char Solana Base58 address or .sol / .sns name.";
+        walletHint.className = "input-validation-hint is-invalid";
+      }
+    }
+    return valid;
+  };
+
+  walletInput?.addEventListener("input", syncWalletValidation);
+  syncWalletValidation();
+
+  walletForm?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (!syncWalletValidation()) return;
+    const val = walletInput?.value.trim();
+    if (!val) return;
+    appState.auditWallet = val;
+    runAudit(val);
   });
 
   document.getElementById("btn-connect-wallet")?.addEventListener("click", async () => {
@@ -1879,7 +2224,33 @@ async function renderEmbedStockCard(ticker) {
     document.documentElement.dataset.theme = forcedTheme;
   }
 
-  rootEl.innerHTML = `<div class="embed-shell"><div class="embed-card"><p class="muted">Loading ${raw.toUpperCase()} live card…</p></div></div>`;
+  rootEl.innerHTML = `
+    <div class="embed-shell">
+      <div class="embed-card embed-card-skeleton" aria-busy="true" aria-label="Loading live equity card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="sk-block" style="width:28px;height:28px;border-radius:9px;"></span>
+            <span class="sk-block" style="width:150px;height:18px;border-radius:8px;"></span>
+          </div>
+          <span class="sk-block" style="width:92px;height:24px;border-radius:999px;"></span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <span class="sk-block" style="width:94%;height:13px;border-radius:6px;"></span>
+          <span class="sk-block" style="width:72%;height:13px;border-radius:6px;"></span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-box" style="gap:8px;"><span class="sk-block" style="width:65%;height:10px;border-radius:5px;"></span><span class="sk-block" style="width:48%;height:20px;border-radius:7px;"></span></div>
+          <div class="kv-box" style="gap:8px;"><span class="sk-block" style="width:60%;height:10px;border-radius:5px;"></span><span class="sk-block" style="width:44%;height:20px;border-radius:7px;"></span></div>
+          <div class="kv-box" style="gap:8px;"><span class="sk-block" style="width:70%;height:10px;border-radius:5px;"></span><span class="sk-block" style="width:52%;height:20px;border-radius:7px;"></span></div>
+          <div class="kv-box" style="gap:8px;"><span class="sk-block" style="width:62%;height:10px;border-radius:5px;"></span><span class="sk-block" style="width:50%;height:20px;border-radius:7px;"></span></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="sk-block" style="width:185px;height:12px;border-radius:6px;"></span>
+          <span class="sk-block" style="width:110px;height:12px;border-radius:6px;"></span>
+        </div>
+      </div>
+    </div>
+  `;
 
   const paint = async (bypassCache = false) => {
     try {
@@ -1921,10 +2292,10 @@ async function renderEmbedStockCard(ticker) {
 }
 
 /* ==========================================================================
-   VIEW 6: EMBED STUDIO & LIVE BLOG DEMO SPA (/app/embed-demo)
+   EXTERNAL PUBLIC PAGE: EMBED WIDGET STUDIO & LIVE BLOG DEMO (/embed-widget)
    ========================================================================== */
 
-function renderEmbedDemoPage() {
+async function renderEmbedWidgetPage() {
   const DEMO_TICKERS = ["NVDA", "TSLA", "AAPL", "META", "SPY", "MSTR", "TTWO", "TSM"];
   const params = new URLSearchParams(window.location.search);
   const initialTicker = (params.get("ticker") || appState.embedDemoTicker || "NVDA").trim().toUpperCase();
@@ -1937,86 +2308,91 @@ function renderEmbedDemoPage() {
   const buildSnippet = (ticker, theme) =>
     `<iframe src="${buildEmbedUrl(ticker, theme)}" width="560" height="350" frameborder="0" style="border-radius:22px;max-width:100%;"></iframe>`;
 
-  const html = `
-    <div class="page-header-card">
-      <div>
-        <h1 class="page-header-title">Embed Studio &amp; Live Media Demo</h1>
-        <p class="page-header-desc">Preview how DeepSight's auto-refreshing 60-second Solana equity widget looks inside a Substack newsletter, research post, or X article.</p>
-      </div>
-      <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="pill-btn" id="btn-demo-copy-iframe">Copy &lt;iframe&gt; Code</button>
-        <a href="${buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme)}" target="_blank" rel="noopener noreferrer" class="btn-primary" id="btn-demo-open-standalone">Open Widget Standalone</a>
-      </div>
-    </div>
-
-    <section class="section-card" style="padding:16px 20px;display:flex;flex-direction:column;gap:14px;">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-        ${renderGlassTabsHtml({
-          id: "embed-demo-ticker-tabs",
-          ariaLabel: "Choose featured ticker for embed preview",
-          size: "sm",
-          value: DEMO_TICKERS.includes(appState.embedDemoTicker) ? appState.embedDemoTicker : "",
-          options: DEMO_TICKERS.map((t) => ({ value: t, label: t })),
-        })}
-        ${renderGlassTabsHtml({
-          id: "embed-demo-theme-tabs",
-          ariaLabel: "Widget color theme",
-          size: "sm",
-          value: appState.embedDemoTheme,
-          options: [
-            { value: "auto", label: "Match App" },
-            { value: "dark", label: "Dark" },
-            { value: "light", label: "Light" },
-          ],
-        })}
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
-        <div style="flex:1;min-width:240px;">
-          ${renderGlassSearchHtml({
-            id: "embed-demo-search-form",
-            inputId: "embed-demo-search-input",
-            placeholder: "Try any of the 100 CoinGecko RWAs (e.g. COIN, GOOGL, SPXC, taiwan-semiconductor-manufacturing)…",
-            value: DEMO_TICKERS.includes(appState.embedDemoTicker) ? "" : appState.embedDemoTicker,
-            buttonLabel: "Load Widget",
-          })}
+  rootEl.innerHTML = `
+    <div class="public-page">
+      ${renderPublicNav("/embed-widget")}
+      <main class="public-main" style="max-width:980px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:22px;">
+        <div class="page-header-card">
+          <div>
+            <h1 class="page-header-title">DeepSight Embeddable Equity Widget</h1>
+            <p class="page-header-desc">Drop a live, 60-second auto-refreshing Solana equity card into any Substack newsletter, research post, or web app with a single iframe tag.</p>
+          </div>
+          <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="pill-btn" id="btn-demo-copy-iframe">Copy &lt;iframe&gt; Code</button>
+            <a href="${buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme)}" target="_blank" rel="noopener noreferrer" class="btn-primary" id="btn-demo-open-standalone">Open Widget Standalone</a>
+          </div>
         </div>
-      </div>
-      <pre class="embed-code-box" id="embed-demo-code"></pre>
-    </section>
 
-    <article class="embed-demo-article">
-      <div class="embed-demo-masthead">
-        <span class="kpi-chip chip-amber">LIVE PUBLISHER DEMO</span>
-        <span class="muted" style="font-size:0.78rem;">The Onchain Tape · Simulated Substack / Research Article</span>
-      </div>
-      <h2 class="embed-demo-headline">Weekend Liquidity Watch: How Solana Equity Basis Moves Before Friday's Bell</h2>
-      <p class="embed-demo-byline">By Research Desk · Live data powered by DeepSight Equities &amp; CoinGecko API</p>
-      <p class="embed-demo-prose">
-        When U.S. equity markets approach Friday 16:00 ET close, Solana market makers often trim DEX pool inventory ahead of 48 hours of off-hours price discovery. Tracking a single wrapper chart hides whether liquidity is thinning or whether competing issuers are drifting apart.
-      </p>
-      <p class="embed-demo-prose">
-        Below is a <strong>real, live DeepSight iframe widget</strong> for <strong id="embed-demo-inline-sym">${appState.embedDemoTicker}</strong>. It refreshes automatically every 60 seconds with live cross-issuer basis, off-hours drift, smart-money net flow, and pre-close LP-drain alerts—zero API keys or JavaScript required on the host blog:
-      </p>
+        <section class="section-card" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px;position:relative;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+            ${renderGlassTabsHtml({
+              id: "embed-demo-ticker-tabs",
+              ariaLabel: "Choose featured ticker for embed preview",
+              size: "sm",
+              value: DEMO_TICKERS.includes(appState.embedDemoTicker) ? appState.embedDemoTicker : "",
+              options: DEMO_TICKERS.map((t) => ({ value: t, label: t })),
+            })}
+            ${renderGlassTabsHtml({
+              id: "embed-demo-theme-tabs",
+              ariaLabel: "Widget color theme",
+              size: "sm",
+              value: appState.embedDemoTheme,
+              options: [
+                { value: "auto", label: "Match App" },
+                { value: "dark", label: "Dark" },
+                { value: "light", label: "Light" },
+              ],
+            })}
+          </div>
+          <div style="position:relative;">
+            ${renderGlassSearchHtml({
+              id: "embed-demo-search-form",
+              inputId: "embed-demo-search-input",
+              placeholder: "Type a verified CoinGecko RWA ticker (e.g. COIN, GOOGL, SPXC, TSM)…",
+              value: DEMO_TICKERS.includes(appState.embedDemoTicker) ? "" : appState.embedDemoTicker,
+              submitLabel: "Load Widget",
+            })}
+            <div id="embed-demo-hint" class="input-validation-hint muted">Loading verified CoinGecko tokenized equity catalog…</div>
+            <div id="embed-demo-suggestions" class="structured-dropdown hidden"></div>
+          </div>
+          <pre class="embed-code-box" id="embed-demo-code"></pre>
+        </section>
 
-      <div class="embed-demo-frame-wrap">
-        <iframe
-          id="embed-demo-iframe"
-          src="${buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme)}"
-          title="DeepSight Live Equity Widget Preview"
-          width="560"
-          height="350"
-          frameborder="0"
-          class="embed-demo-iframe"
-        ></iframe>
-      </div>
+        <article class="embed-demo-article">
+          <div class="embed-demo-masthead">
+            <span class="kpi-chip chip-amber">LIVE PUBLISHER DEMO</span>
+            <span class="muted" style="font-size:0.78rem;">The Onchain Tape · Simulated Substack / Research Article</span>
+          </div>
+          <h2 class="embed-demo-headline">Weekend Liquidity Watch: How Solana Equity Basis Moves Before Friday's Bell</h2>
+          <p class="embed-demo-byline">By Research Desk · Live data powered by DeepSight Equities &amp; CoinGecko API</p>
+          <p class="embed-demo-prose">
+            When U.S. equity markets approach Friday 16:00 ET close, Solana market makers often trim DEX pool inventory ahead of 48 hours of off-hours price discovery. Tracking a single wrapper chart hides whether liquidity is thinning or whether competing issuers are drifting apart.
+          </p>
+          <p class="embed-demo-prose">
+            Below is a <strong>real, live DeepSight iframe widget</strong> for <strong id="embed-demo-inline-sym">${appState.embedDemoTicker}</strong>. It refreshes automatically every 60 seconds with live cross-issuer basis, off-hours drift, smart-money net flow, and pre-close LP-drain alerts—zero API keys or JavaScript required on the host blog:
+          </p>
 
-      <p class="embed-demo-prose">
-        Readers can click straight through from the embedded card to inspect the full three-lens bubble graph, 24/7 session breakdown, and wallet issuer-risk audit without leaving their research workflow.
-      </p>
-    </article>
+          <div class="embed-demo-frame-wrap">
+            <iframe
+              id="embed-demo-iframe"
+              src="${buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme)}"
+              title="DeepSight Live Equity Widget Preview"
+              width="560"
+              height="350"
+              frameborder="0"
+              scrolling="no"
+              class="embed-demo-iframe"
+            ></iframe>
+          </div>
+
+          <p class="embed-demo-prose">
+            Readers can click straight through from the embedded card to inspect the full three-lens bubble graph, 24/7 session breakdown, and wallet issuer-risk audit without leaving their research workflow.
+          </p>
+        </article>
+      </main>
+      ${renderPublicFooter()}
+    </div>
   `;
-
-  renderAppShell("/app/embed-demo", html);
 
   const codeEl = document.getElementById("embed-demo-code");
   const iframeEl = document.getElementById("embed-demo-iframe");
@@ -2045,10 +2421,16 @@ function renderEmbedDemoPage() {
     syncWidget(appState.embedDemoTicker, val);
   });
 
-  bindGlassSearch(rootEl, "embed-demo-search-form", (query) => {
-    const q = (query || "").trim();
-    if (!q) return;
-    syncWidget(q, appState.embedDemoTheme);
+  const knownMarkets = await fetchKnownMarkets().catch(() => []);
+  attachStructuredTickerValidation({
+    formId: "embed-demo-search-form",
+    inputId: "embed-demo-search-input",
+    hintId: "embed-demo-hint",
+    dropdownId: "embed-demo-suggestions",
+    markets: knownMarkets,
+    onValidSubmit: (matched) => {
+      syncWidget(matched.rwaId || matched.symbol, appState.embedDemoTheme);
+    },
   });
 
   document.getElementById("btn-demo-copy-iframe")?.addEventListener("click", async (evBtn) => {
@@ -2070,6 +2452,9 @@ function renderRoute() {
   if (pathname === "/") return renderLandingPage();
   if (pathname === "/how-it-works") return renderHowItWorksPage();
   if (pathname === "/docs") return renderDocsPage();
+  if (pathname === "/embed-widget" || pathname === "/embed-demo" || pathname === "/app/embed-demo") {
+    return renderEmbedWidgetPage();
+  }
   if (pathname === "/app" || pathname === "/app/stocks") return renderBasisHeatmapPage();
   const stockMatch = pathname.match(/^\/app\/stocks\/([A-Za-z0-9._-]{1,80})$/);
   if (stockMatch) return renderStockDetailPage(stockMatch[1]);
@@ -2078,7 +2463,6 @@ function renderRoute() {
   if (pathname === "/app/session-xray") return renderSessionXrayPage();
   if (pathname === "/app/parity-radar") return renderParityRadarPage();
   if (pathname === "/app/wallet-audit") return renderWalletAuditPage();
-  if (pathname === "/app/embed-demo" || pathname === "/embed-demo") return renderEmbedDemoPage();
   return renderBasisHeatmapPage();
 }
 

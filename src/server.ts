@@ -28,8 +28,9 @@ const SPA_ROUTES = new Set([
   "/app/session-xray",
   "/app/parity-radar",
   "/app/wallet-audit",
-  "/app/embed-demo",
+  "/embed-widget",
   "/embed-demo",
+  "/app/embed-demo",
 ]);
 
 const STOCK_DETAIL_ROUTE_RE = /^\/app\/stocks\/[A-Za-z0-9._-]{1,80}$/;
