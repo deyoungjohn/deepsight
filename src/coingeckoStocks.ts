@@ -104,6 +104,8 @@ export class CoinGeckoStocksClient {
       vs_currency: "usd",
       per_page: perPage,
       page,
+      sparkline: true,
+      price_change_percentage: "24h,7d,30d",
     });
     const rows: any[] = Array.isArray(payload)
       ? payload
@@ -112,16 +114,48 @@ export class CoinGeckoStocksClient {
         : [];
 
     return rows
-      .map((row) => ({
-        rwaId: String(row?.id ?? row?.rwa_id ?? ""),
-        symbol: String(row?.symbol ?? "").toUpperCase(),
-        name: String(row?.name ?? ""),
-        assetClass: String(row?.asset_class ?? row?.category ?? "stock").toLowerCase(),
-        currentPriceUsd: toNullableNum(row?.current_price ?? row?.price_usd),
-        marketCapUsd: toNullableNum(row?.market_cap),
-        volume24hUsd: toNullableNum(row?.total_volume ?? row?.volume_24h),
-        priceChange24hPct: toNullableNum(row?.price_change_percentage_24h),
-      }))
+      .map((row) => {
+        const tmd = row?.tokenized_market_data ?? row ?? {};
+        const rawSpark =
+          tmd?.sparkline_in_7d?.price ??
+          row?.sparkline_in_7d?.price ??
+          tmd?.sparkline_in_7d ??
+          [];
+        const sparkline7d = Array.isArray(rawSpark)
+          ? rawSpark.map((v: unknown) => Number(v)).filter((n: number) => Number.isFinite(n) && n > 0)
+          : [];
+        // Downsample sparkline to max 28 points for compact payloads
+        const compactSpark =
+          sparkline7d.length > 28
+            ? sparkline7d.filter((_: number, idx: number) => idx % Math.ceil(sparkline7d.length / 28) === 0)
+            : sparkline7d;
+        return {
+          rwaId: String(row?.id ?? row?.rwa_id ?? ""),
+          symbol: String(row?.symbol ?? "").toUpperCase(),
+          name: String(row?.name ?? ""),
+          assetClass: String(row?.asset_type ?? row?.asset_class ?? row?.category ?? "stock").toLowerCase(),
+          image: typeof row?.image === "string" ? row.image : typeof row?.image?.small === "string" ? row.image.small : null,
+          currentPriceUsd: toNullableNum(tmd?.current_price ?? row?.current_price ?? row?.price_usd),
+          marketCapUsd: toNullableNum(tmd?.market_cap ?? row?.market_cap),
+          volume24hUsd: toNullableNum(tmd?.total_volume ?? tmd?.volume_24h ?? row?.total_volume ?? row?.volume_24h),
+          priceChange24hPct: toNullableNum(
+            tmd?.price_change_percentage_24h ??
+              tmd?.price_change_percentage_24h_in_currency ??
+              row?.price_change_percentage_24h
+          ),
+          priceChange7dPct: toNullableNum(
+            tmd?.price_change_percentage_7d_in_currency ??
+              tmd?.price_change_percentage_7d ??
+              row?.price_change_percentage_7d_in_currency
+          ),
+          priceChange30dPct: toNullableNum(
+            tmd?.price_change_percentage_30d_in_currency ??
+              tmd?.price_change_percentage_30d ??
+              row?.price_change_percentage_30d_in_currency
+          ),
+          sparkline7d: compactSpark,
+        };
+      })
       .filter((r) => Boolean(r.rwaId && r.symbol));
   }
 
