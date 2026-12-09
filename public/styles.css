@@ -3998,7 +3998,7 @@ button:disabled,
 /* === 2026 Solana Stock Trading Wrapped Stage === */
 .wrapped-stage-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -4023,7 +4023,7 @@ button:disabled,
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 9 / 16;
 }
 
 .wrapped-progress-track {
@@ -4075,5 +4075,192 @@ button:disabled,
 @media (max-width: 960px) {
   .wrapped-stage-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* === 2026 Wrapped Step-by-Step Pipeline Loader (Horizontal Desktop / Vertical Mobile) === */
+.wrapped-pipeline-card {
+  padding: 24px 22px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.wrapped-pipeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wrapped-pipeline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.wrapped-stepper {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0;
+  width: 100%;
+}
+
+.wrapped-step-item {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.wrapped-step-rail {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.wrapped-step-node {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 2px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
+}
+
+.wrapped-step-spinner {
+  display: none;
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  animation: wrapped-spin 0.85s linear infinite;
+}
+
+@keyframes wrapped-spin {
+  to { transform: rotate(360deg); }
+}
+
+.wrapped-step-item.is-active .wrapped-step-node {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  box-shadow: 0 0 0 4px rgba(245, 146, 51, 0.14);
+}
+
+.wrapped-step-item.is-active .wrapped-step-spinner {
+  display: block;
+}
+
+.wrapped-step-item.is-done .wrapped-step-node {
+  border-color: var(--positive);
+  background: var(--positive);
+  color: #08090c;
+}
+
+.wrapped-step-line {
+  flex: 1;
+  height: 3px;
+  margin: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  position: relative;
+  overflow: hidden;
+}
+
+.wrapped-step-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--positive), var(--accent));
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 420ms var(--ease-out);
+}
+
+.wrapped-step-line.is-filled::after {
+  transform: scaleX(1);
+}
+
+.wrapped-step-copy {
+  padding-right: 12px;
+}
+
+.wrapped-step-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.wrapped-step-item.is-pending .wrapped-step-title {
+  color: var(--muted);
+}
+
+.wrapped-step-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+@media (max-width: 768px) {
+  .wrapped-stepper {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .wrapped-step-item {
+    flex-direction: row;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .wrapped-step-rail {
+    width: 36px;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 0;
+    margin-right: 14px;
+    flex-shrink: 0;
+  }
+
+  .wrapped-step-line {
+    width: 3px;
+    height: auto;
+    min-height: 28px;
+    margin: 6px 0;
+  }
+
+  .wrapped-step-line::after {
+    transform-origin: top center;
+    transform: scaleY(0);
+  }
+
+  .wrapped-step-line.is-filled::after {
+    transform: scaleY(1);
+  }
+
+  .wrapped-step-copy {
+    padding: 4px 0 18px 0;
   }
 }
