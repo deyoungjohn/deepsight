@@ -1198,16 +1198,29 @@ async function renderBasisHeatmapPage() {
       weight: appState.treemapSizeBy === "volume" ? (it.effectiveVol || 0) : (it.effectiveMcap || 0),
     }));
 
-    const rects = computeSquarifiedTreemap(weighted, 1000, 580);
+    const isMobileViewport = typeof window !== "undefined" && window.innerWidth <= 720;
+    const canvasWrap = canvasEl.parentElement;
+    let virtW = 1000;
+    let virtH = 580;
+    if (isMobileViewport) {
+      const cnt = weighted.length;
+      virtW = 360;
+      virtH = cnt <= 8 ? 560 : cnt <= 22 ? 960 : cnt <= 35 ? 1260 : 1620;
+      if (canvasWrap) canvasWrap.style.height = `${virtH}px`;
+    } else if (canvasWrap) {
+      canvasWrap.style.height = "";
+    }
+
+    const rects = computeSquarifiedTreemap(weighted, virtW, virtH);
     canvasEl.innerHTML = rects
       .map((r) => {
         const it = r.item;
         const pct = getChangePct(it);
         const colors = getTileColors(pct);
         const pctLabel = `${pct >= 0 ? "+" : ""}${Number(pct || 0).toFixed(2)}%`;
-        const isLarge = r.areaPct >= 5.5;
-        const isMedium = r.areaPct >= 2.2;
-        const isTiny = r.widthPct < 9 || r.heightPct < 12;
+        const isLarge = isMobileViewport ? r.areaPct >= 7.0 : r.areaPct >= 5.5;
+        const isMedium = isMobileViewport ? r.areaPct >= 3.0 : r.areaPct >= 2.2;
+        const isTiny = isMobileViewport ? (r.widthPct < 26 || r.heightPct < 4.5) : (r.widthPct < 9 || r.heightPct < 12);
         const isTop3 = it.rank <= 3;
         const top3Border =
           it.rank === 1
@@ -1223,7 +1236,7 @@ async function renderBasisHeatmapPage() {
           : `<span class="tm-monogram">${it.symbol.slice(0, 2)}</span>`;
 
         const sparkHtml =
-          !isTiny && r.heightPct >= 17 && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2
+          !isTiny && r.heightPct >= (isMobileViewport ? 7.0 : 17) && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2
             ? renderSparklineSvg(it.sparkline7d, colors.stroke)
             : "";
 
