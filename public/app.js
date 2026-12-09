@@ -110,6 +110,7 @@ const appState = {
   parityTab: "parity",
   parityPoolsPage: 1,
   auditWallet: "",
+  wrappedWallet: "",
   canvasCtrl: null,
   embedRefreshTimer: null,
   embedDemoTicker: "NVDA",
@@ -843,25 +844,135 @@ function renderDocsPage() {
 
         <section class="section-card">
           <h2 class="section-title">HTTP Endpoints</h2>
-          <div class="data-table-wrap">
-            <table class="data-table">
-              <thead><tr><th>Endpoint</th><th>Category</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>GET /api/stocks/markets</code></td><td>Equities</td><td>Lists canonical Solana tokenized equities and ETFs.</td></tr>
-                <tr><td><code>GET /api/stocks/heatmap</code></td><td>Equities</td><td>Returns basis spread, off-hours drift, and smart-money bias across tracked tickers.</td></tr>
-                <tr><td><code>GET /api/stocks/:ticker</code></td><td>Forensics</td><td>Full 3-lens microstructure evaluation for a canonical ticker (e.g. NVDA, TSLA, SPY).</td></tr>
-                <tr><td><code>GET /api/stocks/rwa-quoted-pools</code></td><td>DeFi Radar</td><td>Discovers Solana DEX pools quoted directly in tokenized stocks.</td></tr>
-                <tr><td><code>GET /api/stocks/wallet/:address/audit</code></td><td>Audit</td><td>Audits a Solana wallet's equity positions, issuer concentration, and depeg warnings.</td></tr>
-                <tr><td><code>GET /api/actions/stock/:ticker</code></td><td>Blinks</td><td>Returns Solana Actions / Blinks metadata card for sharing live ticker insights on X.</td></tr>
-              </tbody>
-            </table>
-          </div>
+          ${renderExpandableTableHtml({
+            tableId: "api-docs",
+            columns: [
+              { label: "Endpoint" },
+              { label: "Category" },
+              { label: "Description", hideMobile: true },
+            ],
+            rows: [
+              { cells: ["<code>GET /api/stocks/markets</code>", "Equities", "Lists canonical Solana tokenized equities and ETFs."] },
+              { cells: ["<code>GET /api/stocks/heatmap</code>", "Equities", "Returns basis spread, off-hours drift, and smart-money bias across tracked tickers."] },
+              { cells: ["<code>GET /api/stocks/:ticker</code>", "Forensics", "Full 3-lens microstructure evaluation for a canonical ticker (e.g. NVDA, TSLA, SPY)."] },
+              { cells: ["<code>GET /api/stocks/rwa-quoted-pools</code>", "DeFi Radar", "Discovers Solana DEX pools quoted directly in tokenized stocks."] },
+              { cells: ["<code>GET /api/stocks/wallet/:address/audit</code>", "Audit", "Audits a Solana wallet's equity positions, issuer concentration, and depeg warnings."] },
+              { cells: ["<code>GET /api/actions/stock/:ticker</code>", "Blinks", "Returns Solana Actions / Blinks metadata card for sharing live ticker insights on X."] },
+            ],
+          })}
         </section>
       </main>
       ${renderPublicFooter()}
     </div>
   `;
 }
+
+
+/* ==========================================================================
+   OPENRAIL SMOOTH EXPANDABLE TABLE ROWS (Mobile Chevron + CSS Grid 0fr -> 1fr)
+   ========================================================================== */
+const EXPAND_CHEVRON_SVG = `<svg class="expand-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="m6 9 6 6 6-6"/></svg>`;
+
+function renderExpandableTableHtml({ tableId, columns, rows, emptyText = "No records found." }) {
+  const totalCols = columns.length + 1;
+  const thead = `<thead><tr>${columns
+    .map((c) => `<th scope="col" class="${c.hideMobile ? "col-hide-mobile" : ""}">${c.label}</th>`)
+    .join("")}<th scope="col" class="col-expand-mobile" aria-label="Details"></th></tr></thead>`;
+
+  if (!rows || rows.length === 0) {
+    return `<div class="data-table-wrap"><table class="data-table data-table-expandable" data-expand-table="${tableId}">${thead}<tbody><tr><td colspan="${totalCols}" class="muted">${emptyText}</td></tr></tbody></table></div>`;
+  }
+
+  const tbody = rows
+    .map((r, idx) => {
+      const rowKey = `${tableId}-r${idx}`;
+      const mainCells = columns
+        .map((c, ci) => `<td class="${c.hideMobile ? "col-hide-mobile" : ""}">${r.cells[ci] ?? ""}</td>`)
+        .join("");
+
+      const hiddenDetails = columns
+        .map((c, ci) => (c.hideMobile ? { label: c.detailLabel || c.label || "Action", value: r.cells[ci] ?? "" } : null))
+        .filter(Boolean);
+
+      const detailHtml = hiddenDetails
+        .map(
+          (d) => `<div class="expand-kv-item"><dt class="expand-kv-dt">${d.label}</dt><dd class="expand-kv-dd">${d.value}</dd></div>`
+        )
+        .join("");
+
+      return `
+        <tr class="expand-main-row" data-expand-row="${rowKey}">
+          ${mainCells}
+          <td class="col-expand-mobile">
+            <button type="button" class="expand-toggle-btn" data-expand-btn="${rowKey}" aria-expanded="false" aria-label="Show details">
+              ${EXPAND_CHEVRON_SVG}
+            </button>
+          </td>
+        </tr>
+        <tr class="expand-detail-row" data-expand-detail="${rowKey}" data-open="false">
+          <td colspan="${totalCols}" class="expand-td">
+            <div class="expand-shell" data-open="false">
+              <div class="expand-clip">
+                <div class="expand-body">
+                  <dl class="expand-kv-grid">${detailHtml}</dl>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  return `<div class="data-table-wrap"><table class="data-table data-table-expandable" data-expand-table="${tableId}">${thead}<tbody>${tbody}</tbody></table></div>`;
+}
+
+(function bindGlobalExpandableTables() {
+  if (typeof document === "undefined" || window.__dsExpandBound) return;
+  window.__dsExpandBound = true;
+  const toggleExpandRow = (rowKey) => {
+    const detailTr = document.querySelector(`tr[data-expand-detail="${rowKey}"]`);
+    const btn = document.querySelector(`button[data-expand-btn="${rowKey}"]`);
+    if (!detailTr || !btn) return;
+    const shell = detailTr.querySelector(".expand-shell");
+    const chev = btn.querySelector(".expand-chevron");
+    if (!shell) return;
+    const isCurrentlyOpen = detailTr.getAttribute("data-open") === "true";
+    if (!isCurrentlyOpen) {
+      detailTr.setAttribute("data-ever-opened", "true");
+      shell.setAttribute("data-open", "false");
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          detailTr.setAttribute("data-open", "true");
+          shell.setAttribute("data-open", "true");
+          btn.setAttribute("aria-expanded", "true");
+          btn.setAttribute("aria-label", "Hide details");
+          if (chev) chev.setAttribute("data-open", "true");
+        })
+      );
+    } else {
+      detailTr.setAttribute("data-open", "false");
+      shell.setAttribute("data-open", "false");
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", "Show details");
+      if (chev) chev.setAttribute("data-open", "false");
+    }
+  };
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.("button[data-expand-btn]");
+    if (btn) {
+      ev.stopPropagation();
+      toggleExpandRow(btn.getAttribute("data-expand-btn"));
+      return;
+    }
+    const tr = ev.target?.closest?.("tr[data-expand-row]");
+    if (tr && window.innerWidth <= 768) {
+      if (ev.target.closest("a,button,input,select,textarea,[role=button]")) return;
+      toggleExpandRow(tr.getAttribute("data-expand-row"));
+    }
+  });
+})();
 
 /* ==========================================================================
    SOLVERR FLOATING-CARD APPSHELL (Docked Sidebar + In-Place Smooth Collapse)
@@ -1038,6 +1149,7 @@ async function renderBasisHeatmapPage() {
           id: "treemap-size-tabs",
           ariaLabel: "Size treemap tiles by",
           size: "sm",
+          className: "lg-tabs-equal-2",
           value: appState.treemapSizeBy,
           options: [
             { value: "mcap", label: "Size: Market Cap" },
@@ -1442,6 +1554,7 @@ async function renderStockDetailPage(ticker) {
         id: "stock-lens-tabs",
         ariaLabel: "Equity Microstructure Lenses",
         size: "md",
+        overflow: true,
         value: "ghost",
         options: [
           { value: "ghost", label: "1. Smart-Money Graph" },
@@ -1495,29 +1608,35 @@ async function renderStockDetailPage(ticker) {
           <p class="section-desc">Live parity across competing Solana SPL wrappers for ${ev.underlyingSymbol}.</p>
         </div>
       </div>
-      <div class="data-table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Wrapper</th><th>Issuer</th><th>Price</th><th>Spread vs Cheapest</th><th>24h Volume</th><th>DEX Reserve</th><th>Primary Venue</th></tr></thead>
-          <tbody>
-            ${ev.wrappers
-              .map((w) => {
-                const spreadBps = cheapestPrice > 0 ? Math.round(((w.priceUsd - cheapestPrice) / cheapestPrice) * 10_000) : 0;
-                const reserve = w.topPools.reduce((a, p) => a + p.reserveUsd, 0);
-                const primaryDex = w.topPools[0]?.dexId || "solana";
-                return `<tr>
-                  <td><strong>${w.tokenSymbol}</strong></td>
-                  <td>${w.issuer}</td>
-                  <td>${fmtPrice(w.priceUsd)}</td>
-                  <td style="color:${spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)"};font-weight:700;">${spreadBps === 0 ? "Cheapest" : `+${spreadBps} bps`}</td>
-                  <td>${fmtUsd(w.volume24hUsd)}</td>
-                  <td>${fmtUsd(reserve)}</td>
-                  <td><span class="kpi-chip chip-amber">${primaryDex}</span></td>
-                </tr>`;
-              })
-              .join("")}
-          </tbody>
-        </table>
-      </div>
+      ${renderExpandableTableHtml({
+        tableId: "wrapper-comparison",
+        columns: [
+          { label: "Wrapper" },
+          { label: "Issuer", hideMobile: true },
+          { label: "Price" },
+          { label: "Spread" },
+          { label: "24h Volume", hideMobile: true },
+          { label: "DEX Reserve", hideMobile: true },
+          { label: "Primary Venue", hideMobile: true },
+        ],
+        rows: ev.wrappers.map((w) => {
+          const spreadBps = cheapestPrice > 0 ? Math.round(((w.priceUsd - cheapestPrice) / cheapestPrice) * 10_000) : 0;
+          const reserve = w.topPools.reduce((a, p) => a + p.reserveUsd, 0);
+          const primaryDex = w.topPools[0]?.dexId || "solana";
+          const spreadColor = spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)";
+          return {
+            cells: [
+              `<strong>${w.tokenSymbol}</strong>`,
+              w.issuer,
+              fmtPrice(w.priceUsd),
+              `<span style="color:${spreadColor};font-weight:700;">${spreadBps === 0 ? "Cheapest" : `+${spreadBps} bps`}</span>`,
+              fmtUsd(w.volume24hUsd),
+              fmtUsd(reserve),
+              `<span class="kpi-chip chip-amber">${primaryDex}</span>`,
+            ],
+          };
+        }),
+      })}
     </section>
 
     ${
@@ -1548,31 +1667,37 @@ async function renderStockDetailPage(ticker) {
       tickersPage = Math.min(tickersPage, totalPages);
       const slice = rwaTickersList.slice((tickersPage - 1) * TICKERS_PAGE_SIZE, tickersPage * TICKERS_PAGE_SIZE);
       slot.innerHTML = `
-        <div class="data-table-wrap">
-          <table class="data-table">
-            <thead><tr><th>Venue</th><th>Pair</th><th>Last Price</th><th>24h Volume</th><th>Status</th></tr></thead>
-            <tbody>
-              ${slice
-                .map((t) => {
-                  const badgeCls = t.isAnomaly ? "chip-danger" : t.isStale ? "chip-amber" : "chip-positive";
-                  const badgeTxt = t.isAnomaly ? "Anomaly" : t.isStale ? "Stale" : "Live";
-                  return `<tr>
-                    <td><strong>${t.market}</strong></td>
-                    <td>${[t.base, t.target].map((sym) => {
-                      const v = String(sym || "").trim();
-                      return (/^0x[0-9a-f]{20,}$/i.test(v) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(v))
-                        ? `${v.slice(0, 6)}…${v.slice(-4)}`
-                        : v;
-                    }).join(" / ")}</td>
-                    <td>${fmtPrice(t.lastUsd)}</td>
-                    <td>${fmtUsd(t.volumeUsd)}</td>
-                    <td><span class="kpi-chip ${badgeCls}">${badgeTxt}</span></td>
-                  </tr>`;
-                })
-                .join("")}
-            </tbody>
-          </table>
-        </div>
+        ${renderExpandableTableHtml({
+          tableId: `rwa-venues-p${tickersPage}`,
+          columns: [
+            { label: "Venue" },
+            { label: "Pair", hideMobile: true },
+            { label: "Last Price" },
+            { label: "24h Volume" },
+            { label: "Status", hideMobile: true },
+          ],
+          rows: slice.map((t) => {
+            const badgeCls = t.isAnomaly ? "chip-danger" : t.isStale ? "chip-amber" : "chip-positive";
+            const badgeTxt = t.isAnomaly ? "Anomaly" : t.isStale ? "Stale" : "Live";
+            const pairStr = [t.base, t.target]
+              .map((sym) => {
+                const v = String(sym || "").trim();
+                return /^0x[0-9a-f]{20,}$/i.test(v) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(v)
+                  ? `${v.slice(0, 6)}…${v.slice(-4)}`
+                  : v;
+              })
+              .join(" / ");
+            return {
+              cells: [
+                `<strong>${t.market}</strong>`,
+                pairStr,
+                fmtPrice(t.lastUsd),
+                fmtUsd(t.volumeUsd),
+                `<span class="kpi-chip ${badgeCls}">${badgeTxt}</span>`,
+              ],
+            };
+          }),
+        })}
         ${
           totalPages > 1
             ? `<div style="margin-top:12px;display:flex;justify-content:center;">${renderBeuiPaginationHtml({
@@ -1735,6 +1860,7 @@ async function renderSessionXrayPage() {
           id: "session-ticker-tabs",
           ariaLabel: "Select starter equity ticker",
           size: "sm",
+          overflow: true,
           value: STARTER_TICKERS.includes(currentTicker) ? currentTicker : "",
           options: STARTER_TICKERS.map((t) => ({ value: t, label: t })),
         })}
@@ -1849,27 +1975,34 @@ async function renderSessionXrayPage() {
         const rows = trades.slice(start, start + TABLE_PAGE_SIZE);
 
         slot.innerHTML = `
-          <div class="data-table-wrap">
-            <table class="data-table">
-              <thead><tr><th>Session</th><th>Wrapper</th><th>Side</th><th>Size</th><th>Wallet</th><th>PnL Cohort</th></tr></thead>
-              <tbody>
-                ${rows
-                  .map((tr) => {
-                    const shortW = tr.txFromAddress ? `${tr.txFromAddress.slice(0, 4)}...${tr.txFromAddress.slice(-4)}` : "N/A";
-                    const tier = tr.walletPnl?.tier || "RETAIL";
-                    return `<tr>
-                      <td>${SESSION_LABELS[tr.session] || tr.session}</td>
-                      <td><strong>${tr.wrapperSymbol}</strong></td>
-                      <td style="color:${tr.kind.toLowerCase() === "buy" ? "var(--positive)" : "var(--danger)"};font-weight:700;">${tr.kind.toUpperCase()}</td>
-                      <td>${fmtUsd(tr.volumeInUsd)}</td>
-                      <td><code>${shortW}</code></td>
-                      <td><span class="kpi-chip ${tier === "SMART_MONEY" ? "chip-amber" : tier === "PROFITABLE" ? "chip-positive" : "chip-shadow"}">${tier.replace("_", " ")}</span></td>
-                    </tr>`;
-                  })
-                  .join("") || `<tr><td colspan="6" class="muted">No recent swaps indexed for ${ev.underlyingSymbol}.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
+          ${renderExpandableTableHtml({
+            tableId: `session-tape-p${appState.sessionTapePage}`,
+            emptyText: `No recent swaps indexed for ${ev.underlyingSymbol}.`,
+            columns: [
+              { label: "Session", hideMobile: true },
+              { label: "Wrapper" },
+              { label: "Side" },
+              { label: "Size" },
+              { label: "Wallet", hideMobile: true },
+              { label: "PnL Cohort", hideMobile: true },
+            ],
+            rows: rows.map((tr) => {
+              const shortW = tr.txFromAddress ? `${tr.txFromAddress.slice(0, 4)}...${tr.txFromAddress.slice(-4)}` : "N/A";
+              const tier = tr.walletPnl?.tier || "RETAIL";
+              const sideColor = tr.kind.toLowerCase() === "buy" ? "var(--positive)" : "var(--danger)";
+              const tierCls = tier === "SMART_MONEY" ? "chip-amber" : tier === "PROFITABLE" ? "chip-positive" : "chip-shadow";
+              return {
+                cells: [
+                  SESSION_LABELS[tr.session] || tr.session,
+                  `<strong>${tr.wrapperSymbol}</strong>`,
+                  `<span style="color:${sideColor};font-weight:700;">${tr.kind.toUpperCase()}</span>`,
+                  fmtUsd(tr.volumeInUsd),
+                  `<code>${shortW}</code>`,
+                  `<span class="kpi-chip ${tierCls}">${tier.replace("_", " ")}</span>`,
+                ],
+              };
+            }),
+          })}
           ${renderBeuiPaginationHtml({
             id: "session-tape-pagination",
             page: appState.sessionTapePage,
@@ -1948,6 +2081,7 @@ async function renderParityRadarPage() {
         id: "parity-radar-view-tabs",
         ariaLabel: "Switch between Cross-Issuer Parity Monitor and Stock-Quoted DeFi Pools",
         size: "lg",
+        overflow: true,
         value: activeTab,
         options: [
           { value: "parity", label: `Cross-Issuer Parity Monitor (${stocks.length})` },
@@ -1970,25 +2104,27 @@ async function renderParityRadarPage() {
     const pageRows = pools.slice(start, start + TABLE_PAGE_SIZE);
 
     slot.innerHTML = `
-      <div class="data-table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Pool Pair</th><th>DEX</th><th>Quote Equity</th><th>Reserve</th><th>24h Volume</th><th>24h Change</th></tr></thead>
-          <tbody>
-            ${pageRows
-              .map(
-                (p) => `<tr>
-                  <td><strong>${p.name}</strong></td>
-                  <td><span class="kpi-chip chip-amber">${p.dexId}</span></td>
-                  <td><strong>${p.quoteSymbol}</strong></td>
-                  <td>${fmtUsd(p.reserveUsd)}</td>
-                  <td>${fmtUsd(p.volume24hUsd)}</td>
-                  <td style="color:${p.priceChange24hPct >= 0 ? "var(--positive)" : "var(--danger)"};font-weight:700;">${p.priceChange24hPct >= 0 ? "+" : ""}${p.priceChange24hPct.toFixed(2)}%</td>
-                </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </div>
+      ${renderExpandableTableHtml({
+        tableId: `parity-pools-p${appState.parityPoolsPage}`,
+        columns: [
+          { label: "Pool Pair" },
+          { label: "DEX", hideMobile: true },
+          { label: "Quote Equity", hideMobile: true },
+          { label: "Reserve" },
+          { label: "24h Volume", hideMobile: true },
+          { label: "24h Change" },
+        ],
+        rows: pageRows.map((p) => ({
+          cells: [
+            `<strong>${p.name}</strong>`,
+            `<span class="kpi-chip chip-amber">${p.dexId}</span>`,
+            `<strong>${p.quoteSymbol}</strong>`,
+            fmtUsd(p.reserveUsd),
+            fmtUsd(p.volume24hUsd),
+            `<span style="color:${p.priceChange24hPct >= 0 ? "var(--positive)" : "var(--danger)"};font-weight:700;">${p.priceChange24hPct >= 0 ? "+" : ""}${p.priceChange24hPct.toFixed(2)}%</span>`,
+          ],
+        })),
+      })}
       ${renderBeuiPaginationHtml({
         id: "parity-pools-pagination",
         page: appState.parityPoolsPage,
@@ -2028,27 +2164,29 @@ async function renderParityRadarPage() {
               <p class="section-desc">Live basis spreads and pre-close LP-drain status across competing Solana wrappers.</p>
             </div>
           </div>
-          <div class="data-table-wrap">
-            <table class="data-table">
-              <thead><tr><th>Ticker</th><th>Cheapest Wrapper</th><th>Richest Wrapper</th><th>Spread</th><th>Off-Hours Drift</th><th>Status</th><th></th></tr></thead>
-              <tbody>
-                ${stocks
-                  .slice(0, 10)
-                  .map(
-                    (s) => `<tr>
-                      <td><strong>${s.underlyingSymbol}</strong></td>
-                      <td>${s.lens3.parity.cheapestWrapper ? `${s.lens3.parity.cheapestWrapper.symbol} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A"}</td>
-                      <td>${s.lens3.parity.richestWrapper ? `${s.lens3.parity.richestWrapper.symbol} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A"}</td>
-                      <td style="font-weight:700;color:var(--accent-text);">${s.lens3.parity.maxSpreadBps} bps</td>
-                      <td>${fmtBps(s.lens3.parity.offHoursDriftBps)}</td>
-                      <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</td>
-                      <td><a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a></td>
-                    </tr>`
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
+          ${renderExpandableTableHtml({
+            tableId: "parity-monitor",
+            columns: [
+              { label: "Ticker" },
+              { label: "Cheapest Wrapper", hideMobile: true },
+              { label: "Richest Wrapper", hideMobile: true },
+              { label: "Spread" },
+              { label: "Off-Hours Drift", hideMobile: true },
+              { label: "Status" },
+              { label: "", detailLabel: "Terminal", hideMobile: true },
+            ],
+            rows: stocks.slice(0, 10).map((s) => ({
+              cells: [
+                `<strong>${s.underlyingSymbol}</strong>`,
+                s.lens3.parity.cheapestWrapper ? `${s.lens3.parity.cheapestWrapper.symbol} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A",
+                s.lens3.parity.richestWrapper ? `${s.lens3.parity.richestWrapper.symbol} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A",
+                `<span style="font-weight:700;color:var(--accent-text);">${s.lens3.parity.maxSpreadBps} bps</span>`,
+                fmtBps(s.lens3.parity.offHoursDriftBps),
+                `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</span>`,
+                `<a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
+              ],
+            })),
+          })}
         </section>
       `;
     }
@@ -2178,26 +2316,30 @@ async function renderWalletAuditPage() {
 
         <section class="section-card">
           <h2 class="section-title">Audited Equity Holdings (${audit.holdings.length})</h2>
-          <div class="data-table-wrap">
-            <table class="data-table">
-              <thead><tr><th>Wrapper</th><th>Issuer</th><th>Value</th><th>Wrapper Spread</th><th>Off-Hours Drift</th><th>Status / Warning</th><th></th></tr></thead>
-              <tbody>
-                ${audit.holdings
-                  .map(
-                    (h) => `<tr>
-                      <td><strong>${h.tokenSymbol}</strong> (${h.underlyingSymbol})</td>
-                      <td>${h.issuer}</td>
-                      <td>${fmtUsd(h.valueUsd)}</td>
-                      <td>${h.wrapperSpreadBps} bps</td>
-                      <td>${fmtBps(h.offHoursDriftBps)}</td>
-                      <td>${h.warning ? `<span style="color:var(--danger);font-weight:600;">${h.warning}</span>` : `<span class="kpi-chip chip-positive">NORMAL</span>`}</td>
-                      <td><a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect</a></td>
-                    </tr>`
-                  )
-                  .join("") || `<tr><td colspan="7" class="muted">No tracked Solana tokenized stocks found in this wallet.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
+          ${renderExpandableTableHtml({
+            tableId: "wallet-holdings",
+            emptyText: "No tracked Solana tokenized stocks found in this wallet.",
+            columns: [
+              { label: "Wrapper" },
+              { label: "Issuer", hideMobile: true },
+              { label: "Value" },
+              { label: "Wrapper Spread" },
+              { label: "Off-Hours Drift", hideMobile: true },
+              { label: "Status / Warning", hideMobile: true },
+              { label: "", detailLabel: "Terminal", hideMobile: true },
+            ],
+            rows: audit.holdings.map((h) => ({
+              cells: [
+                `<strong>${h.tokenSymbol}</strong> (${h.underlyingSymbol})`,
+                h.issuer,
+                fmtUsd(h.valueUsd),
+                `${h.wrapperSpreadBps} bps`,
+                fmtBps(h.offHoursDriftBps),
+                h.warning ? `<span style="color:var(--danger);font-weight:600;">${h.warning}</span>` : `<span class="kpi-chip chip-positive">NORMAL</span>`,
+                `<a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
+              ],
+            })),
+          })}
         </section>
       `;
     } catch (err) {
@@ -2372,7 +2514,7 @@ async function renderWrapped2026Page() {
   const paramWallet = params.get("wallet") || "";
   const initialWallet =
     paramWallet ||
-    (appState.lastWrappedKey && appState.lastWrappedKey !== "demo" ? appState.lastWrappedKey : appState.auditWallet || "");
+    (appState.lastWrappedKey && appState.lastWrappedKey !== "demo" ? appState.lastWrappedKey : appState.wrappedWallet || "");
 
   const html = `
     <div class="page-header-card">
@@ -2663,7 +2805,7 @@ async function renderWrapped2026Page() {
     onQueryChange: () => syncWrappedValidation(),
     onSubmitRaw: (val) => {
       if (!syncWrappedValidation()) return;
-      appState.auditWallet = val;
+      appState.wrappedWallet = val;
       loadWrapped(val);
     },
   });
@@ -2689,7 +2831,7 @@ async function renderWrapped2026Page() {
             wInput.value = session.address;
             wInput.dispatchEvent(new Event("input", { bubbles: true }));
           }
-          appState.auditWallet = session.address;
+          appState.wrappedWallet = session.address;
           loadWrapped(session.address);
         }
       },
@@ -2832,6 +2974,7 @@ async function renderEmbedWidgetPage() {
               id: "embed-demo-ticker-tabs",
               ariaLabel: "Choose featured ticker for embed preview",
               size: "sm",
+              overflow: true,
               value: DEMO_TICKERS.includes(appState.embedDemoTicker) ? appState.embedDemoTicker : "",
               options: DEMO_TICKERS.map((t) => ({ value: t, label: t })),
             })}
