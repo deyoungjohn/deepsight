@@ -1324,140 +1324,188 @@ async function renderStockDetailPage(ticker) {
    ========================================================================== */
 
 async function renderSessionXrayPage() {
-  renderAppShell("/app/session-xray", renderSessionXraySkeleton());
-  const ev = await fetchStock(appState.sessionTicker);
-  const maxSessionVol = Math.max(1, ...ev.lens2.sessions.map((s) => s.volumeUsd));
+  const STARTER_TICKERS = ["NVDA", "TSLA", "AAPL", "SPY", "QQQ", "COIN", "MSTR", "MSFT", "META", "GOOGL"];
+  const currentTicker = (appState.sessionTicker || "NVDA").toUpperCase();
 
-  const html = `
+  const shellHtml = `
     <div class="page-header-card">
       <div>
         <h1 class="page-header-title">24/7 Equity Session X-Ray</h1>
         <p class="page-header-desc">Buy/sell flow attribution across U.S. RTH, After-Hours, Asia Overnight, Europe Pre-Market, and Weekend sessions.</p>
       </div>
-      <div class="page-header-actions">
+      <div class="page-header-actions" style="flex-wrap:wrap;gap:10px;justify-content:flex-end;">
         ${renderGlassTabsHtml({
           id: "session-ticker-tabs",
-          ariaLabel: "Select equity ticker",
+          ariaLabel: "Select starter equity ticker",
           size: "sm",
-          value: appState.sessionTicker,
-          options: ["NVDA", "TSLA", "AAPL", "SPY", "QQQ", "COIN", "MSTR", "MSFT", "META", "GOOGL"].map((t) => ({ value: t, label: t })),
+          value: STARTER_TICKERS.includes(currentTicker) ? currentTicker : "",
+          options: STARTER_TICKERS.map((t) => ({ value: t, label: t })),
         })}
       </div>
     </div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Off-Hours Share</span><span class="kpi-chip chip-amber">24/7</span></div>
-        <div class="kpi-value">${ev.lens2.offHoursVolumeSharePct}%</div>
-        <div class="kpi-sub">Traded outside 09:30–16:00 ET</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Sampled Volume</span><span class="kpi-chip chip-positive">Tape</span></div>
-        <div class="kpi-value">${fmtUsd(ev.lens2.totalVolumeUsd)}</div>
-        <div class="kpi-sub">${ev.lens2.totalTradeCount} equity swaps classified</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Anomalous Share</span><span class="kpi-chip chip-danger">Arb / Wash</span></div>
-        <div class="kpi-value">${ev.lens2.anomalousVolumePct}%</div>
-        <div class="kpi-sub">${ev.lens2.anomalousTradeCount} flagged swaps</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Smart-Money Bias</span><span class="kpi-chip chip-shadow">PnL</span></div>
-        <div class="kpi-value">${ev.lens1.convictionBias}</div>
-        <div class="kpi-sub">Net ${ev.lens1.smartMoneyNetFlowUsd >= 0 ? "+" : "-"}${fmtUsd(Math.abs(ev.lens1.smartMoneyNetFlowUsd))}</div>
-      </div>
+    <section class="section-card" style="padding:14px 18px;">
+      ${renderGlassSearchHtml({
+        id: "session-xray-search-form",
+        inputId: "session-xray-search-input",
+        value: STARTER_TICKERS.includes(currentTicker) ? "" : currentTicker,
+        placeholder: "Search any tokenized stock ticker on Solana (e.g. PLTR, HOOD, AMZN, NVDA)...",
+        ariaLabel: "Search any tokenized stock for 24/7 Session X-Ray",
+        submitLabel: "X-Ray Ticker",
+      })}
+    </section>
+
+    <div id="session-xray-body" style="min-height:620px;display:flex;flex-direction:column;gap:16px;">
+      ${renderSessionXraySkeleton()}
     </div>
-
-    <section class="section-card">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">${ev.underlyingSymbol} Session Buy / Sell Imbalance</h2>
-          <p class="section-desc">Green = buy volume, crimson = sell volume, scaled relative to peak session turnover.</p>
-        </div>
-        <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" data-link class="pill-btn">Open ${ev.underlyingSymbol} Graph ↗</a>
-      </div>
-      <div class="session-bars-stack">
-        ${ev.lens2.sessions
-          .map((s) => {
-            const widthPct = Math.max(4, Math.round((s.volumeUsd / maxSessionVol) * 100));
-            const buyPct = s.buySharePct;
-            return `
-            <div class="session-row">
-              <span class="session-row-label">${SESSION_LABELS[s.session] || s.session}</span>
-              <div class="session-bar-track">
-                <div style="width:${widthPct}%;display:flex;height:100%;">
-                  <div class="session-bar-buy" style="width:${buyPct}%"></div>
-                  <div class="session-bar-sell" style="width:${(100 - buyPct).toFixed(1)}%"></div>
-                </div>
-              </div>
-              <span class="session-row-val" style="color:${s.netFlowUsd >= 0 ? "var(--positive)" : "var(--danger)"};">
-                ${s.netFlowUsd >= 0 ? "+" : "-"}${fmtUsd(Math.abs(s.netFlowUsd))}
-              </span>
-            </div>`;
-          })
-          .join("")}
-      </div>
-    </section>
-
-    <section class="section-card">
-      <h2 class="section-title">Enriched Equity Tape (${ev.lens2.recentEnrichedTrades.length})</h2>
-      <div id="session-tape-slot"></div>
-    </section>
   `;
 
-  renderAppShell("/app/session-xray", html);
+  renderAppShell("/app/session-xray", shellHtml);
 
-  bindGlassTabs(rootEl, "session-ticker-tabs", (nextTicker) => {
-    appState.sessionTicker = nextTicker;
+  let activeLoadId = 0;
+  const loadTickerIntoBody = async (ticker) => {
+    const clean = String(ticker || "NVDA").trim().toUpperCase();
+    if (!clean) return;
+    appState.sessionTicker = clean;
     appState.sessionTapePage = 1;
-    renderSessionXrayPage();
-  });
+    const myLoadId = ++activeLoadId;
 
-  const trades = ev.lens2.recentEnrichedTrades || [];
-  const renderTapePage = () => {
-    const slot = document.getElementById("session-tape-slot");
-    if (!slot) return;
-    const totalPages = Math.max(1, Math.ceil(trades.length / TABLE_PAGE_SIZE));
-    appState.sessionTapePage = Math.min(totalPages, Math.max(1, appState.sessionTapePage));
-    const start = (appState.sessionTapePage - 1) * TABLE_PAGE_SIZE;
-    const rows = trades.slice(start, start + TABLE_PAGE_SIZE);
+    const bodySlot = document.getElementById("session-xray-body");
+    if (!bodySlot) return;
+    bodySlot.style.opacity = "0.55";
 
-    slot.innerHTML = `
-      <div class="data-table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Session</th><th>Wrapper</th><th>Side</th><th>Size</th><th>Wallet</th><th>PnL Cohort</th></tr></thead>
-          <tbody>
-            ${rows
-              .map((tr) => {
-                const shortW = tr.txFromAddress ? `${tr.txFromAddress.slice(0, 4)}...${tr.txFromAddress.slice(-4)}` : "N/A";
-                const tier = tr.walletPnl?.tier || "RETAIL";
-                return `<tr>
-                  <td>${SESSION_LABELS[tr.session] || tr.session}</td>
-                  <td><strong>${tr.wrapperSymbol}</strong></td>
-                  <td style="color:${tr.kind.toLowerCase() === "buy" ? "var(--positive)" : "var(--danger)"};font-weight:700;">${tr.kind.toUpperCase()}</td>
-                  <td>${fmtUsd(tr.volumeInUsd)}</td>
-                  <td><code>${shortW}</code></td>
-                  <td><span class="kpi-chip ${tier === "SMART_MONEY" ? "chip-amber" : tier === "PROFITABLE" ? "chip-positive" : "chip-shadow"}">${tier.replace("_", " ")}</span></td>
-                </tr>`;
+    try {
+      const ev = await fetchStock(clean);
+      if (myLoadId !== activeLoadId) return;
+      const maxSessionVol = Math.max(1, ...ev.lens2.sessions.map((s) => s.volumeUsd));
+
+      bodySlot.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Off-Hours Share</span><span class="kpi-chip chip-amber">24/7</span></div>
+            <div class="kpi-value">${ev.lens2.offHoursVolumeSharePct}%</div>
+            <div class="kpi-sub">Traded outside 09:30–16:00 ET</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Sampled Volume</span><span class="kpi-chip chip-positive">Tape</span></div>
+            <div class="kpi-value">${fmtUsd(ev.lens2.totalVolumeUsd)}</div>
+            <div class="kpi-sub">${ev.lens2.totalTradeCount} equity swaps classified</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Anomalous Share</span><span class="kpi-chip chip-danger">Arb / Wash</span></div>
+            <div class="kpi-value">${ev.lens2.anomalousVolumePct}%</div>
+            <div class="kpi-sub">${ev.lens2.anomalousTradeCount} flagged swaps</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Smart-Money Bias</span><span class="kpi-chip chip-shadow">PnL</span></div>
+            <div class="kpi-value">${ev.lens1.convictionBias}</div>
+            <div class="kpi-sub">Net ${ev.lens1.smartMoneyNetFlowUsd >= 0 ? "+" : "-"}${fmtUsd(Math.abs(ev.lens1.smartMoneyNetFlowUsd))}</div>
+          </div>
+        </div>
+
+        <section class="section-card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">${ev.underlyingSymbol} Session Buy / Sell Imbalance</h2>
+              <p class="section-desc">Green = buy volume, crimson = sell volume, scaled relative to peak session turnover.</p>
+            </div>
+            <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" data-link class="pill-btn">Open ${ev.underlyingSymbol} Graph</a>
+          </div>
+          <div class="session-bars-stack">
+            ${ev.lens2.sessions
+              .map((s) => {
+                const widthPct = Math.max(4, Math.round((s.volumeUsd / maxSessionVol) * 100));
+                const buyPct = s.buySharePct;
+                return `
+                <div class="session-row">
+                  <span class="session-row-label">${SESSION_LABELS[s.session] || s.session}</span>
+                  <div class="session-bar-track">
+                    <div style="width:${widthPct}%;display:flex;height:100%;">
+                      <div class="session-bar-buy" style="width:${buyPct}%"></div>
+                      <div class="session-bar-sell" style="width:${(100 - buyPct).toFixed(1)}%"></div>
+                    </div>
+                  </div>
+                  <span class="session-row-val" style="color:${s.netFlowUsd >= 0 ? "var(--positive)" : "var(--danger)"};">
+                    ${s.netFlowUsd >= 0 ? "+" : "-"}${fmtUsd(Math.abs(s.netFlowUsd))}
+                  </span>
+                </div>`;
               })
               .join("")}
-          </tbody>
-        </table>
-      </div>
-      ${renderBeuiPaginationHtml({
-        id: "session-tape-pagination",
-        page: appState.sessionTapePage,
-        totalPages,
-        totalItems: trades.length,
-        pageSize: TABLE_PAGE_SIZE,
-      })}
-    `;
-    bindBeuiPagination(slot, "session-tape-pagination", (p) => {
-      appState.sessionTapePage = p;
+          </div>
+        </section>
+
+        <section class="section-card">
+          <h2 class="section-title">Enriched Equity Tape (${ev.lens2.recentEnrichedTrades.length})</h2>
+          <div id="session-tape-slot"></div>
+        </section>
+      `;
+      bodySlot.style.opacity = "1";
+
+      const trades = ev.lens2.recentEnrichedTrades || [];
+      const renderTapePage = () => {
+        const slot = document.getElementById("session-tape-slot");
+        if (!slot) return;
+        const totalPages = Math.max(1, Math.ceil(trades.length / TABLE_PAGE_SIZE));
+        appState.sessionTapePage = Math.min(totalPages, Math.max(1, appState.sessionTapePage));
+        const start = (appState.sessionTapePage - 1) * TABLE_PAGE_SIZE;
+        const rows = trades.slice(start, start + TABLE_PAGE_SIZE);
+
+        slot.innerHTML = `
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Session</th><th>Wrapper</th><th>Side</th><th>Size</th><th>Wallet</th><th>PnL Cohort</th></tr></thead>
+              <tbody>
+                ${rows
+                  .map((tr) => {
+                    const shortW = tr.txFromAddress ? `${tr.txFromAddress.slice(0, 4)}...${tr.txFromAddress.slice(-4)}` : "N/A";
+                    const tier = tr.walletPnl?.tier || "RETAIL";
+                    return `<tr>
+                      <td>${SESSION_LABELS[tr.session] || tr.session}</td>
+                      <td><strong>${tr.wrapperSymbol}</strong></td>
+                      <td style="color:${tr.kind.toLowerCase() === "buy" ? "var(--positive)" : "var(--danger)"};font-weight:700;">${tr.kind.toUpperCase()}</td>
+                      <td>${fmtUsd(tr.volumeInUsd)}</td>
+                      <td><code>${shortW}</code></td>
+                      <td><span class="kpi-chip ${tier === "SMART_MONEY" ? "chip-amber" : tier === "PROFITABLE" ? "chip-positive" : "chip-shadow"}">${tier.replace("_", " ")}</span></td>
+                    </tr>`;
+                  })
+                  .join("") || `<tr><td colspan="6" class="muted">No recent swaps indexed for ${ev.underlyingSymbol}.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          ${renderBeuiPaginationHtml({
+            id: "session-tape-pagination",
+            page: appState.sessionTapePage,
+            totalPages,
+            totalItems: trades.length,
+            pageSize: TABLE_PAGE_SIZE,
+          })}
+        `;
+        bindBeuiPagination(slot, "session-tape-pagination", (p) => {
+          appState.sessionTapePage = p;
+          renderTapePage();
+        });
+      };
       renderTapePage();
-    });
+    } catch (err) {
+      if (myLoadId !== activeLoadId) return;
+      bodySlot.style.opacity = "1";
+      bodySlot.innerHTML = `<section class="section-card"><p class="muted">Could not load 24/7 session data for <strong>${clean}</strong>: ${err.message}</p></section>`;
+    }
   };
-  renderTapePage();
+
+  bindGlassTabs(rootEl, "session-ticker-tabs", (nextTicker) => {
+    const input = document.getElementById("session-xray-search-input");
+    if (input) input.value = "";
+    loadTickerIntoBody(nextTicker);
+  });
+
+  document.getElementById("session-xray-search-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = document.getElementById("session-xray-search-input")?.value.trim();
+    if (val) loadTickerIntoBody(val);
+  });
+
+  await loadTickerIntoBody(currentTicker);
 }
 
 /* ==========================================================================

@@ -25,11 +25,42 @@ import type {
 const LARGE_TRADE_USD_THRESHOLD = 250;
 const MAX_WALLET_PNL_LOOKUPS_PER_TICKER = 10;
 
-function isPlaceholderAddress(addr: string): boolean {
+export const EXCLUDED_INFRA_BOT_WALLETS = new Set<string>([
+  "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa", // High-frequency Solana MEV/arb router ($3B+ distorted PnL)
+]);
+
+export const MAX_PLAUSIBLE_TRADER_PNL_USD = 250_000_000;
+
+export function isPlaceholderAddress(addr: string): boolean {
   if (!addr) return true;
   if (/1{8,}/.test(addr)) return true;
   if (/^(Retail888|Retail999)/i.test(addr)) return true;
   return false;
+}
+
+export function isExcludedInfraWallet(addr: string, realizedPnlUsd = 0): boolean {
+  if (!addr || isPlaceholderAddress(addr)) return true;
+  if (EXCLUDED_INFRA_BOT_WALLETS.has(addr)) return true;
+  if (Math.abs(realizedPnlUsd) > MAX_PLAUSIBLE_TRADER_PNL_USD) return true;
+  return false;
+}
+
+export function selectBestLivePool(
+  pools: StockWrapperToken["topPools"],
+  refAnchor: number
+): StockWrapperToken["topPools"][number] | null {
+  const validPools = pools
+    .filter((p) => {
+      if (!Number.isFinite(p.priceUsd) || p.priceUsd <= 0) return false;
+      if (!Number.isFinite(p.reserveUsd) || p.reserveUsd < 25_000) return false;
+      if (!Number.isFinite(p.volume24hUsd) || p.volume24hUsd < 1_000) return false;
+      if (refAnchor > 0 && (p.priceUsd < refAnchor * 0.85 || p.priceUsd > refAnchor * 1.15)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.volume24hUsd - a.volume24hUsd || b.reserveUsd - a.reserveUsd);
+  return validPools[0] ?? null;
 }
 
 
@@ -407,16 +438,7 @@ export class StockForensicsService {
         // Prefer the deepest live Solana DEX pool price (guarding against illiquid/outlier pools)
         // so cross-issuer parity reflects real onchain Solana spreads rather than identical RWA oracle prices.
         const refAnchor = wrapper.priceUsd > 0 ? wrapper.priceUsd : (canonicalRwaPriceUsd ?? 0);
-        const validPools = pools
-          .filter((p) => {
-            if (p.priceUsd <= 0 || p.reserveUsd < 25_000 || p.volume24hUsd < 1_000) return false;
-            if (refAnchor > 0 && (p.priceUsd < refAnchor * 0.85 || p.priceUsd > refAnchor * 1.15)) {
-              return false;
-            }
-            return true;
-          })
-          .sort((a, b) => b.volume24hUsd - a.volume24hUsd || b.reserveUsd - a.reserveUsd);
-        const bestLivePool = validPools[0];
+        const bestLivePool = selectBestLivePool(pools, refAnchor);
         if (bestLivePool && bestLivePool.priceUsd > 0) {
           wrapper.priceUsd = bestLivePool.priceUsd;
         }
@@ -484,17 +506,21 @@ export class StockForensicsService {
         .filter((t) => Boolean(t.address))
         .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd);
       for (const t of topTradersSorted) {
+        if (isExcludedInfraWallet(t.address, t.realizedPnlUsd)) continue;
         if (candidateWallets.size >= MAX_WALLET_PNL_LOOKUPS_PER_TICKER) break;
         candidateWallets.add(t.address);
       }
 
       const walletPnlMap = new Map<string, WalletPnlSummary>();
       for (const addr of candidateWallets) {
+        if (isExcludedInfraWallet(addr)) continue;
         try {
           const pnl = await this.pnlCache.getOrSet(`pnl:${addr}`, () =>
             this.stockClient!.getWalletPnl(addr)
           );
-          walletPnlMap.set(addr, pnl);
+          if (!isExcludedInfraWallet(addr, pnl.totalRealizedPnlUsd)) {
+            walletPnlMap.set(addr, pnl);
+          }
         } catch (err) {
           errors.push(`wallet_pnl(${addr.slice(0, 6)}): ${(err as Error).message}`);
         }
