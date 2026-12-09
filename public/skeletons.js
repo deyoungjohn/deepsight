@@ -163,6 +163,12 @@ export function renderSessionXraySkeleton() {
           .map(() => `<div style="display:flex;gap:12px;align-items:center;">${sk("136px", "16px", 6)}${sk("100%", "24px", 999)}</div>`)
           .join("")}
       </section>
+      <section class="section-card" style="flex:1;">
+        ${sk("210px", "18px", 7)}
+        ${Array.from({ length: 8 })
+          .map(() => sk("100%", "38px", 10))
+          .join("")}
+      </section>
     </div>
   `;
 }
@@ -179,6 +185,12 @@ export function renderParityRadarSkeleton() {
       </div>
       <section class="section-card">
         ${sk("220px", "18px", 7)}
+        ${Array.from({ length: 8 })
+          .map(() => sk("100%", "38px", 10))
+          .join("")}
+      </section>
+      <section class="section-card" style="flex:1;">
+        ${sk("250px", "18px", 7)}
         ${Array.from({ length: 6 })
           .map(() => sk("100%", "38px", 10))
           .join("")}
@@ -192,9 +204,9 @@ export function renderWalletAuditSkeleton() {
   return `
     <div class="ds-sk-page" aria-busy="true" aria-label="Auditing Wallet Equities">
       ${kpiCardsSkeleton(4)}
-      <section class="section-card">
+      <section class="section-card" style="flex:1;">
         ${sk("210px", "18px", 7)}
-        ${Array.from({ length: 4 })
+        ${Array.from({ length: 9 })
           .map(() => sk("100%", "40px", 10))
           .join("")}
       </section>

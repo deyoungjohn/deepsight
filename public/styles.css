@@ -92,6 +92,7 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  scrollbar-gutter: stable;
 }
 
 a {
@@ -3233,3 +3234,28 @@ html[data-theme="light"] {
     text-align: left;
   }
 }
+
+/* UX Polish: flush right rail DEX breakdown & full-viewport skeletons */
+.dex-breakdown-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.inspector-takeaway {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  margin: 0 0 10px 0;
+}
+
+.ds-sk-page {
+  min-height: calc(100vh - 140px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
