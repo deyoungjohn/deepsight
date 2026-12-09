@@ -196,4 +196,52 @@ describe("Property-Based Invariants: Pool Selection, Parity Spreads, Router Filt
       assert.ok(l2.anomalousVolumePct >= 0 && l2.anomalousVolumePct <= 100);
     }
   });
+
+  it("Property 5: Untradable $0-liquidity wrappers cannot create fake cross-issuer arb spreads (STRC 1100 bps regression)", () => {
+    const wrappers: StockWrapperToken[] = [
+      {
+        rwaId: "strategy-pp-variable",
+        underlyingSymbol: "STRC",
+        underlyingName: "Strategy Preferred",
+        issuer: "xStocks",
+        tokenSymbol: "STRCX",
+        tokenName: "STRC xStock",
+        mint: "MintSTRCX",
+        coinId: null,
+        priceUsd: 100.52,
+        volume24hUsd: 64_120,
+        marketCapUsd: 1_000_000,
+        topPools: [
+          {
+            poolAddress: "PoolSTRCX",
+            dexId: "raydium-clmm",
+            name: "STRCx / USDC",
+            baseSymbol: "STRCx",
+            quoteSymbol: "USDC",
+            priceUsd: 100.52,
+            reserveUsd: 214_764,
+            volume24hUsd: 64_120,
+            supportsLiquidityEvents: false,
+            poolCreatedAt: null,
+          },
+        ],
+      },
+      {
+        rwaId: "strategy-pp-variable",
+        underlyingSymbol: "STRC",
+        underlyingName: "Strategy Preferred",
+        issuer: "Ondo Finance",
+        tokenSymbol: "STRCON",
+        tokenName: "STRC Ondo",
+        mint: "MintSTRCON",
+        coinId: null,
+        priceUsd: 90.51,
+        volume24hUsd: 0,
+        marketCapUsd: 0,
+        topPools: [],
+      },
+    ];
+    const parity = computeCrossIssuerParity("STRC", wrappers, 100.5);
+    assert.equal(parity.maxSpreadBps, 0, "Untradable $0-reserve wrapper must not inflate tradable Solana spread");
+  });
 });

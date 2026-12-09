@@ -73,6 +73,8 @@ describe("DeepSight Equities Full-Stack HTTP Server & Multi-Route Terminal", () 
       const heatmap = (await (await fetch(`${base}/api/stocks/heatmap`)).json()) as any;
       assert.ok(heatmap.stocks.length >= 5, "Heatmap should return evaluated stock tiles");
 
+      const longIdRes = await fetch(`${base}/api/stocks/taiwan-semiconductor-manufacturing`);
+      assert.equal(longIdRes.status, 200, "Long CoinGecko rwaId (>24 chars) must not 404");
       const nvda = (await (await fetch(`${base}/api/stocks/NVDA`)).json()) as any;
       assert.equal(nvda.underlyingSymbol, "NVDA");
       assert.equal(nvda.attribution, "Data by CoinGecko API");
