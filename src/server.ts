@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { loadLocalEnv } from "./env.js";
 import { DeepsightAnalyzer } from "./liveAnalyzer.js";
+import { isSnsDomain, resolveSnsDomain } from "./snsResolver.js";
 import { StockForensicsService } from "./stockService.js";
 
 loadLocalEnv();
@@ -136,16 +137,42 @@ export function createApiServer(
         return;
       }
 
+      const snsMatch = pathname.match(/^\/api\/sns\/resolve\/([A-Za-z0-9-]+\.(?:sol|sns))$/i);
+      if (snsMatch) {
+        const domain = snsMatch[1]!.toLowerCase();
+        const address = await resolveSnsDomain(domain);
+        if (!address) {
+          sendJson(res, 404, { error: `SNS domain '${domain}' could not be resolved on Solana mainnet.` });
+          return;
+        }
+        sendJson(res, 200, { domain, address });
+        return;
+      }
+
       const walletAuditMatch = pathname.match(
-        /^\/api\/stocks\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44})\/audit$/
+        /^\/api\/stocks\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44}|[A-Za-z0-9-]+\.(?:sol|sns))\/audit$/i
       );
       if (walletAuditMatch) {
-        const tickers = (url.searchParams.get("tickers") ?? "NVDA,TSLA,AAPL,SPY,QQQ,COIN,MSTR")
+        const rawTarget = walletAuditMatch[1]!;
+        let resolvedAddress = rawTarget;
+        let resolvedDomain: string | null = null;
+        if (isSnsDomain(rawTarget)) {
+          const owner = await resolveSnsDomain(rawTarget);
+          if (!owner) {
+            sendJson(res, 404, { error: `Could not resolve SNS domain '${rawTarget}'.` });
+            return;
+          }
+          resolvedAddress = owner;
+          resolvedDomain = rawTarget.toLowerCase();
+        }
+        const tickers = (
+          url.searchParams.get("tickers") ?? "NVDA,TSLA,AAPL,SPY,QQQ,COIN,MSTR,MSFT,META,GOOGL"
+        )
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
-        const audit = await stockService.auditWalletEquities(walletAuditMatch[1]!, tickers);
-        sendJson(res, 200, audit);
+        const audit = await stockService.auditWalletEquities(resolvedAddress, tickers);
+        sendJson(res, 200, resolvedDomain ? { ...audit, resolvedDomain } : audit);
         return;
       }
 

@@ -104,6 +104,10 @@ const appState = {
   canvasCtrl: null,
 };
 
+function isSnsName(v) {
+  return /^[a-z0-9][a-z0-9-]{0,62}\.(sol|sns)$/i.test(String(v || "").trim());
+}
+
 function isSolanaAddress(v) {
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test((v || "").trim());
 }
@@ -243,7 +247,7 @@ function bindSiteGlassSearch(inputId, { includePages = true, showDroplets = fals
         if (item.href) navigate(item.href);
       },
       onSubmitRaw: (val) => {
-        if (isSolanaAddress(val)) {
+        if (isSolanaAddress(val) || isSnsName(val)) {
           appState.auditWallet = val;
           navigate(`/app/wallet-audit?wallet=${encodeURIComponent(val)}`);
           return;
@@ -1134,7 +1138,7 @@ async function renderStockDetailPage(ticker) {
         <div class="canvas-header-bar">
           <div class="canvas-header-meta">
             <strong id="stock-lens-title">Lens 1 · Ticker → Wrapper → Smart-Money Graph</strong>
-            <span id="stock-lens-desc">Green circles = Solana stock wrappers. Amber dashed circles = proven profitable Solana traders ($25K+ all-time PnL). Click any bubble to inspect; click again to clear.</span>
+            <span id="stock-lens-desc">Green = stock wrappers · Amber = profitable Solana whales ($25K+ PnL) · Click to toggle.</span>
           </div>
           <div class="canvas-actions">
             <button type="button" id="btn-reset" class="pill-btn">Fit View</button>
@@ -1159,27 +1163,8 @@ async function renderStockDetailPage(ticker) {
         </section>
 
         <section class="section-card" style="padding:16px;">
-          <h2 class="section-title">DEX Liquidity Breakdown</h2>
-          <div class="dex-breakdown-scroll">
-            ${(() => {
-              const primary = ev.lens3.dexBreakdown.filter((d) => d.reserveUsd >= 1_000);
-              const dust = ev.lens3.dexBreakdown.filter((d) => d.reserveUsd < 1_000);
-              const rows = primary.map(
-                (d) => `<div class="kv-box" style="flex-direction:row;justify-content:space-between;align-items:center;">
-                  <span style="font-weight:600;font-size:0.82rem;">${d.dexId} (${d.poolCount})</span>
-                  <span style="font-weight:700;font-size:0.84rem;color:var(--accent-text);">${fmtUsd(d.reserveUsd)}</span>
-                </div>`
-              );
-              if (dust.length > 0) {
-                const dustTotal = dust.reduce((a, d) => a + d.reserveUsd, 0);
-                rows.push(`<div class="kv-box" style="flex-direction:row;justify-content:space-between;align-items:center;opacity:0.75;">
-                  <span style="font-weight:500;font-size:0.78rem;">+${dust.length} minor venues (&lt;$1K)</span>
-                  <span style="font-weight:600;font-size:0.8rem;">${fmtUsd(dustTotal)}</span>
-                </div>`);
-              }
-              return rows.join("") || `<p class="muted" style="font-size:0.82rem;">No DEX pools indexed.</p>`;
-            })()}
-          </div>
+          <h2 class="section-title">DEX Liquidity Breakdown (${ev.lens3.dexBreakdown.length})</h2>
+          <div id="dex-breakdown-slot"></div>
         </section>
       </div>
     </div>
@@ -1219,6 +1204,51 @@ async function renderStockDetailPage(ticker) {
 
   renderAppShell("/app/stocks", html);
 
+  const DEX_PAGE_SIZE = 7;
+  let dexPage = 1;
+  const renderDexBreakdown = () => {
+    const slot = document.getElementById("dex-breakdown-slot");
+    if (!slot) return;
+    const all = ev.lens3.dexBreakdown || [];
+    if (all.length === 0) {
+      slot.innerHTML = `<p class="muted" style="font-size:0.82rem;">No DEX pools indexed.</p>`;
+      return;
+    }
+    const totalPages = Math.max(1, Math.ceil(all.length / DEX_PAGE_SIZE));
+    dexPage = Math.min(dexPage, totalPages);
+    const slice = all.slice((dexPage - 1) * DEX_PAGE_SIZE, dexPage * DEX_PAGE_SIZE);
+    slot.innerHTML = `
+      <div class="dex-breakdown-list">
+        ${slice
+          .map(
+            (d) => `<div class="kv-box" style="flex-direction:row;justify-content:space-between;align-items:center;">
+              <span style="font-weight:600;font-size:0.82rem;">${d.dexId} (${d.poolCount})</span>
+              <span style="font-weight:700;font-size:0.84rem;color:var(--accent-text);">${fmtUsd(d.reserveUsd)}</span>
+            </div>`
+          )
+          .join("")}
+      </div>
+      ${
+        totalPages > 1
+          ? `<div style="margin-top:10px;display:flex;justify-content:center;">${renderBeuiPaginationHtml({
+              id: "dex-breakdown-pager",
+              page: dexPage,
+              totalPages,
+              siblings: 1,
+              boundaries: 1,
+            })}</div>`
+          : ""
+      }
+    `;
+    if (totalPages > 1) {
+      bindBeuiPagination(slot, "dex-breakdown-pager", (nextPage) => {
+        dexPage = nextPage;
+        renderDexBreakdown();
+      });
+    }
+  };
+  renderDexBreakdown();
+
   const canvas = document.getElementById("graph-canvas");
   const tooltip = document.getElementById("hover-tooltip");
   const renderInspector = (node) => {
@@ -1256,7 +1286,7 @@ async function renderStockDetailPage(ticker) {
   bindGlassTabs(rootEl, "stock-lens-tabs", (lens) => {
     ctrl.setLens(lens);
     const meta = {
-      ghost: ["Lens 1 · Ticker → Wrapper → Smart-Money Graph", "Green circles = Solana stock wrappers. Amber dashed circles = proven profitable Solana traders ($25K+ all-time PnL). Click any bubble to inspect; click again to clear."],
+      ghost: ["Lens 1 · Ticker → Wrapper → Smart-Money Graph", "Green = stock wrappers · Amber = profitable Solana whales ($25K+ PnL) · Click to toggle."],
       wash: ["Lens 2 · Arb & Anomaly X-Ray", "Highlights flagged irregular or wash-arb equity prints against organic institutional flow."],
       lp: ["Lens 3 · Multi-DEX Pool Core", "Visualizes competing Solana liquidity venues around the canonical equity core."],
     };
@@ -1310,7 +1340,7 @@ async function renderSessionXrayPage() {
           ariaLabel: "Select equity ticker",
           size: "sm",
           value: appState.sessionTicker,
-          options: ["NVDA", "TSLA", "AAPL", "SPY", "QQQ", "COIN", "MSTR"].map((t) => ({ value: t, label: t })),
+          options: ["NVDA", "TSLA", "AAPL", "SPY", "QQQ", "COIN", "MSTR", "MSFT", "META", "GOOGL"].map((t) => ({ value: t, label: t })),
         })}
       </div>
     </div>
@@ -1558,7 +1588,7 @@ async function renderWalletAuditPage() {
         id: "wallet-audit-form",
         inputId: "wallet-audit-input",
         value: initialWallet,
-        placeholder: "Paste any Solana wallet address...",
+        placeholder: "Paste any Solana wallet address or .sol name (e.g. toly.sol)...",
         ariaLabel: "Solana wallet address to audit",
         submitLabel: "Audit Wallet",
       })}
@@ -1581,8 +1611,8 @@ async function renderWalletAuditPage() {
   const runAudit = async (wallet) => {
     const slot = document.getElementById("wallet-audit-results");
     if (!slot) return;
-    if (!isSolanaAddress(wallet)) {
-      slot.innerHTML = `<div class="section-card"><p class="muted">Enter a valid Solana wallet address (32–44 base58 characters).</p></div>`;
+    if (!isSolanaAddress(wallet) && !isSnsName(wallet)) {
+      slot.innerHTML = `<div class="section-card"><p class="muted">Enter a valid Solana wallet address (32–44 base58 characters) or SNS domain (e.g. toly.sol).</p></div>`;
       return;
     }
     slot.innerHTML = renderWalletAuditSkeleton();
@@ -1594,7 +1624,7 @@ async function renderWalletAuditPage() {
       const colors = ["var(--accent)", "var(--positive)", "var(--shadow-accent)", "var(--info)"];
       slot.innerHTML = `
         <div class="insight-callout" style="margin-bottom:16px;">
-          <span><strong>Audit Summary:</strong> ${audit.summaryHeadline}</span>
+          <span><strong>Audit Summary${audit.resolvedDomain ? ` (${audit.resolvedDomain} → ${audit.walletAddress.slice(0, 4)}…${audit.walletAddress.slice(-4)})` : ""}:</strong> ${audit.summaryHeadline}</span>
           <span class="muted" style="font-size:0.76rem;">Data by CoinGecko API</span>
         </div>
 
