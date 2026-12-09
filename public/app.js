@@ -1,6 +1,8 @@
 import { fmtPct, fmtUsd, GraphCanvasController } from "./graph-engine.js";
 import { computeSquarifiedTreemap, renderSparklineSvg } from "./treemap.js";
 import { getConnectedSolanaWallet, openSolanaWalletModal } from "./solana-wallet-adapter.js";
+import { downloadStockShareCardPng, downloadTreemapShareCardPng } from "./share-card.js";
+import { createWrappedVideoPlayer } from "./wrapped-video.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
@@ -29,6 +31,7 @@ const MAIN_NAV = [
   { href: "/app/session-xray", label: "24/7 Session X-Ray", icon: "session" },
   { href: "/app/parity-radar", label: "Parity & DeFi Radar", icon: "parity" },
   { href: "/app/wallet-audit", label: "Wallet Equity Audit", icon: "audit" },
+  { href: "/app/wrapped", label: "2026 Wrapped", icon: "wrapped" },
 ];
 
 const FOOTER_NAV = [
@@ -77,6 +80,7 @@ const ICONS = {
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
   moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`,
   embed: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
+  wrapped: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
   chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>`,
 };
 
@@ -110,6 +114,7 @@ const appState = {
   embedRefreshTimer: null,
   embedDemoTicker: "NVDA",
   embedDemoTheme: "auto",
+  wrappedPlayer: null,
 };
 
 function isSnsName(v) {
@@ -1091,6 +1096,7 @@ async function renderBasisHeatmapPage() {
               { value: "30d", label: "30D" },
             ],
           })}
+          <button type="button" class="pill-btn" id="btn-share-heatmap-png" title="Download 1200×630 X-ready PNG snapshot">Share PNG</button>
         </div>
       </div>
 
@@ -1322,6 +1328,26 @@ async function renderBasisHeatmapPage() {
     },
   });
 
+  document.getElementById("btn-share-heatmap-png")?.addEventListener("click", (evBtn) => {
+    const slice = getTierSlice();
+    const tierLabel =
+      appState.treemapTier === "top20"
+        ? "Top 20 RWAs"
+        : appState.treemapTier === "top21_50"
+          ? "Top 21–50 RWAs"
+          : "Top 51–100 RWAs";
+    downloadTreemapShareCardPng({
+      items: slice,
+      tierLabel,
+      timeframeLabel: appState.treemapTimeframe.toUpperCase(),
+      getChangePct,
+      getWeight,
+    });
+    const prev = evBtn.target.textContent;
+    evBtn.target.textContent = "PNG Saved!";
+    setTimeout(() => { evBtn.target.textContent = prev; }, 1400);
+  });
+
   renderTreemap();
 }
 
@@ -1360,6 +1386,7 @@ async function renderStockDetailPage(ticker) {
         </div>
       </div>
       <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="pill-btn" id="btn-share-stock-png">Share Card (PNG)</button>
         <button type="button" class="pill-btn" id="btn-copy-blink">Copy Blink URL</button>
         <button type="button" class="pill-btn" id="btn-copy-embed">Copy Embed</button>
       </div>
@@ -1645,6 +1672,12 @@ async function renderStockDetailPage(ticker) {
   document.getElementById("btn-physics")?.addEventListener("click", (evBtn) => {
     ctrl.physicsRunning = !ctrl.physicsRunning;
     evBtn.target.textContent = ctrl.physicsRunning ? "Pause" : "Resume";
+  });
+
+  document.getElementById("btn-share-stock-png")?.addEventListener("click", (evBtn) => {
+    downloadStockShareCardPng(ev);
+    evBtn.target.textContent = "Card Saved!";
+    setTimeout(() => { evBtn.target.textContent = "Share Card (PNG)"; }, 1400);
   });
 
   document.getElementById("btn-copy-blink")?.addEventListener("click", async (evBtn) => {
@@ -2066,7 +2099,7 @@ async function renderWalletAuditPage() {
       slot.innerHTML = `
         <div class="insight-callout" style="margin-bottom:16px;">
           <span><strong>Audit Summary${audit.resolvedDomain ? ` (${audit.resolvedDomain} → ${audit.walletAddress.slice(0, 4)}…${audit.walletAddress.slice(-4)})` : ""}:</strong> ${audit.summaryHeadline}</span>
-          <span class="muted" style="font-size:0.76rem;">Data by CoinGecko API</span>
+          <a href="/app/wrapped?wallet=${encodeURIComponent(wallet)}" data-link class="pill-btn" style="flex-shrink:0;">2026 Wrapped Video ↗</a>
         </div>
 
         <div class="kpi-grid" style="margin-bottom:16px;">
@@ -2221,6 +2254,272 @@ async function renderWalletAuditPage() {
   if (initialWallet) await runAudit(initialWallet);
 }
 
+
+/* ==========================================================================
+   2026 SOLANA STOCK TRADING WRAPPED (/app/wrapped) — FOMO-STYLE VIDEO GENERATOR
+   ========================================================================== */
+
+function stopActiveWrappedPlayer() {
+  if (appState.wrappedPlayer) {
+    try { appState.wrappedPlayer.stop(); } catch (_) {}
+    appState.wrappedPlayer = null;
+  }
+}
+
+async function renderWrapped2026Page() {
+  stopActiveWrappedPlayer();
+  const params = new URLSearchParams(window.location.search);
+  const initialWallet = params.get("wallet") || appState.auditWallet || "";
+
+  const html = `
+    <div class="page-header-card">
+      <div>
+        <h1 class="page-header-title">2026 Solana Stock Trading Wrapped</h1>
+        <p class="page-header-desc">Paste any Solana wallet or .sol name to generate a shareable FOMO-style video of your 2026 tokenized stock PnL, biggest buys, and year-end holdings.</p>
+      </div>
+      <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="btn-wrapped-demo" class="btn-secondary">Watch Sample Demo</button>
+        <button type="button" id="btn-wrapped-connect" class="btn-primary">Connect Solana Wallet</button>
+      </div>
+    </div>
+
+    <section class="section-card">
+      ${renderGlassSearchHtml({
+        id: "wrapped-wallet-form",
+        inputId: "wrapped-wallet-input",
+        value: initialWallet,
+        placeholder: "Paste any Solana wallet address or .sol name (e.g. toly.sol)...",
+        ariaLabel: "Solana wallet address for 2026 Wrapped",
+        submitLabel: "Generate 2026 Wrapped",
+        showIcon: false,
+      })}
+      <div id="wrapped-wallet-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain — or click "Watch Sample Demo" above.</div>
+    </section>
+
+    <div id="wrapped-stage-slot">
+      <section class="section-card" style="padding:32px;text-align:center;">
+        <h2 class="section-title" style="margin-bottom:8px;">Build Your 2026 Solana Equities Wrapped Video</h2>
+        <p class="muted" style="max-width:560px;margin:0 auto 16px;font-size:0.9rem;line-height:1.55;">
+          Powered by CoinGecko's Analyst+ Wallet PnL, Trades &amp; Balances APIs. DeepSight turns your 2026 tokenized stock trades into a smooth 60fps video you can replay and download straight from your browser.
+        </p>
+        <button type="button" class="btn-primary" id="btn-wrapped-demo-empty">Preview Sample 2026 Wrapped Video ▶</button>
+      </section>
+    </div>
+  `;
+
+  renderAppShell("/app/wrapped", html);
+
+  const loadWrapped = async (target, { demo = false } = {}) => {
+    stopActiveWrappedPlayer();
+    const slot = document.getElementById("wrapped-stage-slot");
+    if (!slot) return;
+    slot.innerHTML = renderWalletAuditSkeleton();
+
+    try {
+      const endpoint = demo
+        ? "/api/stocks/wallet/demo/wrapped"
+        : `/api/stocks/wallet/${encodeURIComponent(target)}/wrapped`;
+      const res = await fetch(endpoint);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+      if (!data.hasEquityActivity) {
+        slot.innerHTML = `
+          <section class="section-card" style="padding:32px;text-align:center;">
+            <h2 class="section-title" style="margin-bottom:8px;">No 2026 Tokenized Stock Trades Found for ${data.displayLabel}</h2>
+            <p class="muted" style="max-width:540px;margin:0 auto 18px;font-size:0.9rem;line-height:1.55;">
+              ${data.summaryHeadline}
+            </p>
+            <button type="button" class="btn-primary" id="btn-wrapped-try-demo">Watch Sample 2026 Wrapped Demo ▶</button>
+          </section>
+        `;
+        document.getElementById("btn-wrapped-try-demo")?.addEventListener("click", () => loadWrapped("demo", { demo: true }));
+        return;
+      }
+
+      const pnlPos = data.totalStockPnlUsd >= 0;
+      const buysHtml = (data.notableBuys || [])
+        .map(
+          (b) => `
+          <div class="wrapped-buy-row">
+            <div>
+              <strong>${b.symbol}</strong>
+              <span class="muted" style="font-size:0.78rem;margin-left:6px;">${b.issuer}</span>
+            </div>
+            <div style="text-align:right;">
+              <strong style="color:var(--positive);">+${fmtUsd(b.usdAmount)}</strong>
+              <div class="muted" style="font-size:0.74rem;">${b.dateLabel}, 2026</div>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      slot.innerHTML = `
+        <div class="wrapped-stage-grid">
+          <section class="section-card wrapped-canvas-card">
+            <div class="wrapped-canvas-frame">
+              <canvas id="wrapped-video-canvas" class="wrapped-video-canvas"></canvas>
+            </div>
+            <div class="wrapped-progress-track">
+              <div id="wrapped-progress-fill" class="wrapped-progress-fill"></div>
+            </div>
+            <div class="wrapped-controls-row">
+              <button type="button" id="btn-wrapped-replay" class="btn-secondary">↺ Replay</button>
+              <button type="button" id="btn-wrapped-download-video" class="btn-primary">⬇ Download Video</button>
+              <button type="button" id="btn-wrapped-download-png" class="btn-secondary">⬇ PNG Card</button>
+            </div>
+            <div id="wrapped-export-status" class="muted" style="font-size:0.78rem;text-align:center;min-height:18px;">
+              ${data.isDemo ? "Sample 2026 Wrapped demo · Paste any Solana wallet above for live on-chain data." : "Rendered live in your browser · Data by CoinGecko API"}
+            </div>
+          </section>
+
+          <div class="wrapped-meta-col">
+            <section class="section-card">
+              <h2 class="section-title" style="margin-bottom:12px;">2026 Stock Summary (${data.displayLabel})</h2>
+              <div class="kpi-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+                <div class="kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">2026 Stock PnL</span><span class="kpi-chip ${pnlPos ? "chip-positive" : "chip-danger"}">${pnlPos ? "+" : ""}${data.totalStockPnlPct}%</span></div>
+                  <div class="kpi-value" style="color:${pnlPos ? "var(--positive)" : "var(--danger)"};">${pnlPos ? "+" : "-"}${fmtUsd(Math.abs(data.totalStockPnlUsd))}</div>
+                  <div class="kpi-sub">Realized + Unrealized</div>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">Current Stock Worth</span><span class="kpi-chip chip-amber">Holdings</span></div>
+                  <div class="kpi-value">${fmtUsd(data.currentHoldingsValueUsd)}</div>
+                  <div class="kpi-sub">${data.holdings.length} active position(s)</div>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">Started Buying</span><span class="kpi-chip chip-shadow">2026</span></div>
+                  <div class="kpi-value" style="font-size:1.2rem;">${data.firstBuyLabel}</div>
+                  <div class="kpi-sub">${data.totalEquityTrades} equity trade(s)</div>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">Top Performer</span><span class="kpi-chip chip-positive">${data.winRatePct}% Win</span></div>
+                  <div class="kpi-value" style="font-size:1.2rem;">${data.topStockSymbol}</div>
+                  <div class="kpi-sub">${data.topIssuer}</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="section-card">
+              <h2 class="section-title" style="margin-bottom:10px;">Highlighted 2026 Stock Buys</h2>
+              <div class="wrapped-buys-list">${buysHtml || '<p class="muted">No notable buys recorded.</p>'}</div>
+            </section>
+          </div>
+        </div>
+      `;
+
+      const canvas = document.getElementById("wrapped-video-canvas");
+      const fillEl = document.getElementById("wrapped-progress-fill");
+      const statusEl = document.getElementById("wrapped-export-status");
+
+      const player = createWrappedVideoPlayer(canvas, data, {
+        onProgress: (p) => {
+          if (fillEl) fillEl.style.width = `${Math.round(p * 100)}%`;
+        },
+      });
+      appState.wrappedPlayer = player;
+      player.play(true);
+
+      document.getElementById("btn-wrapped-replay")?.addEventListener("click", () => {
+        player.play(true);
+      });
+      document.getElementById("btn-wrapped-download-png")?.addEventListener("click", () => {
+        player.downloadFinalPng();
+      });
+      document.getElementById("btn-wrapped-download-video")?.addEventListener("click", async (evBtn) => {
+        const btn = evBtn.currentTarget;
+        btn.disabled = true;
+        const prev = btn.textContent;
+        btn.textContent = "Recording (10s)…";
+        try {
+          const ext = await player.recordAndDownloadVideo((msg) => {
+            if (statusEl) statusEl.textContent = msg;
+          });
+          if (statusEl) statusEl.textContent = `Saved deepsight-2026-wrapped.${ext}!`;
+        } catch (err) {
+          if (statusEl) statusEl.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      });
+    } catch (err) {
+      slot.innerHTML = `<div class="section-card"><p class="muted">Failed to generate 2026 Wrapped: ${err.message}</p></div>`;
+    }
+  };
+
+  const wForm = document.getElementById("wrapped-wallet-form");
+  const wInput = document.getElementById("wrapped-wallet-input");
+  const wHint = document.getElementById("wrapped-wallet-hint");
+  const wBtn = wForm?.querySelector('button[type="submit"]');
+
+  const syncWrappedValidation = () => {
+    const val = wInput?.value.trim() || "";
+    const valid = isSolanaAddress(val) || isSnsName(val);
+    if (wBtn) {
+      wBtn.disabled = !valid;
+      wBtn.classList.toggle("is-disabled", !valid);
+    }
+    if (wHint) {
+      if (!val) {
+        wHint.textContent = 'Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain — or click "Watch Sample Demo" above.';
+        wHint.className = "input-validation-hint muted";
+      } else if (valid) {
+        wHint.textContent = "Valid Solana wallet — ready to build your 2026 Wrapped video.";
+        wHint.className = "input-validation-hint is-valid";
+      } else {
+        wHint.textContent = "Invalid format — paste a 32–44 char Solana Base58 address or .sol / .sns name.";
+        wHint.className = "input-validation-hint is-invalid";
+      }
+    }
+    return valid;
+  };
+
+  bindGlassSearch(document, "wrapped-wallet-input", {
+    layers: [],
+    showDroplets: false,
+    onQueryChange: () => syncWrappedValidation(),
+    onSubmitRaw: (val) => {
+      if (!syncWrappedValidation()) return;
+      appState.auditWallet = val;
+      loadWrapped(val);
+    },
+  });
+  wInput?.addEventListener("input", syncWrappedValidation);
+  syncWrappedValidation();
+
+  document.getElementById("btn-wrapped-demo")?.addEventListener("click", () => loadWrapped("demo", { demo: true }));
+  document.getElementById("btn-wrapped-demo-empty")?.addEventListener("click", () => loadWrapped("demo", { demo: true }));
+
+  const connectBtn = document.getElementById("btn-wrapped-connect");
+  const syncConnect = () => {
+    if (!connectBtn) return;
+    const s = getConnectedSolanaWallet();
+    connectBtn.textContent = s?.address ? `${s.name} · ${s.address.slice(0, 4)}…${s.address.slice(-4)}` : "Connect Solana Wallet";
+  };
+  syncConnect();
+  connectBtn?.addEventListener("click", () => {
+    openSolanaWalletModal({
+      onConnect: (session) => {
+        syncConnect();
+        if (session?.address) {
+          if (wInput) {
+            wInput.value = session.address;
+            wInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          appState.auditWallet = session.address;
+          loadWrapped(session.address);
+        }
+      },
+      onDisconnect: () => syncConnect(),
+    });
+  });
+
+  if (initialWallet && (isSolanaAddress(initialWallet) || isSnsName(initialWallet))) {
+    await loadWrapped(initialWallet);
+  }
+}
+
 /* ==========================================================================
    EMBEDDABLE TICKER CARD (/embed/stock/:ticker) — AUTO-REFRESHES EVERY 60s
    ========================================================================== */
@@ -2234,6 +2533,7 @@ function clearEmbedRefreshTimer() {
 
 async function renderEmbedStockCard(ticker) {
   clearEmbedRefreshTimer();
+  stopActiveWrappedPlayer();
   const raw = (ticker || "NVDA").trim();
   const params = new URLSearchParams(window.location.search);
   const forcedTheme = params.get("theme");
@@ -2478,6 +2778,7 @@ function renderRoute() {
   if (pathname === "/app/session-xray") return renderSessionXrayPage();
   if (pathname === "/app/parity-radar") return renderParityRadarPage();
   if (pathname === "/app/wallet-audit") return renderWalletAuditPage();
+  if (pathname === "/app/wrapped") return renderWrapped2026Page();
   return renderBasisHeatmapPage();
 }
 

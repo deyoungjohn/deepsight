@@ -3994,3 +3994,86 @@ button:disabled,
   border: 1px dashed var(--border-strong);
   line-height: 1.45;
 }
+
+/* === 2026 Solana Stock Trading Wrapped Stage === */
+.wrapped-stage-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.wrapped-canvas-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px !important;
+}
+
+.wrapped-canvas-frame {
+  width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #08090c;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.wrapped-video-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+
+.wrapped-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.wrapped-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent-grad);
+  transition: width 60ms linear;
+}
+
+.wrapped-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wrapped-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wrapped-buys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wrapped-buy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+@media (max-width: 960px) {
+  .wrapped-stage-grid {
+    grid-template-columns: 1fr;
+  }
+}

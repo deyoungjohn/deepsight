@@ -205,3 +205,83 @@ export interface WrapperAnalysisBundle {
   trades: TokenTrade[];
   lpEvents: LiquidityEvent[];
 }
+
+export interface WalletPnlTokenStat {
+  address: string;
+  symbol: string;
+  name: string;
+  realizedPnlUsd: number;
+  unrealizedPnlUsd: number;
+  averageBuyPriceUsd: number;
+  averageSellPriceUsd: number;
+  totalBuyCount: number;
+  totalSellCount: number;
+  totalBuyUsd: number;
+  totalSellUsd: number;
+}
+
+export interface WalletTradeItem {
+  timestamp: string;
+  kind: "buy" | "sell";
+  fromTokenAddress: string;
+  toTokenAddress: string;
+  volumeUsd: number;
+  priceToUsd: number;
+  priceFromUsd: number;
+  dex: string;
+  txHash: string;
+}
+
+export interface WrappedWeeklyPoint {
+  weekIndex: number;
+  dateIso: string;
+  label: string;
+  cumulativePnlUsd: number;
+  portfolioValueUsd: number;
+  pctReturn: number;
+}
+
+export interface WrappedNotableBuy {
+  id: string;
+  weekIndex: number;
+  dateIso: string;
+  dateLabel: string;
+  symbol: string;
+  underlyingSymbol: string;
+  issuer: string;
+  usdAmount: number;
+  priceUsd: number;
+}
+
+export interface WalletWrapped2026 {
+  attribution: "Data by CoinGecko API";
+  generatedAt: string;
+  year: 2026;
+  isDemo: boolean;
+  hasEquityActivity: boolean;
+  walletAddress: string;
+  displayLabel: string;
+  resolvedDomain: string | null;
+  firstBuyDateIso: string | null;
+  firstBuyLabel: string;
+  totalStockPnlUsd: number;
+  totalStockPnlPct: number;
+  totalInvestedUsd: number;
+  currentHoldingsValueUsd: number;
+  topStockSymbol: string;
+  topStockPnlUsd: number;
+  topIssuer: string;
+  totalEquityTrades: number;
+  distinctStocksTraded: number;
+  winRatePct: number;
+  weeklyCurve: WrappedWeeklyPoint[];
+  notableBuys: WrappedNotableBuy[];
+  holdings: Array<{
+    symbol: string;
+    underlyingSymbol: string;
+    issuer: string;
+    valueUsd: number;
+    pnlUsd: number;
+  }>;
+  summaryHeadline: string;
+}

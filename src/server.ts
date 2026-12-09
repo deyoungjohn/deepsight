@@ -28,6 +28,7 @@ const SPA_ROUTES = new Set([
   "/app/session-xray",
   "/app/parity-radar",
   "/app/wallet-audit",
+  "/app/wrapped",
   "/embed-widget",
   "/embed-demo",
   "/app/embed-demo",
@@ -149,6 +150,31 @@ export function createApiServer(
           return;
         }
         sendJson(res, 200, { domain, address });
+        return;
+      }
+
+      const walletWrappedMatch = pathname.match(
+        /^\/api\/stocks\/wallet\/(demo|[1-9A-HJ-NP-Za-km-z]{32,44}|[A-Za-z0-9-]+\.(?:sol|sns))\/wrapped$/i
+      );
+      if (walletWrappedMatch) {
+        const rawTarget = walletWrappedMatch[1]!;
+        const isDemo = rawTarget.toLowerCase() === "demo" || url.searchParams.get("demo") === "1";
+        let resolvedAddress = isDemo ? "DemoSolanaEquityTrader2026111111111111111111" : rawTarget;
+        let resolvedDomain: string | null = null;
+        if (!isDemo && isSnsDomain(rawTarget)) {
+          const owner = await resolveSnsDomain(rawTarget);
+          if (!owner) {
+            sendJson(res, 404, { error: `Could not resolve SNS domain '${rawTarget}'.` });
+            return;
+          }
+          resolvedAddress = owner;
+          resolvedDomain = rawTarget.toLowerCase();
+        }
+        const wrapped = await stockService.getWalletWrapped2026(resolvedAddress, {
+          resolvedDomain,
+          demo: isDemo,
+        });
+        sendJson(res, 200, wrapped);
         return;
       }
 

@@ -6,6 +6,8 @@ import type {
   StockQuotedPool,
   StockWrapperToken,
   WalletPnlSummary,
+  WalletPnlTokenStat,
+  WalletTradeItem,
 } from "./stockTypes.js";
 
 const PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3";
@@ -416,5 +418,93 @@ export class CoinGeckoStocksClient {
         timestamp: String(pt[0]),
         holders: toNum(pt[1]),
       }));
+  }
+
+  /**
+   * Detailed Analyst+ Wallet PnL including per-token breakdown on Solana.
+   */
+  async getWalletPnlDetailed(
+    walletAddress: string
+  ): Promise<{ summary: WalletPnlSummary; tokenStats: WalletPnlTokenStat[] }> {
+    const payload = await this.requestJson<any>(
+      `/onchain/wallets/${encodeURIComponent(walletAddress)}/pnl`,
+      { networks: "solana", per_page: 300, sort: "total_buy_usd_desc" }
+    );
+    const attrs = payload?.data?.attributes ?? {};
+    const realized = toNum(attrs?.total_realized_pnl_usd);
+    const unrealized = toNum(attrs?.total_unrealized_pnl_usd);
+    const totalTokens = toNum(attrs?.total_tokens);
+
+    let tier: WalletPnlSummary["tier"] = "NEUTRAL";
+    if (realized >= 25_000) tier = "SMART_MONEY";
+    else if (realized >= 2_500) tier = "PROFITABLE";
+    else if (realized <= -2_500) tier = "UNPROFITABLE";
+
+    const rawStats: any[] = Array.isArray(attrs?.token_stats) ? attrs.token_stats : [];
+    const tokenStats: WalletPnlTokenStat[] = rawStats
+      .filter((t) => String(t?.network ?? "solana").toLowerCase() === "solana")
+      .map((t) => ({
+        address: String(t?.address ?? ""),
+        symbol: String(t?.symbol ?? ""),
+        name: String(t?.name ?? ""),
+        realizedPnlUsd: toNum(t?.realized_pnl_usd),
+        unrealizedPnlUsd: toNum(t?.unrealized_pnl_usd),
+        averageBuyPriceUsd: toNum(t?.average_buy_price_usd),
+        averageSellPriceUsd: toNum(t?.average_sell_price_usd),
+        totalBuyCount: toNum(t?.total_buy_count),
+        totalSellCount: toNum(t?.total_sell_count),
+        totalBuyUsd: toNum(t?.total_buy_usd),
+        totalSellUsd: toNum(t?.total_sell_usd),
+      }));
+
+    return {
+      summary: {
+        walletAddress,
+        network: "solana",
+        totalRealizedPnlUsd: realized,
+        totalUnrealizedPnlUsd: unrealized,
+        totalTokensTraded: totalTokens,
+        tier,
+      },
+      tokenStats,
+    };
+  }
+
+  /**
+   * Analyst+ Trades by Wallet Address on Solana (from/to window <= 30 days, or omitted for recent 7 days).
+   */
+  async getWalletTrades(
+    walletAddress: string,
+    opts?: { token?: string; from?: string; to?: string; perPage?: number }
+  ): Promise<WalletTradeItem[]> {
+    const query: Record<string, string | number | boolean | undefined> = {
+      per_page: opts?.perPage ?? 200,
+    };
+    if (opts?.token) query.token = opts.token;
+    if (opts?.from && opts?.to) {
+      query.from = opts.from;
+      query.to = opts.to;
+    }
+
+    const payload = await this.requestJson<any>(
+      `/onchain/networks/solana/wallets/${encodeURIComponent(walletAddress)}/trades`,
+      query
+    );
+    const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
+    return rows.map((row) => {
+      const attrs = row?.attributes ?? {};
+      const kind = String(attrs?.kind ?? "buy").toLowerCase() === "sell" ? "sell" : "buy";
+      return {
+        timestamp: String(attrs?.block_timestamp ?? ""),
+        kind,
+        fromTokenAddress: String(attrs?.from_token_address ?? ""),
+        toTokenAddress: String(attrs?.to_token_address ?? ""),
+        volumeUsd: toNum(attrs?.volume_in_usd),
+        priceToUsd: toNum(attrs?.price_to_in_usd),
+        priceFromUsd: toNum(attrs?.price_from_in_usd),
+        dex: String(attrs?.pool_dex ?? "solana"),
+        txHash: String(attrs?.tx_hash ?? ""),
+      };
+    });
   }
 }
