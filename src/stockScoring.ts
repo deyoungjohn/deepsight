@@ -1,6 +1,8 @@
 import type {
   CrossIssuerParity,
   EnrichedEquityTrade,
+  LpDrainAlert,
+  RwaVenueTicker,
   SessionStats,
   StockEvaluation,
   StockLens1Score,
@@ -11,6 +13,7 @@ import type {
   WalletPnlSummary,
   WrapperAnalysisBundle,
 } from "./stockTypes.js";
+import type { LiquidityEvent } from "./types.js";
 
 const ET_FORMATTER = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
@@ -258,11 +261,102 @@ export function scoreStockLens2(enrichedTrades: EnrichedEquityTrade[]): StockLen
   };
 }
 
+/**
+ * Detects whether an ISO timestamp falls inside the Friday 13:00-16:00 ET pre-close
+ * liquidity-pull window ahead of the weekend U.S. equity close.
+ */
+export function isFridayPreCloseWindow(isoTimestamp = new Date().toISOString()): boolean {
+  const d = new Date(isoTimestamp);
+  if (Number.isNaN(d.getTime())) return false;
+  const parts = ET_FORMATTER.formatToParts(d);
+  const weekday = parts.find((p) => p.type === "weekday")?.value ?? "Mon";
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "12") % 24;
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  const minsOfDay = hour * 60 + minute;
+  return weekday === "Fri" && minsOfDay >= 13 * 60 && minsOfDay < 16 * 60;
+}
+
+/**
+ * Evaluates pre-depeg LP drain early warnings (>15% reserve drop or heavy LP removals,
+ * amplified during the Friday 13:00-16:00 ET pre-close window).
+ */
+export function computeLpDrainAlert(
+  lpEvents: LiquidityEvent[],
+  reserveDeltaPct24h: number | null,
+  nowIso = new Date().toISOString()
+): LpDrainAlert {
+  const isPreCloseWindow = isFridayPreCloseWindow(nowIso);
+  let removeUsd = 0;
+  let totalEventUsd = 0;
+  for (const ev of lpEvents) {
+    const usd = Math.max(0, Number(ev.volumeInUsd ?? 0));
+    totalEventUsd += usd;
+    if (ev.kind === "remove") {
+      removeUsd += usd;
+    }
+  }
+  const lpRemovalSharePct =
+    totalEventUsd > 0 ? Number(((removeUsd / totalEventUsd) * 100).toFixed(1)) : 0;
+  const reserveDropPct =
+    reserveDeltaPct24h !== null && reserveDeltaPct24h < 0
+      ? Number(Math.abs(reserveDeltaPct24h).toFixed(1))
+      : null;
+
+  const heavyDrain =
+    (reserveDropPct !== null && reserveDropPct >= 15) ||
+    (lpRemovalSharePct >= 70 && removeUsd >= 25_000);
+
+  if (heavyDrain && isPreCloseWindow) {
+    return {
+      level: "CRITICAL_PRE_CLOSE_DRAIN",
+      isPreCloseWindow: true,
+      lpRemovalSharePct,
+      reserveDropPct,
+      label: reserveDropPct !== null ? `PRE-CLOSE LP DRAIN -${reserveDropPct}%` : "PRE-CLOSE LP DRAIN",
+      reason: `Market makers are pulling Solana pool liquidity ahead of Friday 16:00 ET close (${
+        reserveDropPct !== null ? `-${reserveDropPct}% reserve drop` : `${lpRemovalSharePct}% LP removals`
+      }).`,
+    };
+  }
+  if (heavyDrain) {
+    return {
+      level: "LP_DRAIN_WARNING",
+      isPreCloseWindow,
+      lpRemovalSharePct,
+      reserveDropPct,
+      label: reserveDropPct !== null ? `LP DRAIN -${reserveDropPct}%` : `LP DRAIN ${lpRemovalSharePct}%`,
+      reason: `Pool liquidity is draining rapidly (${
+        reserveDropPct !== null ? `-${reserveDropPct}% reserve change` : `${lpRemovalSharePct}% removal flow`
+      }), raising pre-depeg slippage risk.`,
+    };
+  }
+  if (isPreCloseWindow) {
+    return {
+      level: "PRE_CLOSE_WATCH",
+      isPreCloseWindow: true,
+      lpRemovalSharePct,
+      reserveDropPct,
+      label: "FRI PRE-CLOSE WATCH",
+      reason: "Inside the Friday 13:00-16:00 ET window when Solana stock market makers typically thin weekend liquidity.",
+    };
+  }
+  return {
+    level: "NONE",
+    isPreCloseWindow: false,
+    lpRemovalSharePct,
+    reserveDropPct,
+    label: "LP STABLE",
+    reason: "No material pre-depeg liquidity drain detected.",
+  };
+}
+
 export function scoreStockLens3(
   parity: CrossIssuerParity,
   bundles: WrapperAnalysisBundle[],
   rwaQuotedPoolCount: number,
-  reserveDeltaPct24h: number | null = null
+  reserveDeltaPct24h: number | null = null,
+  rwaTickers: RwaVenueTicker[] = [],
+  nowIso = new Date().toISOString()
 ): StockLens3Score {
   const dexMap = new Map<string, { poolCount: number; reserveUsd: number; volume24hUsd: number }>();
   const meteoraLpEvents = bundles.flatMap((b) => b.lpEvents);
@@ -299,6 +393,8 @@ export function scoreStockLens3(
     reserveDeltaPct24h,
     rwaQuotedPoolCount,
     depegSeverity,
+    lpDrainAlert: computeLpDrainAlert(meteoraLpEvents, reserveDeltaPct24h, nowIso),
+    rwaTickers: rwaTickers.slice(0, 15),
   };
 }
 

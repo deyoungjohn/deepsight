@@ -5,6 +5,8 @@ import {
   buildPlainEnglishInsight,
   classifyTradingSession,
   computeCrossIssuerParity,
+  computeLpDrainAlert,
+  isFridayPreCloseWindow,
   scoreStockLens1,
   scoreStockLens2,
   scoreStockLens3,
@@ -118,4 +120,31 @@ test("Hard CoinGecko DEX guard restricts /liquidity_events strictly to pumpswap 
   assert.equal(SUPPORTED_LP_DEXES.has("meteora-damm-v2"), true);
   assert.equal(SUPPORTED_LP_DEXES.has("raydium"), false);
   assert.equal(SUPPORTED_LP_DEXES.has("orca"), false);
+});
+test("isFridayPreCloseWindow and computeLpDrainAlert flag Friday 13:00-16:00 ET pre-close and >15% LP drains", () => {
+  // Fri Dec 11 2026 19:30 UTC = 14:30 ET (inside Friday 13:00-16:00 ET pre-close window)
+  const friPreClose = "2026-12-11T19:30:00Z";
+  // Fri Dec 11 2026 21:05 UTC = 16:05 ET (after close)
+  const friAfterClose = "2026-12-11T21:05:00Z";
+  // Wed Dec 9 2026 19:30 UTC = 14:30 ET (not Friday)
+  const wedMidday = "2026-12-09T19:30:00Z";
+
+  assert.equal(isFridayPreCloseWindow(friPreClose), true);
+  assert.equal(isFridayPreCloseWindow(friAfterClose), false);
+  assert.equal(isFridayPreCloseWindow(wedMidday), false);
+
+  const critical = computeLpDrainAlert([], -21.5, friPreClose);
+  assert.equal(critical.level, "CRITICAL_PRE_CLOSE_DRAIN");
+  assert.equal(critical.isPreCloseWindow, true);
+  assert.equal(critical.reserveDropPct, 21.5);
+
+  const drain = computeLpDrainAlert([], -18.0, wedMidday);
+  assert.equal(drain.level, "LP_DRAIN_WARNING");
+  assert.equal(drain.isPreCloseWindow, false);
+
+  const watch = computeLpDrainAlert([], -2.0, friPreClose);
+  assert.equal(watch.level, "PRE_CLOSE_WATCH");
+
+  const none = computeLpDrainAlert([], 3.5, wedMidday);
+  assert.equal(none.level, "NONE");
 });

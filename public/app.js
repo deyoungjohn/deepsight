@@ -27,6 +27,7 @@ const MAIN_NAV = [
   { href: "/app/session-xray", label: "24/7 Session X-Ray", icon: "session" },
   { href: "/app/parity-radar", label: "Parity & DeFi Radar", icon: "parity" },
   { href: "/app/wallet-audit", label: "Wallet Equity Audit", icon: "audit" },
+  { href: "/app/embed-demo", label: "Embed Studio", icon: "embed" },
 ];
 
 const FOOTER_NAV = [
@@ -74,6 +75,7 @@ const ICONS = {
   close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
   moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`,
+  embed: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
   chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>`,
 };
 
@@ -102,6 +104,9 @@ const appState = {
   parityPoolsPage: 1,
   auditWallet: "",
   canvasCtrl: null,
+  embedRefreshTimer: null,
+  embedDemoTicker: "NVDA",
+  embedDemoTheme: "auto",
 };
 
 function isSnsName(v) {
@@ -135,14 +140,24 @@ async function fetchHeatmap() {
   return data;
 }
 
-async function fetchStock(ticker) {
-  const key = ticker.trim().toUpperCase();
-  if (appState.stockCache.has(key)) return appState.stockCache.get(key);
-  const res = await fetch(`/api/stocks/${encodeURIComponent(key)}`);
-  if (!res.ok) throw new Error(`Unable to evaluate ${key}`);
+async function fetchStock(ticker, bypassCache = false) {
+  const raw = String(ticker || "").trim();
+  const key = raw.toUpperCase();
+  if (!bypassCache && appState.stockCache.has(key)) return appState.stockCache.get(key);
+  const res = await fetch(`/api/stocks/${encodeURIComponent(raw)}`);
+  if (!res.ok) throw new Error(`Unable to evaluate ${raw}`);
   const data = await res.json();
   appState.stockCache.set(key, data);
   return data;
+}
+
+function renderLpDrainChip(alert) {
+  if (!alert || alert.level === "NONE") return "";
+  const cls =
+    alert.level === "CRITICAL_PRE_CLOSE_DRAIN" || alert.level === "LP_DRAIN_WARNING"
+      ? "chip-danger"
+      : "chip-amber";
+  return `<span class="kpi-chip ${cls}" title="${String(alert.reason || "").replace(/"/g, "&quot;")}">${alert.label}</span>`;
 }
 
 function navigate(path) {
@@ -1081,6 +1096,7 @@ async function renderStockDetailPage(ticker) {
         <div class="bubble-meta-pills">
           <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : ev.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${ev.lens3.depegSeverity} PARITY</span>
           <span class="kpi-chip ${ev.lens1.convictionBias === "BULLISH" ? "chip-positive" : ev.lens1.convictionBias === "BEARISH" ? "chip-danger" : "chip-amber"}">${ev.lens1.convictionBias} SMART MONEY</span>
+          ${renderLpDrainChip(ev.lens3.lpDrainAlert)}
           <span class="muted" style="font-size:0.78rem;">Median ${fmtPrice(ev.lens3.parity.medianPriceUsd)} · Ref Close ${ev.lens3.parity.referenceCloseUsd ? fmtPrice(ev.lens3.parity.referenceCloseUsd) : "N/A"}</span>
         </div>
       </div>
@@ -1200,9 +1216,76 @@ async function renderStockDetailPage(ticker) {
         </table>
       </div>
     </section>
+
+    ${
+      (ev.lens3.rwaTickers || []).length > 0
+        ? `<section class="section-card">
+            <div class="section-head">
+              <div>
+                <h2 class="section-title">Global RWA Venues — CEX &amp; DEX (${ev.lens3.rwaTickers.length})</h2>
+                <p class="section-desc">Cross-venue tokenized equity quotes from CoinGecko /rwas/${ev.rwaId}/tickers.</p>
+              </div>
+            </div>
+            <div id="rwa-tickers-slot"></div>
+          </section>`
+        : ""
+    }
   `;
 
   renderAppShell("/app/stocks", html);
+
+  const rwaTickersList = ev.lens3.rwaTickers || [];
+  if (rwaTickersList.length > 0) {
+    const TICKERS_PAGE_SIZE = 7;
+    let tickersPage = 1;
+    const renderRwaTickersTable = () => {
+      const slot = document.getElementById("rwa-tickers-slot");
+      if (!slot) return;
+      const totalPages = Math.max(1, Math.ceil(rwaTickersList.length / TICKERS_PAGE_SIZE));
+      tickersPage = Math.min(tickersPage, totalPages);
+      const slice = rwaTickersList.slice((tickersPage - 1) * TICKERS_PAGE_SIZE, tickersPage * TICKERS_PAGE_SIZE);
+      slot.innerHTML = `
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Venue</th><th>Pair</th><th>Last Price</th><th>24h Volume</th><th>Status</th></tr></thead>
+            <tbody>
+              ${slice
+                .map((t) => {
+                  const badgeCls = t.isAnomaly ? "chip-danger" : t.isStale ? "chip-amber" : "chip-positive";
+                  const badgeTxt = t.isAnomaly ? "Anomaly" : t.isStale ? "Stale" : "Live";
+                  return `<tr>
+                    <td><strong>${t.market}</strong></td>
+                    <td>${t.base} / ${t.target}</td>
+                    <td>${fmtPrice(t.lastUsd)}</td>
+                    <td>${fmtUsd(t.volumeUsd)}</td>
+                    <td><span class="kpi-chip ${badgeCls}">${badgeTxt}</span></td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+        ${
+          totalPages > 1
+            ? `<div style="margin-top:12px;display:flex;justify-content:center;">${renderBeuiPaginationHtml({
+                id: "rwa-tickers-pager",
+                page: tickersPage,
+                totalPages,
+                siblings: 1,
+                boundaries: 1,
+              })}</div>`
+            : ""
+        }
+      `;
+      if (totalPages > 1) {
+        bindBeuiPagination(slot, "rwa-tickers-pager", (nextPage) => {
+          tickersPage = nextPage;
+          renderRwaTickersTable();
+        });
+      }
+    };
+    renderRwaTickersTable();
+  }
 
   const DEX_PAGE_SIZE = 7;
   let dexPage = 1;
@@ -1544,7 +1627,7 @@ async function renderParityRadarPage() {
                   <td>${s.lens3.parity.richestWrapper ? `${s.lens3.parity.richestWrapper.symbol} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A"}</td>
                   <td style="font-weight:700;color:var(--accent-text);">${s.lens3.parity.maxSpreadBps} bps</td>
                   <td>${fmtBps(s.lens3.parity.offHoursDriftBps)}</td>
-                  <td><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span></td>
+                  <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</td>
                   <td><a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a></td>
                 </tr>`
               )
@@ -1777,36 +1860,204 @@ async function renderWalletAuditPage() {
 }
 
 /* ==========================================================================
-   EMBEDDABLE TICKER CARD (/embed/stock/:ticker)
+   EMBEDDABLE TICKER CARD (/embed/stock/:ticker) — AUTO-REFRESHES EVERY 60s
    ========================================================================== */
 
+function clearEmbedRefreshTimer() {
+  if (appState.embedRefreshTimer) {
+    clearInterval(appState.embedRefreshTimer);
+    appState.embedRefreshTimer = null;
+  }
+}
+
 async function renderEmbedStockCard(ticker) {
-  const sym = (ticker || "NVDA").trim().toUpperCase();
-  rootEl.innerHTML = `<div class="embed-shell"><div class="embed-card"><p class="muted">Loading ${sym} live card…</p></div></div>`;
-  try {
-    const ev = await fetchStock(sym);
-    rootEl.innerHTML = `
-      <div class="embed-shell">
-        <div class="embed-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="brand-link">${BRAND_MARK_HTML}<strong>${ev.underlyingSymbol} · ${ev.underlyingName}</strong></div>
-            <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : "chip-amber"}">${ev.lens3.parity.maxSpreadBps} bps spread</span>
-          </div>
-          <p style="font-size:0.86rem;line-height:1.5;">${ev.insightHeadline}</p>
-          <div class="kv-grid">
-            <div class="kv-box"><span class="kv-label">Median Price</span><span class="kv-val">${fmtPrice(ev.lens3.parity.medianPriceUsd)}</span></div>
-            <div class="kv-box"><span class="kv-label">Off-Hours Drift</span><span class="kv-val">${fmtBps(ev.lens3.parity.offHoursDriftBps)}</span></div>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;" class="muted">
-            <span>Data by CoinGecko API</span>
-            <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;">Open in DeepSight Equities ↗</a>
+  clearEmbedRefreshTimer();
+  const raw = (ticker || "NVDA").trim();
+  const params = new URLSearchParams(window.location.search);
+  const forcedTheme = params.get("theme");
+  if (forcedTheme === "light" || forcedTheme === "dark") {
+    document.documentElement.dataset.theme = forcedTheme;
+  }
+
+  rootEl.innerHTML = `<div class="embed-shell"><div class="embed-card"><p class="muted">Loading ${raw.toUpperCase()} live card…</p></div></div>`;
+
+  const paint = async (bypassCache = false) => {
+    try {
+      const ev = await fetchStock(raw, bypassCache);
+      const updatedTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      rootEl.innerHTML = `
+        <div class="embed-shell">
+          <div class="embed-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="brand-link">${BRAND_MARK_HTML}<strong>${ev.underlyingSymbol} · ${ev.underlyingName}</strong></div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${renderLpDrainChip(ev.lens3.lpDrainAlert)}
+                <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : ev.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${ev.lens3.parity.maxSpreadBps} bps spread</span>
+              </div>
+            </div>
+            <p style="font-size:0.86rem;line-height:1.5;margin:0;">${ev.insightHeadline}</p>
+            <div class="kv-grid">
+              <div class="kv-box"><span class="kv-label">Median Price</span><span class="kv-val">${fmtPrice(ev.lens3.parity.medianPriceUsd)}</span></div>
+              <div class="kv-box"><span class="kv-label">Off-Hours Drift</span><span class="kv-val">${fmtBps(ev.lens3.parity.offHoursDriftBps)}</span></div>
+              <div class="kv-box"><span class="kv-label">Smart-Money Flow</span><span class="kv-val" style="color:${ev.lens1.smartMoneyNetFlowUsd >= 0 ? "var(--positive)" : "var(--danger)"};">${ev.lens1.smartMoneyNetFlowUsd >= 0 ? "+" : "-"}${fmtUsd(Math.abs(ev.lens1.smartMoneyNetFlowUsd))}</span></div>
+              <div class="kv-box"><span class="kv-label">Solana Reserve</span><span class="kv-val">${fmtUsd(ev.lens3.totalSolanaReserveUsd)}</span></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;gap:8px;flex-wrap:wrap;" class="muted">
+              <span style="display:inline-flex;align-items:center;gap:6px;"><i class="embed-live-dot"></i> Live · 60s (${updatedTime}) · Data by CoinGecko API</span>
+              <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;">Open in DeepSight ↗</a>
+            </div>
           </div>
         </div>
+      `;
+    } catch (err) {
+      rootEl.innerHTML = `<div class="embed-shell"><div class="embed-card"><p class="muted">${err.message}</p></div></div>`;
+    }
+  };
+
+  await paint(false);
+  appState.embedRefreshTimer = setInterval(() => {
+    paint(true);
+  }, 60_000);
+}
+
+/* ==========================================================================
+   VIEW 6: EMBED STUDIO & LIVE BLOG DEMO SPA (/app/embed-demo)
+   ========================================================================== */
+
+function renderEmbedDemoPage() {
+  const DEMO_TICKERS = ["NVDA", "TSLA", "AAPL", "META", "SPY", "MSTR", "TTWO", "TSM"];
+  const params = new URLSearchParams(window.location.search);
+  const initialTicker = (params.get("ticker") || appState.embedDemoTicker || "NVDA").trim().toUpperCase();
+  appState.embedDemoTicker = initialTicker;
+
+  const buildEmbedUrl = (ticker, theme) => {
+    const base = `${window.location.origin}/embed/stock/${encodeURIComponent(ticker)}`;
+    return theme && theme !== "auto" ? `${base}?theme=${encodeURIComponent(theme)}` : base;
+  };
+  const buildSnippet = (ticker, theme) =>
+    `<iframe src="${buildEmbedUrl(ticker, theme)}" width="560" height="350" frameborder="0" style="border-radius:22px;max-width:100%;"></iframe>`;
+
+  const html = `
+    <div class="page-header-card">
+      <div>
+        <h1 class="page-header-title">Embed Studio &amp; Live Media Demo</h1>
+        <p class="page-header-desc">Preview how DeepSight's auto-refreshing 60-second Solana equity widget looks inside a Substack newsletter, research post, or X article.</p>
       </div>
-    `;
-  } catch (err) {
-    rootEl.innerHTML = `<div class="embed-shell"><div class="embed-card"><p class="muted">${err.message}</p></div></div>`;
-  }
+      <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="pill-btn" id="btn-demo-copy-iframe">Copy &lt;iframe&gt; Code</button>
+        <a href="${buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme)}" target="_blank" rel="noopener noreferrer" class="btn-primary" id="btn-demo-open-standalone">Open Widget Standalone</a>
+      </div>
+    </div>
+
+    <section class="section-card" style="padding:16px 20px;display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+        ${renderGlassTabsHtml({
+          id: "embed-demo-ticker-tabs",
+          ariaLabel: "Choose featured ticker for embed preview",
+          size: "sm",
+          value: DEMO_TICKERS.includes(appState.embedDemoTicker) ? appState.embedDemoTicker : "",
+          options: DEMO_TICKERS.map((t) => ({ value: t, label: t })),
+        })}
+        ${renderGlassTabsHtml({
+          id: "embed-demo-theme-tabs",
+          ariaLabel: "Widget color theme",
+          size: "sm",
+          value: appState.embedDemoTheme,
+          options: [
+            { value: "auto", label: "Match App" },
+            { value: "dark", label: "Dark" },
+            { value: "light", label: "Light" },
+          ],
+        })}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+        <div style="flex:1;min-width:240px;">
+          ${renderGlassSearchHtml({
+            id: "embed-demo-search-form",
+            inputId: "embed-demo-search-input",
+            placeholder: "Try any of the 100 CoinGecko RWAs (e.g. COIN, GOOGL, SPXC, taiwan-semiconductor-manufacturing)…",
+            value: DEMO_TICKERS.includes(appState.embedDemoTicker) ? "" : appState.embedDemoTicker,
+            buttonLabel: "Load Widget",
+          })}
+        </div>
+      </div>
+      <pre class="embed-code-box" id="embed-demo-code"></pre>
+    </section>
+
+    <article class="embed-demo-article">
+      <div class="embed-demo-masthead">
+        <span class="kpi-chip chip-amber">LIVE PUBLISHER DEMO</span>
+        <span class="muted" style="font-size:0.78rem;">The Onchain Tape · Simulated Substack / Research Article</span>
+      </div>
+      <h2 class="embed-demo-headline">Weekend Liquidity Watch: How Solana Equity Basis Moves Before Friday's Bell</h2>
+      <p class="embed-demo-byline">By Research Desk · Live data powered by DeepSight Equities &amp; CoinGecko API</p>
+      <p class="embed-demo-prose">
+        When U.S. equity markets approach Friday 16:00 ET close, Solana market makers often trim DEX pool inventory ahead of 48 hours of off-hours price discovery. Tracking a single wrapper chart hides whether liquidity is thinning or whether competing issuers are drifting apart.
+      </p>
+      <p class="embed-demo-prose">
+        Below is a <strong>real, live DeepSight iframe widget</strong> for <strong id="embed-demo-inline-sym">${appState.embedDemoTicker}</strong>. It refreshes automatically every 60 seconds with live cross-issuer basis, off-hours drift, smart-money net flow, and pre-close LP-drain alerts—zero API keys or JavaScript required on the host blog:
+      </p>
+
+      <div class="embed-demo-frame-wrap">
+        <iframe
+          id="embed-demo-iframe"
+          src="${buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme)}"
+          title="DeepSight Live Equity Widget Preview"
+          width="560"
+          height="350"
+          frameborder="0"
+          class="embed-demo-iframe"
+        ></iframe>
+      </div>
+
+      <p class="embed-demo-prose">
+        Readers can click straight through from the embedded card to inspect the full three-lens bubble graph, 24/7 session breakdown, and wallet issuer-risk audit without leaving their research workflow.
+      </p>
+    </article>
+  `;
+
+  renderAppShell("/app/embed-demo", html);
+
+  const codeEl = document.getElementById("embed-demo-code");
+  const iframeEl = document.getElementById("embed-demo-iframe");
+  const inlineSymEl = document.getElementById("embed-demo-inline-sym");
+  const standaloneBtn = document.getElementById("btn-demo-open-standalone");
+
+  const syncWidget = (ticker, theme) => {
+    appState.embedDemoTicker = (ticker || "NVDA").trim();
+    appState.embedDemoTheme = theme || "auto";
+    const url = buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme);
+    if (iframeEl) iframeEl.src = url;
+    if (codeEl) codeEl.textContent = buildSnippet(appState.embedDemoTicker, appState.embedDemoTheme);
+    if (inlineSymEl) inlineSymEl.textContent = appState.embedDemoTicker.toUpperCase();
+    if (standaloneBtn) standaloneBtn.href = url;
+  };
+
+  syncWidget(appState.embedDemoTicker, appState.embedDemoTheme);
+
+  bindGlassTabs(rootEl, "embed-demo-ticker-tabs", (val) => {
+    const inp = document.getElementById("embed-demo-search-input");
+    if (inp) inp.value = "";
+    syncWidget(val, appState.embedDemoTheme);
+  });
+
+  bindGlassTabs(rootEl, "embed-demo-theme-tabs", (val) => {
+    syncWidget(appState.embedDemoTicker, val);
+  });
+
+  bindGlassSearch(rootEl, "embed-demo-search-form", (query) => {
+    const q = (query || "").trim();
+    if (!q) return;
+    syncWidget(q, appState.embedDemoTheme);
+  });
+
+  document.getElementById("btn-demo-copy-iframe")?.addEventListener("click", async (evBtn) => {
+    try {
+      await navigator.clipboard.writeText(buildSnippet(appState.embedDemoTicker, appState.embedDemoTheme));
+      evBtn.target.textContent = "Copied!";
+      setTimeout(() => { evBtn.target.textContent = "Copy <iframe> Code"; }, 1400);
+    } catch (_) {}
+  });
 }
 
 /* ==========================================================================
@@ -1814,18 +2065,20 @@ async function renderEmbedStockCard(ticker) {
    ========================================================================== */
 
 function renderRoute() {
+  clearEmbedRefreshTimer();
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
   if (pathname === "/") return renderLandingPage();
   if (pathname === "/how-it-works") return renderHowItWorksPage();
   if (pathname === "/docs") return renderDocsPage();
   if (pathname === "/app" || pathname === "/app/stocks") return renderBasisHeatmapPage();
-  const stockMatch = pathname.match(/^\/app\/stocks\/([A-Za-z0-9._-]{1,24})$/);
+  const stockMatch = pathname.match(/^\/app\/stocks\/([A-Za-z0-9._-]{1,80})$/);
   if (stockMatch) return renderStockDetailPage(stockMatch[1]);
-  const embedMatch = pathname.match(/^\/embed\/stock\/([A-Za-z0-9._-]{1,24})$/);
+  const embedMatch = pathname.match(/^\/embed\/stock\/([A-Za-z0-9._-]{1,80})$/);
   if (embedMatch) return renderEmbedStockCard(embedMatch[1]);
   if (pathname === "/app/session-xray") return renderSessionXrayPage();
   if (pathname === "/app/parity-radar") return renderParityRadarPage();
   if (pathname === "/app/wallet-audit") return renderWalletAuditPage();
+  if (pathname === "/app/embed-demo" || pathname === "/embed-demo") return renderEmbedDemoPage();
   return renderBasisHeatmapPage();
 }
 

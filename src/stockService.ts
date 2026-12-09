@@ -416,12 +416,20 @@ export class StockForensicsService {
       const canonicalRwaPriceUsd =
         wrappers.find((w) => w.priceUsd > 0)?.priceUsd ?? null;
 
-      const priceSeries = await this.stockClient
-        .getRwaMarketChart(rwaId, 7)
-        .catch((err: Error) => {
+      const [priceSeries, rawRwaTickers] = await Promise.all([
+        this.stockClient.getRwaMarketChart(rwaId, 7).catch((err: Error) => {
           errors.push(`market_chart: ${err.message}`);
           return [] as Array<[number, number]>;
-        });
+        }),
+        this.stockClient.getRwaTickers(rwaId).catch((err: Error) => {
+          errors.push(`rwa_tickers: ${err.message}`);
+          return [];
+        }),
+      ]);
+      const rwaTickers = rawRwaTickers
+        .filter((t) => t.lastUsd > 0 && Number.isFinite(t.lastUsd))
+        .sort((a, b) => b.volumeUsd - a.volumeUsd)
+        .slice(0, 15);
       const referenceCloseUsd =
         findLastRegularClosePrice(priceSeries) ?? canonicalRwaPriceUsd;
 
@@ -563,7 +571,13 @@ export class StockForensicsService {
 
       const lens1 = scoreStockLens1(bundles, enrichedTrades, walletPnlMap);
       const lens2 = scoreStockLens2(enrichedTrades);
-      const lens3 = scoreStockLens3(parity, bundles, matchingQuoted.length, reserveDeltaPct24h);
+      const lens3 = scoreStockLens3(
+        parity,
+        bundles,
+        matchingQuoted.length,
+        reserveDeltaPct24h,
+        rwaTickers
+      );
 
       return {
         ...assembleStockEvaluation({

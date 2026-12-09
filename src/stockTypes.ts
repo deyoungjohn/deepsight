@@ -105,6 +105,25 @@ export interface StockLens2Score {
   recentEnrichedTrades: EnrichedEquityTrade[];
 }
 
+export interface RwaVenueTicker {
+  market: string;
+  base: string;
+  target: string;
+  lastUsd: number;
+  volumeUsd: number;
+  isAnomaly: boolean;
+  isStale: boolean;
+}
+
+export interface LpDrainAlert {
+  level: "NONE" | "PRE_CLOSE_WATCH" | "LP_DRAIN_WARNING" | "CRITICAL_PRE_CLOSE_DRAIN";
+  isPreCloseWindow: boolean;
+  lpRemovalSharePct: number;
+  reserveDropPct: number | null;
+  label: string;
+  reason: string;
+}
+
 export interface StockLens3Score {
   parity: CrossIssuerParity;
   totalSolanaReserveUsd: number;
@@ -113,6 +132,8 @@ export interface StockLens3Score {
   reserveDeltaPct24h: number | null;
   rwaQuotedPoolCount: number;
   depegSeverity: "NORMAL" | "ELEVATED" | "SEVERE";
+  lpDrainAlert?: LpDrainAlert;
+  rwaTickers?: RwaVenueTicker[];
 }
 
 export interface StockEvaluation {
