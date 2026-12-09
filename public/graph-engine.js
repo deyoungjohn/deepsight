@@ -63,6 +63,10 @@ function getPalette() {
 }
 
 function computeNodeRadius(node) {
+  if (String(node.id).startsWith("wrapper:")) {
+    const bySupply = Math.sqrt(Math.max(1, node.supplyPct)) * 6.4;
+    return Math.max(24, Math.min(38, bySupply + 10));
+  }
   if (node.nodeType === "ghost") {
     return Math.max(12, Math.min(34, Math.sqrt(Math.max(1, node.realizedPnlUsd)) * 0.042 + 8));
   }
@@ -460,18 +464,7 @@ export class GraphCanvasController {
       ctx.lineTo(e.tgt.x, e.tgt.y);
       ctx.stroke();
 
-      if (e.edgeType === "shadow_cabal" && alpha > 0.5) {
-        const mx = (e.src.x + e.tgt.x) / 2;
-        const my = (e.src.y + e.tgt.y) / 2;
-        ctx.setLineDash([]);
-        ctx.fillStyle = pal.labelBg;
-        ctx.fillRect(mx - 25, my - 8, 50, 15);
-        ctx.fillStyle = pal.labelShadowText;
-        ctx.font = "600 9px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(`${e.weight} shared`, mx, my);
-      }
+
       ctx.restore();
     }
 
@@ -589,14 +582,19 @@ export class GraphCanvasController {
   }
 
   bindEvents() {
+    this._downPos = null;
+    this._didDrag = false;
+    this._downHit = null;
+
     this._onDown = (ev) => {
+      this._downPos = { x: ev.clientX, y: ev.clientY };
+      this._didDrag = false;
       const w = this.screenToWorld(ev.clientX, ev.clientY);
       const hit = this.hitTest(w.x, w.y);
+      this._downHit = hit;
       if (hit) {
         this.dragNode = hit;
         this.alpha = 0.55;
-        this.selectedNodeId = hit.id;
-        this.callbacks.onSelectNode?.(hit);
       } else {
         this.panning = true;
         this.panStart = { x: ev.clientX - this.camera.x, y: ev.clientY - this.camera.y };
@@ -604,6 +602,10 @@ export class GraphCanvasController {
     };
 
     this._onMove = (ev) => {
+      if (this._downPos) {
+        const moved = Math.hypot(ev.clientX - this._downPos.x, ev.clientY - this._downPos.y);
+        if (moved > 4) this._didDrag = true;
+      }
       if (this.dragNode) {
         const w = this.screenToWorld(ev.clientX, ev.clientY);
         this.dragNode.x = w.x;
@@ -652,8 +654,25 @@ export class GraphCanvasController {
     };
 
     this._onUp = () => {
+      if (!this._didDrag) {
+        if (this._downHit) {
+          if (this.selectedNodeId === this._downHit.id) {
+            this.selectedNodeId = null;
+            this.callbacks.onSelectNode?.(null);
+          } else {
+            this.selectedNodeId = this._downHit.id;
+            this.callbacks.onSelectNode?.(this._downHit);
+          }
+        } else if (this.selectedNodeId !== null) {
+          this.selectedNodeId = null;
+          this.callbacks.onSelectNode?.(null);
+        }
+      }
       this.dragNode = null;
       this.panning = false;
+      this._downPos = null;
+      this._downHit = null;
+      this._didDrag = false;
     };
 
     this._onWheel = (ev) => {

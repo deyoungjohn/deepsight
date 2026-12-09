@@ -1134,7 +1134,7 @@ async function renderStockDetailPage(ticker) {
         <div class="canvas-header-bar">
           <div class="canvas-header-meta">
             <strong id="stock-lens-title">Lens 1 · Ticker → Wrapper → Smart-Money Graph</strong>
-            <span id="stock-lens-desc">Amber dashed rings = Smart-Money whales ($25K+ PnL); violet dotted links = cross-issuer arbitrageurs.</span>
+            <span id="stock-lens-desc">Green circles = Solana stock wrappers. Amber dashed circles = proven profitable Solana traders ($25K+ all-time PnL). Click any bubble to inspect; click again to clear.</span>
           </div>
           <div class="canvas-actions">
             <button type="button" id="btn-reset" class="pill-btn">Fit View</button>
@@ -1160,15 +1160,25 @@ async function renderStockDetailPage(ticker) {
 
         <section class="section-card" style="padding:16px;">
           <h2 class="section-title">DEX Liquidity Breakdown</h2>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${ev.lens3.dexBreakdown
-              .map(
+          <div class="dex-breakdown-scroll">
+            ${(() => {
+              const primary = ev.lens3.dexBreakdown.filter((d) => d.reserveUsd >= 1_000);
+              const dust = ev.lens3.dexBreakdown.filter((d) => d.reserveUsd < 1_000);
+              const rows = primary.map(
                 (d) => `<div class="kv-box" style="flex-direction:row;justify-content:space-between;align-items:center;">
                   <span style="font-weight:600;font-size:0.82rem;">${d.dexId} (${d.poolCount})</span>
                   <span style="font-weight:700;font-size:0.84rem;color:var(--accent-text);">${fmtUsd(d.reserveUsd)}</span>
                 </div>`
-              )
-              .join("") || `<p class="muted" style="font-size:0.82rem;">No DEX pools indexed.</p>`}
+              );
+              if (dust.length > 0) {
+                const dustTotal = dust.reduce((a, d) => a + d.reserveUsd, 0);
+                rows.push(`<div class="kv-box" style="flex-direction:row;justify-content:space-between;align-items:center;opacity:0.75;">
+                  <span style="font-weight:500;font-size:0.78rem;">+${dust.length} minor venues (&lt;$1K)</span>
+                  <span style="font-weight:600;font-size:0.8rem;">${fmtUsd(dustTotal)}</span>
+                </div>`);
+              }
+              return rows.join("") || `<p class="muted" style="font-size:0.82rem;">No DEX pools indexed.</p>`;
+            })()}
           </div>
         </section>
       </div>
@@ -1215,16 +1225,26 @@ async function renderStockDetailPage(ticker) {
     const el = document.getElementById("stock-node-inspector");
     if (!el) return;
     if (!node) {
-      el.innerHTML = `<p class="muted" style="font-size:0.82rem;">Click any wrapper pool or whale bubble to inspect Solana realized PnL, issuer liquidity, and cross-wrapper links.</p>`;
+      el.innerHTML = `<p class="muted" style="font-size:0.82rem;">Click any green wrapper or amber trader bubble to see what it means in plain English. Click the same bubble again to deselect.</p>`;
       return;
     }
+    const isWrapper = String(node.id).startsWith("wrapper:");
+    const isArb = node.sharedLongTailCount >= 2;
+    const takeaway = isWrapper
+      ? `Solana tokenized stock wrapper holding ${fmtUsd(node.holdingUsd)} in DEX liquidity at ${fmtPrice(node.avgBuyPriceUsd || 0)}.`
+      : node.nodeType === "wash_actor"
+        ? `Flagged for ${node.anomalousTxCount} irregular swap(s) totaling ${fmtUsd(node.anomalousVolumeUsd)} on this ticker.`
+        : isArb
+          ? `Proven profitable Solana trader (${fmtUsd(node.realizedPnlUsd)} all-time PnL) active across multiple ${ev.underlyingSymbol} wrappers — likely cross-issuer arbitrage.`
+          : `Proven profitable Solana trader (${fmtUsd(node.realizedPnlUsd)} all-time PnL) actively trading ${ev.underlyingSymbol} on Solana.`;
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
         <a href="${node.solscanUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;font-size:0.86rem;">${node.label || node.shortAddress} ↗</a>
       </div>
+      <p class="inspector-takeaway">${takeaway}</p>
       <div class="kv-grid">
-        <div class="kv-box"><span class="kv-label">Realized PnL</span><span class="kv-val" style="color:var(--positive);">${fmtUsd(node.realizedPnlUsd)}</span></div>
-        <div class="kv-box"><span class="kv-label">Reserve / Value</span><span class="kv-val">${fmtUsd(node.holdingUsd)}</span></div>
+        <div class="kv-box"><span class="kv-label">${isWrapper ? "Wrapper Price" : "All-Time Solana PnL"}</span><span class="kv-val" style="color:var(--positive);">${isWrapper ? fmtPrice(node.avgBuyPriceUsd || 0) : fmtUsd(node.realizedPnlUsd)}</span></div>
+        <div class="kv-box"><span class="kv-label">${isWrapper ? "Solana DEX Reserve" : "Tracked Activity"}</span><span class="kv-val">${isWrapper ? fmtUsd(node.holdingUsd) : (isArb ? `${node.sharedLongTailCount} wrappers` : fmtUsd(node.holdingUsd))}</span></div>
       </div>
     `;
   };
@@ -1236,7 +1256,7 @@ async function renderStockDetailPage(ticker) {
   bindGlassTabs(rootEl, "stock-lens-tabs", (lens) => {
     ctrl.setLens(lens);
     const meta = {
-      ghost: ["Lens 1 · Ticker → Wrapper → Smart-Money Graph", "Amber dashed rings = Smart-Money whales ($25K+ PnL); violet dotted links = cross-issuer arbitrageurs."],
+      ghost: ["Lens 1 · Ticker → Wrapper → Smart-Money Graph", "Green circles = Solana stock wrappers. Amber dashed circles = proven profitable Solana traders ($25K+ all-time PnL). Click any bubble to inspect; click again to clear."],
       wash: ["Lens 2 · Arb & Anomaly X-Ray", "Highlights flagged irregular or wash-arb equity prints against organic institutional flow."],
       lp: ["Lens 3 · Multi-DEX Pool Core", "Visualizes competing Solana liquidity venues around the canonical equity core."],
     };
@@ -1447,7 +1467,7 @@ async function renderParityRadarPage() {
                   <td style="font-weight:700;color:var(--accent-text);">${s.lens3.parity.maxSpreadBps} bps</td>
                   <td>${fmtBps(s.lens3.parity.offHoursDriftBps)}</td>
                   <td><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span></td>
-                  <td><a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect ↗</a></td>
+                  <td><a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a></td>
                 </tr>`
               )
               .join("")}
@@ -1519,7 +1539,7 @@ async function renderParityRadarPage() {
 
 async function renderWalletAuditPage() {
   const params = new URLSearchParams(window.location.search);
-  const initialWallet = params.get("wallet") || appState.auditWallet || "7xKqNVDA9mV2pRt8Lw3bN5cE6dF4gH1jK2mN8pQ1111";
+  const initialWallet = params.get("wallet") || appState.auditWallet || "";
   appState.auditWallet = initialWallet;
 
   const html = `
@@ -1544,7 +1564,16 @@ async function renderWalletAuditPage() {
       })}
     </section>
 
-    <div id="wallet-audit-results">${renderWalletAuditSkeleton()}</div>
+    <div id="wallet-audit-results">${
+      initialWallet
+        ? renderWalletAuditSkeleton()
+        : `<section class="section-card" style="padding:28px;text-align:center;">
+            <h2 class="section-title" style="margin-bottom:8px;">Ready to Audit Any Solana Wallet</h2>
+            <p class="muted" style="max-width:520px;margin:0 auto;font-size:0.88rem;line-height:1.5;">
+              Connect Phantom or Solflare above, or paste any Solana wallet address to inspect its tokenized stock exposure, issuer concentration, Solana realized PnL, and active depeg warnings.
+            </p>
+          </section>`
+    }</div>
   `;
 
   renderAppShell("/app/wallet-audit", html);
@@ -1625,7 +1654,7 @@ async function renderWalletAuditPage() {
                       <td>${h.wrapperSpreadBps} bps</td>
                       <td>${fmtBps(h.offHoursDriftBps)}</td>
                       <td>${h.warning ? `<span style="color:var(--danger);font-weight:600;">${h.warning}</span>` : `<span class="kpi-chip chip-positive">NORMAL</span>`}</td>
-                      <td><a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect ↗</a></td>
+                      <td><a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect</a></td>
                     </tr>`
                   )
                   .join("") || `<tr><td colspan="7" class="muted">No tracked Solana tokenized stocks found in this wallet.</td></tr>`}
@@ -1666,7 +1695,7 @@ async function renderWalletAuditPage() {
     } catch (_) {}
   });
 
-  await runAudit(initialWallet);
+  if (initialWallet) await runAudit(initialWallet);
 }
 
 /* ==========================================================================
