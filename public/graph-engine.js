@@ -1,3 +1,5 @@
+import { escapeHtml } from "./liquid-glass.js";
+
 // Theme-aware 60fps HiDPI HTML5 Canvas 3-Lens Force-Directed Graph Engine
 // Includes auto-fit camera framing and radius-aware text fitting (zero clipping)
 
@@ -642,10 +644,10 @@ export class GraphCanvasController {
               ? "Anomalous Actor"
               : "Profitable Trader";
         this.tooltipEl.innerHTML = `
-          <strong>${hit.label || hit.shortAddress}</strong> (${roleLabel})<br/>
+          <strong>${escapeHtml(hit.label || hit.shortAddress)}</strong> (${escapeHtml(roleLabel)})<br/>
           Holding: ${fmtUsd(hit.holdingUsd)} (${fmtPct(hit.supplyPct)})<br/>
           Realized PnL: ${fmtUsd(hit.realizedPnlUsd)}<br/>
-          Anomalous: ${hit.anomalousTxCount} txs (${fmtPct(hit.anomalyRatio * 100)})
+          Anomalous: ${Number(hit.anomalousTxCount) || 0} txs (${fmtPct(hit.anomalyRatio * 100)})
         `;
         this.tooltipEl.style.left = `${Math.min(rect.width - 240, ev.clientX - rect.left + 14)}px`;
         this.tooltipEl.style.top = `${Math.max(10, ev.clientY - rect.top - 10)}px`;

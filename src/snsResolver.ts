@@ -137,6 +137,7 @@ export async function resolveSnsDomain(
         method: "getAccountInfo",
         params: [domainKey, { encoding: "base64" }],
       }),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
       throw new Error(`Solana RPC HTTP ${res.status} while resolving ${clean}`);

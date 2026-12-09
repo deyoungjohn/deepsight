@@ -1,4 +1,4 @@
-# Replace YOUR_DOMAIN with your actual domain (e.g., equities.deepsight.app)
+# Replace YOUR_DOMAIN with your actual domain (e.g., deepsight.incepture.dev)
 # Point an A record for YOUR_DOMAIN to your AWS Lightsail static IP before reloading Caddy.
 # Caddy provisions and renews Let's Encrypt HTTPS certificates automatically.
 
@@ -6,10 +6,17 @@ YOUR_DOMAIN {
     encode zstd gzip
 
     header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
         X-Content-Type-Options "nosniff"
-        X-Frame-Options "SAMEORIGIN"
         Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
         -Server
+    }
+
+    @embed path /embed/stock/*
+    header @embed {
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors https:"
     }
 
     reverse_proxy 127.0.0.1:8787 {

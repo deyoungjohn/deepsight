@@ -16,6 +16,9 @@ npm run build
 npm run typecheck
 npm test
 
+echo "=== [DeepSight] Pruning dev dependencies for production runtime ==="
+npm prune --omit=dev
+
 echo "=== [DeepSight] Restarting systemd service ==="
 sudo systemctl restart deepsight
 sleep 2

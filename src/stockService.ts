@@ -603,6 +603,10 @@ export class StockForensicsService {
           ? Number((((totalReserveNow - prevBaseline) / prevBaseline) * 100).toFixed(2))
           : null;
       if (!prevBaseline && totalReserveNow > 0) {
+        if (this.reserveBaseline.size >= 500) {
+          const oldestKey = this.reserveBaseline.keys().next().value;
+          if (oldestKey !== undefined) this.reserveBaseline.delete(oldestKey);
+        }
         this.reserveBaseline.set(rwaId, totalReserveNow);
       }
 
