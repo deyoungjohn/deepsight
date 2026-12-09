@@ -3,6 +3,8 @@
 // and GlassSearch (unified expanding liquid-glass multi-layer search with droplets, inline
 // ghost completion, layer filter chips, and ranked keyboard-navigable results).
 
+const CHEVRON_LEFT = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="lg-overflow-chevron"><path d="m15 18-6-6 6-6"/></svg>`;
+const CHEVRON_RIGHT = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="lg-overflow-chevron"><path d="m9 18 6-6-6-6"/></svg>`;
 const CHEVRON_DOWN = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lg-chevron"><path d="m6 9 6 6 6-6"/></svg>`;
 const CHECK_ICON = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="lg-check"><path d="M20 6 9 17l-5-5"/></svg>`;
 const SEARCH_ICON = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lg-search-icon"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>`;
@@ -29,10 +31,11 @@ export function renderGlassTabsHtml({
   ariaLabel = "Tabs",
   size = "md",
   className = "",
+  overflow = false,
 }) {
-  return `
+  const inner = `
     <div
-      class="lg-tabs lg-tabs-${size} ${className}"
+      class="lg-tabs lg-tabs-${size} ${overflow ? "lg-tabs-overflow-track" : ""} ${overflow ? "" : className}"
       role="radiogroup"
       aria-label="${escapeHtml(ariaLabel)}"
       data-glass-host=""
@@ -59,6 +62,14 @@ export function renderGlassTabsHtml({
         .join("")}
     </div>
   `;
+  if (!overflow) return inner;
+  return `
+    <div class="lg-tabs-overflow-shell ${className}" data-lg-overflow-shell="${escapeHtml(id)}">
+      <button type="button" class="lg-tabs-scroll-btn is-left" aria-label="Scroll tabs left" data-lg-scroll-left="${escapeHtml(id)}">${CHEVRON_LEFT}</button>
+      ${inner}
+      <button type="button" class="lg-tabs-scroll-btn is-right" aria-label="Scroll tabs right" data-lg-scroll-right="${escapeHtml(id)}">${CHEVRON_RIGHT}</button>
+    </div>
+  `;
 }
 
 function positionGlassLens(root, id, animate = true) {
@@ -66,10 +77,8 @@ function positionGlassLens(root, id, animate = true) {
   const active = root.querySelector(".lg-tab-item.is-selected");
   if (!lens || !active) return;
 
-  const rootRect = root.getBoundingClientRect();
-  const btnRect = active.getBoundingClientRect();
-  const left = btnRect.left - rootRect.left;
-  const width = btnRect.width;
+  const left = active.offsetLeft;
+  const width = active.offsetWidth;
   const prev = tabLensPositions.get(id);
 
   if (animate && prev && (Math.abs(prev.left - left) > 0.5 || Math.abs(prev.width - width) > 0.5)) {
@@ -96,17 +105,60 @@ export function bindGlassTabs(container, id, onValueChange) {
   const root = container.querySelector(`[data-lg-tabs="${id}"]`);
   if (!root) return;
 
-  requestAnimationFrame(() => positionGlassLens(root, id, true));
+  const shell = root.closest(`[data-lg-overflow-shell="${id}"]`);
+  const updateOverflowHints = () => {
+    if (!shell) return;
+    const maxScroll = Math.max(0, root.scrollWidth - root.clientWidth);
+    shell.setAttribute("data-can-scroll-left", root.scrollLeft > 4 ? "true" : "false");
+    shell.setAttribute("data-can-scroll-right", maxScroll - root.scrollLeft > 4 ? "true" : "false");
+  };
+
+  if (shell) {
+    const leftBtn = shell.querySelector(`[data-lg-scroll-left="${id}"]`);
+    const rightBtn = shell.querySelector(`[data-lg-scroll-right="${id}"]`);
+    leftBtn?.addEventListener("click", () => {
+      root.scrollBy({ left: -170, behavior: "smooth" });
+    });
+    rightBtn?.addEventListener("click", () => {
+      root.scrollBy({ left: 170, behavior: "smooth" });
+    });
+    root.addEventListener("scroll", updateOverflowHints, { passive: true });
+  }
+
+  requestAnimationFrame(() => {
+    positionGlassLens(root, id, false);
+    const active = root.querySelector(".lg-tab-item.is-selected");
+    if (shell && active && root.scrollWidth > root.clientWidth + 4) {
+      const targetLeft = Math.max(0, active.offsetLeft - (root.clientWidth - active.offsetWidth) / 2);
+      root.scrollLeft = targetLeft;
+    }
+    updateOverflowHints();
+  });
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      positionGlassLens(root, id, false);
+      updateOverflowHints();
+    });
+    ro.observe(root);
+  }
 
   const items = Array.from(root.querySelectorAll(".lg-tab-item"));
   const selectValue = (nextVal) => {
+    let activeBtn = null;
     items.forEach((btn) => {
       const isSel = btn.getAttribute("data-lg-tab-value") === nextVal;
       btn.classList.toggle("is-selected", isSel);
       btn.setAttribute("aria-checked", isSel ? "true" : "false");
       btn.setAttribute("tabindex", isSel ? "0" : "-1");
+      if (isSel) activeBtn = btn;
     });
     positionGlassLens(root, id, true);
+    if (shell && activeBtn && root.scrollWidth > root.clientWidth + 4) {
+      const targetLeft = Math.max(0, activeBtn.offsetLeft - (root.clientWidth - activeBtn.offsetWidth) / 2);
+      root.scrollTo({ left: targetLeft, behavior: "smooth" });
+    }
+    updateOverflowHints();
     onValueChange(nextVal);
   };
 
@@ -233,12 +285,22 @@ export function bindGlassSelect(container, id, onValueChange) {
         openSelectCleanup = null;
       }
     };
+    const onPageScroll = (ev) => {
+      if (ev.target && root.contains(ev.target)) return;
+      close();
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onEsc);
+      window.removeEventListener("scroll", onPageScroll, true);
+      openSelectCleanup = null;
+    };
     document.addEventListener("mousedown", onDocClick);
     document.addEventListener("keydown", onEsc);
+    window.addEventListener("scroll", onPageScroll, true);
     openSelectCleanup = () => {
       close();
       document.removeEventListener("mousedown", onDocClick);
       document.removeEventListener("keydown", onEsc);
+      window.removeEventListener("scroll", onPageScroll, true);
     };
   };
 
