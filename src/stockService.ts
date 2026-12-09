@@ -282,6 +282,31 @@ function buildPreviewEvaluation(seed: CuratedEquitySeed): StockEvaluation {
   };
 }
 
+const KNOWN_QUOTE_SYMBOLS: Record<string, string> = {
+  epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v: "USDC",
+  es9vmfrzacermjfrf4h2fyd4kconky11mcce8benwnyb: "USDT",
+  so11111111111111111111111111111111111111112: "SOL",
+  "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "USDC",
+  "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "USDC",
+  "0x55d398326f99059ff775485246999027b3197955": "USDT",
+  "0xdac17f958d2ee523a2206206994597c13d831ec7": "USDT",
+  "0x4200000000000000000000000000000000000006": "WETH",
+  "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": "WETH",
+  "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c": "WBNB",
+};
+
+function formatTickerSymbol(raw: string, wrapperMintMap: Map<string, string>): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const lower = s.toLowerCase();
+  if (wrapperMintMap.has(lower)) return wrapperMintMap.get(lower)!;
+  if (KNOWN_QUOTE_SYMBOLS[lower]) return KNOWN_QUOTE_SYMBOLS[lower]!;
+  if (/^0x[0-9a-f]{20,}$/i.test(s) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(s)) {
+    return `${s.slice(0, 6)}…${s.slice(-4)}`;
+  }
+  return s;
+}
+
 export class StockForensicsService {
   private readonly baseClient: CoinGeckoClient | null;
   private readonly stockClient: CoinGeckoStocksClient | null;
@@ -426,10 +451,18 @@ export class StockForensicsService {
           return [];
         }),
       ]);
+      const wrapperMintMap = new Map<string, string>(
+        wrappers.map((w) => [w.mint.toLowerCase(), w.tokenSymbol])
+      );
       const rwaTickers = rawRwaTickers
         .filter((t) => t.lastUsd > 0 && Number.isFinite(t.lastUsd))
         .sort((a, b) => b.volumeUsd - a.volumeUsd)
-        .slice(0, 15);
+        .slice(0, 15)
+        .map((t) => ({
+          ...t,
+          base: formatTickerSymbol(t.base, wrapperMintMap),
+          target: formatTickerSymbol(t.target, wrapperMintMap),
+        }));
       const referenceCloseUsd =
         findLastRegularClosePrice(priceSeries) ?? canonicalRwaPriceUsd;
 
