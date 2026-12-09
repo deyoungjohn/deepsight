@@ -366,7 +366,7 @@ export class StockForensicsService {
     if (!this.stockClient) return CURATED_QUOTED_POOLS;
     return this.quotedPoolsCache.getOrSet("rwa_stock_quoted", async () => {
       try {
-        const live = await this.stockClient!.getRwaStockQuotedPools(25);
+        const live = await this.stockClient!.getRwaStockQuotedPools(100);
         return live.length > 0 ? live : CURATED_QUOTED_POOLS;
       } catch {
         return CURATED_QUOTED_POOLS;

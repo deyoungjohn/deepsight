@@ -672,8 +672,9 @@ export function bindGlassSearch(container, inputId, options = {}) {
       input.value = "";
       activeLayer = null;
       syncLayerPill();
+      updateResults(false);
       if (getCfg().onQueryChange) getCfg().onQueryChange("");
-      closeBody();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus();
     });
   }

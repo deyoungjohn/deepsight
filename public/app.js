@@ -2170,17 +2170,19 @@ async function renderWalletAuditPage() {
     return valid;
   };
 
+  bindGlassSearch(document, "wallet-audit-input", {
+    layers: [],
+    showDroplets: false,
+    onQueryChange: () => syncWalletValidation(),
+    onSubmitRaw: (val) => {
+      if (!syncWalletValidation()) return;
+      appState.auditWallet = val;
+      runAudit(val);
+    },
+  });
+
   walletInput?.addEventListener("input", syncWalletValidation);
   syncWalletValidation();
-
-  walletForm?.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    if (!syncWalletValidation()) return;
-    const val = walletInput?.value.trim();
-    if (!val) return;
-    appState.auditWallet = val;
-    runAudit(val);
-  });
 
   document.getElementById("btn-connect-wallet")?.addEventListener("click", async () => {
     const provider = window.solana || window.solflare;
@@ -2193,7 +2195,10 @@ async function renderWalletAuditPage() {
       const pubkey = resp?.publicKey?.toString?.() || provider.publicKey?.toString?.();
       if (pubkey) {
         const input = document.getElementById("wallet-audit-input");
-        if (input) input.value = pubkey;
+        if (input) {
+          input.value = pubkey;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         appState.auditWallet = pubkey;
         runAudit(pubkey);
       }

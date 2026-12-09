@@ -340,47 +340,63 @@ export class CoinGeckoStocksClient {
   /**
    * Discovers Solana DEX pools quoted directly against tokenized stocks (e.g., SOL/NVDAx, MEME/TSLAx).
    */
-  async getRwaStockQuotedPools(limit = 20): Promise<StockQuotedPool[]> {
-    const payload = await this.requestJson<any>("/onchain/pools/megafilter", {
-      networks: "solana",
-      quote_token_preset: "rwa_stock",
-      include: "base_token,quote_token,dex",
-      sort: "h24_volume_usd_desc",
-      page: 1,
-    });
-    const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
-    const included: any[] = Array.isArray(payload?.included) ? payload.included : [];
-    const tokens = new Map<string, { address: string; symbol: string }>();
-    for (const item of included) {
-      if (item?.type === "token" && item?.id) {
-        tokens.set(item.id, {
-          address: String(item?.attributes?.address ?? ""),
-          symbol: String(item?.attributes?.symbol ?? ""),
-        });
+  async getRwaStockQuotedPools(limit = 100): Promise<StockQuotedPool[]> {
+    const maxPages = Math.max(1, Math.min(5, Math.ceil(limit / 20)));
+    const results: StockQuotedPool[] = [];
+    const seen = new Set<string>();
+
+    for (let page = 1; page <= maxPages; page++) {
+      const payload = await this.requestJson<any>("/onchain/pools/megafilter", {
+        networks: "solana",
+        quote_token_preset: "rwa_stock",
+        include: "base_token,quote_token,dex",
+        sort: "h24_volume_usd_desc",
+        page,
+      });
+      const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
+      const included: any[] = Array.isArray(payload?.included) ? payload.included : [];
+      const tokens = new Map<string, { address: string; symbol: string }>();
+      for (const item of included) {
+        if (item?.type === "token" && item?.id) {
+          tokens.set(item.id, {
+            address: String(item?.attributes?.address ?? ""),
+            symbol: String(item?.attributes?.symbol ?? ""),
+          });
+        }
       }
+
+      for (const row of rows) {
+        const attrs = row?.attributes ?? {};
+        const rels = row?.relationships ?? {};
+        const poolAddress = String(attrs?.address ?? "");
+        if (!poolAddress || seen.has(poolAddress)) continue;
+        seen.add(poolAddress);
+
+        const baseTok = tokens.get(String(rels?.base_token?.data?.id ?? ""));
+        const quoteTok = tokens.get(String(rels?.quote_token?.data?.id ?? ""));
+        const name = String(attrs?.name ?? "");
+        const [fallbackBase = "", fallbackQuote = ""] = name.split("/").map((s) => s.trim());
+
+        results.push({
+          poolAddress,
+          dexId: String(rels?.dex?.data?.id ?? "unknown").toLowerCase(),
+          name,
+          baseSymbol: baseTok?.symbol || fallbackBase,
+          baseAddress: baseTok?.address || "",
+          quoteSymbol: quoteTok?.symbol || fallbackQuote,
+          quoteAddress: quoteTok?.address || "",
+          reserveUsd: toNum(attrs?.reserve_in_usd),
+          volume24hUsd: toNum(attrs?.volume_usd?.h24),
+          priceChange24hPct: toNum(attrs?.price_change_percentage?.h24),
+        });
+
+        if (results.length >= limit) return results;
+      }
+
+      if (rows.length < 20) break;
     }
 
-    return rows.slice(0, limit).map((row) => {
-      const attrs = row?.attributes ?? {};
-      const rels = row?.relationships ?? {};
-      const baseTok = tokens.get(String(rels?.base_token?.data?.id ?? ""));
-      const quoteTok = tokens.get(String(rels?.quote_token?.data?.id ?? ""));
-      const name = String(attrs?.name ?? "");
-      const [fallbackBase = "", fallbackQuote = ""] = name.split("/").map((s) => s.trim());
-
-      return {
-        poolAddress: String(attrs?.address ?? ""),
-        dexId: String(rels?.dex?.data?.id ?? "unknown").toLowerCase(),
-        name,
-        baseSymbol: baseTok?.symbol || fallbackBase,
-        baseAddress: baseTok?.address || "",
-        quoteSymbol: quoteTok?.symbol || fallbackQuote,
-        quoteAddress: quoteTok?.address || "",
-        reserveUsd: toNum(attrs?.reserve_in_usd),
-        volume24hUsd: toNum(attrs?.volume_usd?.h24),
-        priceChange24hPct: toNum(attrs?.price_change_percentage?.h24),
-      };
-    });
+    return results;
   }
 
   /**
