@@ -1513,7 +1513,12 @@ async function renderStockDetailPage(ticker) {
                   const badgeTxt = t.isAnomaly ? "Anomaly" : t.isStale ? "Stale" : "Live";
                   return `<tr>
                     <td><strong>${t.market}</strong></td>
-                    <td>${t.base} / ${t.target}</td>
+                    <td>${[t.base, t.target].map((sym) => {
+                      const v = String(sym || "").trim();
+                      return (/^0x[0-9a-f]{20,}$/i.test(v) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(v))
+                        ? `${v.slice(0, 6)}…${v.slice(-4)}`
+                        : v;
+                    }).join(" / ")}</td>
                     <td>${fmtPrice(t.lastUsd)}</td>
                     <td>${fmtUsd(t.volumeUsd)}</td>
                     <td><span class="kpi-chip ${badgeCls}">${badgeTxt}</span></td>
