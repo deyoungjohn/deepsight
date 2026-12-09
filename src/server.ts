@@ -30,8 +30,8 @@ const SPA_ROUTES = new Set([
   "/app/wallet-audit",
 ]);
 
-const STOCK_DETAIL_ROUTE_RE = /^\/app\/stocks\/[A-Za-z0-9._-]{1,24}$/;
-const EMBED_STOCK_ROUTE_RE = /^\/embed\/stock\/[A-Za-z0-9._-]{1,24}$/;
+const STOCK_DETAIL_ROUTE_RE = /^\/app\/stocks\/[A-Za-z0-9._-]{1,80}$/;
+const EMBED_STOCK_ROUTE_RE = /^\/embed\/stock\/[A-Za-z0-9._-]{1,80}$/;
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, {
@@ -176,7 +176,7 @@ export function createApiServer(
         return;
       }
 
-      const blinkMatch = pathname.match(/^\/api\/actions\/stock\/([A-Za-z0-9._-]{1,24})$/);
+      const blinkMatch = pathname.match(/^\/api\/actions\/stock\/([A-Za-z0-9._-]{1,80})$/);
       if (blinkMatch) {
         const evaluation = await stockService.evaluateStock(blinkMatch[1]!);
         const rawProto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim();
@@ -186,7 +186,7 @@ export function createApiServer(
         return;
       }
 
-      const stockMatch = pathname.match(/^\/api\/stocks\/([A-Za-z0-9._-]{1,24})$/);
+      const stockMatch = pathname.match(/^\/api\/stocks\/([A-Za-z0-9._-]{1,80})$/);
       if (stockMatch) {
         const evaluation = await stockService.evaluateStock(stockMatch[1]!);
         sendJson(res, 200, evaluation);

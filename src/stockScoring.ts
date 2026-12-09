@@ -71,7 +71,13 @@ export function computeCrossIssuerParity(
   wrappers: StockWrapperToken[],
   referenceCloseUsd: number | null
 ): CrossIssuerParity {
-  const priced = wrappers.filter((w) => w.priceUsd > 0).sort((a, b) => a.priceUsd - b.priceUsd);
+  const tradable = wrappers.filter((w) => {
+    if (w.priceUsd <= 0) return false;
+    const totalRes = w.topPools.reduce((acc, p) => acc + p.reserveUsd, 0);
+    return totalRes >= 5_000;
+  });
+  const poolForSpread = tradable.length >= 2 ? tradable : tradable.length === 1 ? tradable : wrappers;
+  const priced = poolForSpread.filter((w) => w.priceUsd > 0).sort((a, b) => a.priceUsd - b.priceUsd);
   if (priced.length === 0) {
     return {
       underlyingSymbol,
