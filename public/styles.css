@@ -3767,3 +3767,23 @@ button:disabled,
     font-size: 0.86rem !important;
   }
 }
+/* === Unified Predictive Search Sizing & No-Icon Address Input === */
+.lg-search-wrap.lg-search-no-icon .lg-search-head {
+  padding-left: 16px;
+}
+
+.treemap-topbar {
+  position: relative;
+  z-index: 35;
+}
+
+.treemap-controls-right {
+  flex: 1 1 380px;
+  justify-content: flex-end;
+}
+
+.treemap-search-slot {
+  flex: 1 1 320px;
+  min-width: 280px;
+  max-width: 440px;
+}

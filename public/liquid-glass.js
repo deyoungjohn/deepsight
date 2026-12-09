@@ -293,11 +293,12 @@ export function renderGlassSearchHtml({
   formAction = "",
   submitLabel = "",
   compact = false,
+  showIcon = true,
   className = "",
 }) {
   const hasVal = String(value).trim().length > 0;
   return `
-    <div class="lg-search-wrap ${compact ? "lg-search-compact" : ""} ${className}" data-lg-search-wrap="${escapeHtml(inputId)}">
+    <div class="lg-search-wrap ${compact ? "lg-search-compact" : ""} ${showIcon ? "" : "lg-search-no-icon"} ${className}" data-lg-search-wrap="${escapeHtml(inputId)}">
       <form
         class="lg-search-host"
         data-glass-host=""
@@ -305,7 +306,7 @@ export function renderGlassSearchHtml({
         ${formAction ? `data-action="${escapeHtml(formAction)}"` : ""}
       >
         <div class="lg-search-head">
-          <span class="lg-search-leading">${SEARCH_ICON}</span>
+          ${showIcon ? `<span class="lg-search-leading">${SEARCH_ICON}</span>` : ""}
           <span class="lg-search-layer-pill hidden" data-lg-layer-pill></span>
           <div class="lg-search-field-box">
             <input
@@ -346,15 +347,23 @@ export function renderGlassSearchHtml({
   `;
 }
 
-export function bindGlassSearch(container, inputId, {
-  layers = [],
-  onSelect,
-  onQueryChange,
-  onSubmitRaw,
-  showDroplets = true,
-} = {}) {
+export function bindGlassSearch(container, inputId, options = {}) {
   const wrap = container.querySelector(`[data-lg-search-wrap="${inputId}"]`);
   if (!wrap) return;
+
+  wrap._lgConfig = {
+    layers: options.layers ?? [],
+    onSelect: options.onSelect,
+    onQueryChange: options.onQueryChange,
+    onSubmitRaw: options.onSubmitRaw,
+    showDroplets: options.showDroplets ?? true,
+    emptyText: options.emptyText ?? "Press Enter to scan contract address or refine search",
+  };
+  if (wrap.dataset.lgBound === "1") {
+    wrap._lgRefresh?.();
+    return;
+  }
+  wrap.dataset.lgBound = "1";
 
   const host = wrap.querySelector(".lg-search-host");
   const input = wrap.querySelector(".lg-search-input");
@@ -371,7 +380,10 @@ export function bindGlassSearch(container, inputId, {
   let currentRows = [];
   let dropletTimer = null;
 
+  const getCfg = () => wrap._lgConfig;
+
   const renderDroplets = () => {
+    const { showDroplets, layers } = getCfg();
     if (!dropletsEl) return;
     if (!showDroplets || layers.length < 2) {
       dropletsEl.innerHTML = "";
@@ -412,7 +424,7 @@ export function bindGlassSearch(container, inputId, {
       layerPillEl.innerHTML = "";
       return;
     }
-    const found = layers.find((l) => l.value === activeLayer);
+    const found = getCfg().layers.find((l) => l.value === activeLayer);
     if (!found) {
       layerPillEl.classList.add("hidden");
       return;
@@ -424,7 +436,7 @@ export function bindGlassSearch(container, inputId, {
   const rankItems = (q) => {
     const term = q.trim().toLowerCase();
     const rows = [];
-    for (const layer of layers) {
+    for (const layer of getCfg().layers) {
       if (activeLayer && layer.value !== activeLayer) continue;
       for (const item of layer.items || []) {
         const label = String(item.label || "");
@@ -450,7 +462,7 @@ export function bindGlassSearch(container, inputId, {
   };
 
   const setDropletsApart = (apart) => {
-    if (!showDroplets || layers.length < 2) return;
+    const cfg = getCfg(); if (!cfg.showDroplets || cfg.layers.length < 2) return;
     wrap.classList.toggle("is-apart", apart);
   };
 
@@ -462,7 +474,7 @@ export function bindGlassSearch(container, inputId, {
       clearBtn.setAttribute("tabindex", has ? "0" : "-1");
     }
 
-    const shouldOpen = (forceOpen || q.trim().length > 0 || Boolean(activeLayer)) && layers.length > 0;
+    const shouldOpen = (forceOpen || q.trim().length > 0 || Boolean(activeLayer)) && getCfg().layers.length > 0;
     if (!shouldOpen) {
       closeBody();
       return;
@@ -485,8 +497,8 @@ export function bindGlassSearch(container, inputId, {
 
     // Layer chips
     if (chipsEl) {
-      if (layers.length > 1) {
-        chipsEl.innerHTML = layers
+      if (getCfg().layers.length > 1) {
+        chipsEl.innerHTML = getCfg().layers
           .map(
             (l) => `
             <button
@@ -517,7 +529,7 @@ export function bindGlassSearch(container, inputId, {
     // Ranked result rows
     if (listEl) {
       if (currentRows.length === 0) {
-        listEl.innerHTML = `<div class="lg-search-empty">Press Enter to scan contract address or refine search</div>`;
+        listEl.innerHTML = `<div class="lg-search-empty">${escapeHtml(getCfg().emptyText)}</div>`;
       } else {
         listEl.innerHTML = currentRows
           .map(
@@ -542,9 +554,9 @@ export function bindGlassSearch(container, inputId, {
           btn.addEventListener("mousedown", (ev) => {
             ev.preventDefault();
             const row = currentRows[Number(btn.getAttribute("data-row-idx"))];
-            if (row && onSelect) {
+            if (row && getCfg().onSelect) {
               closeBody();
-              onSelect(row.item, row.layer);
+              getCfg().onSelect(row.item, row.layer);
             }
           });
         });
@@ -554,13 +566,14 @@ export function bindGlassSearch(container, inputId, {
     wrap.classList.add("is-open");
   };
 
+  wrap._lgRefresh = () => { renderDroplets(); syncLayerPill(); };
   renderDroplets();
 
   input.addEventListener("focus", () => {
     clearTimeout(dropletTimer);
     if (input.value.trim().length > 0 || activeLayer) {
       updateResults(true);
-    } else if (showDroplets && layers.length >= 2) {
+    } else if (getCfg().showDroplets && getCfg().layers.length >= 2) {
       dropletTimer = setTimeout(() => {
         if (document.activeElement === input && !input.value.trim() && !activeLayer) {
           setDropletsApart(true);
@@ -581,7 +594,7 @@ export function bindGlassSearch(container, inputId, {
 
   input.addEventListener("input", () => {
     highlightedIdx = 0;
-    if (onQueryChange) onQueryChange(input.value);
+    if (getCfg().onQueryChange) getCfg().onQueryChange(input.value);
     updateResults(false);
   });
 
@@ -597,7 +610,7 @@ export function bindGlassSearch(container, inputId, {
     ) {
       ev.preventDefault();
       input.value = top.item.label;
-      if (onQueryChange) onQueryChange(input.value);
+      if (getCfg().onQueryChange) getCfg().onQueryChange(input.value);
       updateResults(true);
       return;
     }
@@ -614,7 +627,7 @@ export function bindGlassSearch(container, inputId, {
         input.value = "";
         activeLayer = null;
         syncLayerPill();
-        if (onQueryChange) onQueryChange("");
+        if (getCfg().onQueryChange) getCfg().onQueryChange("");
         closeBody();
       } else {
         closeBody();
@@ -634,11 +647,11 @@ export function bindGlassSearch(container, inputId, {
       updateResults(true);
       return;
     }
-    if (ev.key === "Enter" && wrap.classList.contains("is-open") && currentRows[highlightedIdx] && onSelect) {
+    if (ev.key === "Enter" && wrap.classList.contains("is-open") && currentRows[highlightedIdx] && getCfg().onSelect) {
       ev.preventDefault();
       const chosen = currentRows[highlightedIdx];
       closeBody();
-      onSelect(chosen.item, chosen.layer);
+      getCfg().onSelect(chosen.item, chosen.layer);
     }
   });
 
@@ -647,10 +660,10 @@ export function bindGlassSearch(container, inputId, {
     const val = input.value.trim();
     if (!val) return;
     closeBody();
-    if (onSubmitRaw) {
-      onSubmitRaw(val);
-    } else if (currentRows[highlightedIdx] && onSelect) {
-      onSelect(currentRows[highlightedIdx].item, currentRows[highlightedIdx].layer);
+    if (getCfg().onSubmitRaw) {
+      getCfg().onSubmitRaw(val);
+    } else if (currentRows[highlightedIdx] && getCfg().onSelect) {
+      getCfg().onSelect(currentRows[highlightedIdx].item, currentRows[highlightedIdx].layer);
     }
   });
 
@@ -659,7 +672,7 @@ export function bindGlassSearch(container, inputId, {
       input.value = "";
       activeLayer = null;
       syncLayerPill();
-      if (onQueryChange) onQueryChange("");
+      if (getCfg().onQueryChange) getCfg().onQueryChange("");
       closeBody();
       input.focus();
     });

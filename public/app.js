@@ -175,11 +175,10 @@ function resolveKnownMarket(rawQuery, markets) {
   );
 }
 
-function attachStructuredTickerValidation({ formId, inputId, hintId, dropdownId, markets, onValidSubmit }) {
+function attachStructuredTickerValidation({ formId, inputId, hintId, markets, onValidSubmit }) {
   const form = document.getElementById(formId);
   const input = document.getElementById(inputId);
   const hint = document.getElementById(hintId);
-  const dropdown = document.getElementById(dropdownId);
   const submitBtn = form?.querySelector('button[type="submit"]');
   if (!form || !input || !submitBtn) return;
 
@@ -188,43 +187,8 @@ function attachStructuredTickerValidation({ formId, inputId, hintId, dropdownId,
     submitBtn.classList.toggle("is-disabled", !valid);
   };
 
-  const renderDropdown = (q) => {
-    if (!dropdown) return;
-    const trimmed = q.trim().toLowerCase();
-    if (!trimmed) {
-      dropdown.innerHTML = "";
-      dropdown.classList.add("hidden");
-      return;
-    }
-    const matches = markets
-      .filter(
-        (m) =>
-          String(m.symbol || "").toLowerCase().includes(trimmed) ||
-          String(m.name || "").toLowerCase().includes(trimmed) ||
-          String(m.rwaId || "").toLowerCase().includes(trimmed)
-      )
-      .slice(0, 8);
-
-    if (matches.length === 0) {
-      dropdown.innerHTML = `<div class="structured-dd-empty">No matching tokenized equity in CoinGecko catalog.</div>`;
-      dropdown.classList.remove("hidden");
-      return;
-    }
-
-    dropdown.innerHTML = matches
-      .map(
-        (m) => `<button type="button" class="structured-dd-item" data-pick-rwa="${m.rwaId}" data-pick-sym="${m.symbol}">
-          <span class="structured-dd-sym">${m.symbol}</span>
-          <span class="structured-dd-name">${m.name}</span>
-          <span class="structured-dd-id">${m.rwaId}</span>
-        </button>`
-      )
-      .join("");
-    dropdown.classList.remove("hidden");
-  };
-
-  const syncValidation = (showDropdown = false) => {
-    const val = input.value.trim();
+  const syncValidation = (rawVal) => {
+    const val = String(rawVal ?? input.value ?? "").trim();
     const matched = resolveKnownMarket(val, markets);
     setBtnState(Boolean(matched));
     if (hint) {
@@ -235,46 +199,32 @@ function attachStructuredTickerValidation({ formId, inputId, hintId, dropdownId,
         hint.textContent = `Verified: ${matched.symbol} · ${matched.name}`;
         hint.className = "input-validation-hint is-valid";
       } else {
-        hint.textContent = `Unknown ticker "${val}" — choose a verified tokenized equity from the list.`;
+        hint.textContent = `Unknown ticker "${val}" — choose a verified tokenized equity from the predictive list.`;
         hint.className = "input-validation-hint is-invalid";
       }
     }
-    if (showDropdown) renderDropdown(val);
+    return matched;
   };
 
-  input.addEventListener("input", () => syncValidation(true));
-  input.addEventListener("focus", () => {
-    if (input.value.trim()) renderDropdown(input.value);
+  bindGlassSearch(rootEl, inputId, {
+    layers: buildEquitySearchLayers(false),
+    showDroplets: false,
+    emptyText: "No matching tokenized equity in CoinGecko catalog.",
+    onQueryChange: (val) => {
+      syncValidation(val);
+    },
+    onSelect: (item) => {
+      input.value = item.value;
+      const matched = syncValidation(item.value);
+      if (matched) onValidSubmit(matched);
+    },
+    onSubmitRaw: (val) => {
+      const matched = syncValidation(val);
+      if (matched) onValidSubmit(matched);
+    },
   });
 
-  dropdown?.addEventListener("mousedown", (e) => {
-    const btn = e.target.closest("[data-pick-rwa]");
-    if (!btn) return;
-    e.preventDefault();
-    const sym = btn.getAttribute("data-pick-sym") || "";
-    const rwaId = btn.getAttribute("data-pick-rwa") || sym;
-    input.value = sym;
-    dropdown.classList.add("hidden");
-    syncValidation(false);
-    onValidSubmit({ symbol: sym, rwaId });
-  });
-
-  input.addEventListener("blur", () => {
-    setTimeout(() => dropdown?.classList.add("hidden"), 150);
-  });
-
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const matched = resolveKnownMarket(input.value, markets);
-    if (!matched) {
-      syncValidation(true);
-      return;
-    }
-    dropdown?.classList.add("hidden");
-    onValidSubmit(matched);
-  });
-
-  syncValidation(false);
+  syncValidation(input.value);
 }
 
 function renderLpDrainChip(alert) {
@@ -354,13 +304,41 @@ function syncThemeButtonsInPlace() {
    ========================================================================== */
 
 function buildEquitySearchLayers(includePages = true) {
-  const stockItems = (appState.heatmapCache?.stocks || []).map((s) => ({
-    value: s.underlyingSymbol,
-    label: s.underlyingSymbol,
-    description: `${s.underlyingName} · ${s.lens3.parity.maxSpreadBps} bps spread`,
-    keywords: [s.underlyingName, ...s.wrappers.map((w) => w.tokenSymbol), ...s.wrappers.map((w) => w.issuer)],
-    href: `/app/stocks/${encodeURIComponent(s.underlyingSymbol)}`,
-  }));
+  const liveMap = new Map();
+  for (const s of appState.heatmapCache?.stocks || []) {
+    liveMap.set(String(s.underlyingSymbol || "").toUpperCase(), s);
+    liveMap.set(String(s.rwaId || "").toLowerCase(), s);
+  }
+
+  const markets = Array.isArray(appState.knownMarkets) && appState.knownMarkets.length > 0
+    ? appState.knownMarkets
+    : (appState.heatmapCache?.stocks || []).map((s) => ({
+        rwaId: s.rwaId,
+        symbol: s.underlyingSymbol,
+        name: s.underlyingName,
+      }));
+
+  const stockItems = markets.map((m) => {
+    const sym = String(m.symbol || "").toUpperCase();
+    const live = liveMap.get(sym) || liveMap.get(String(m.rwaId || "").toLowerCase());
+    const desc = live
+      ? `${m.name || live.underlyingName} · ${live.lens3.parity.maxSpreadBps} bps spread`
+      : `${m.name} · ${m.rwaId}`;
+    const keywords = [
+      m.name || "",
+      m.rwaId || "",
+      ...(live ? live.wrappers.flatMap((w) => [w.tokenSymbol, w.issuer]) : []),
+    ];
+    return {
+      value: sym,
+      rwaId: m.rwaId || sym,
+      label: sym,
+      description: desc,
+      keywords,
+      href: `/app/stocks/${encodeURIComponent(m.rwaId || sym)}`,
+    };
+  });
+
   const layers = [{ value: "stocks", label: "Equities", icon: ICONS.heatmap, items: stockItems }];
   if (includePages) {
     layers.push({
@@ -393,8 +371,13 @@ function bindSiteGlassSearch(inputId, { includePages = true, showDroplets = fals
           navigate(`/app/wallet-audit?wallet=${encodeURIComponent(val)}`);
           return;
         }
+        const matched = resolveKnownMarket(val, appState.knownMarkets);
+        if (matched) {
+          navigate(`/app/stocks/${encodeURIComponent(matched.rwaId || matched.symbol)}`);
+          return;
+        }
         const upper = val.trim().toUpperCase();
-        if (/^[A-Z0-9._-]{1,12}$/.test(upper)) {
+        if (/^[A-Z0-9._-]{1,80}$/.test(val.trim())) {
           navigate(`/app/stocks/${encodeURIComponent(upper)}`);
           return;
         }
@@ -406,12 +389,13 @@ function bindSiteGlassSearch(inputId, { includePages = true, showDroplets = fals
     });
   };
   attach();
-  if (!appState.heatmapCache) {
-    fetchHeatmap()
-      .then(() => {
-        if (document.getElementById(inputId)) attach();
-      })
-      .catch(() => {});
+  if (!appState.heatmapCache || !appState.knownMarkets) {
+    Promise.all([
+      appState.knownMarkets ? Promise.resolve() : fetchKnownMarkets().catch(() => {}),
+      appState.heatmapCache ? Promise.resolve() : fetchHeatmap().catch(() => {}),
+    ]).then(() => {
+      if (document.getElementById(inputId)) attach();
+    });
   }
 }
 
@@ -1086,13 +1070,13 @@ async function renderBasisHeatmapPage() {
           <button type="button" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–100</button>
         </div>
         <div class="treemap-controls-right">
-          <div style="min-width:210px;max-width:280px;flex:1;">
+          <div class="treemap-search-slot">
             ${renderGlassSearchHtml({
               id: "heatmap-search-form",
               inputId: "heatmap-search-input",
               value: appState.heatmapQuery,
-              placeholder: "Filter all 100 RWAs...",
-              ariaLabel: "Filter all 100 tokenized stocks",
+              placeholder: "Search or filter all 100 RWAs (NVDA, TSLA, TSM, TTWO)...",
+              ariaLabel: "Search or filter all 100 tokenized stocks",
               compact: true,
             })}
           </div>
@@ -1315,14 +1299,25 @@ async function renderBasisHeatmapPage() {
     renderTreemap();
   });
 
-  bindGlassSearch(rootEl, "heatmap-search-form", {
-    onInput: (val) => {
+  bindGlassSearch(rootEl, "heatmap-search-input", {
+    layers: buildEquitySearchLayers(false),
+    showDroplets: false,
+    emptyText: "No matching tokenized equity in CoinGecko catalog.",
+    onQueryChange: (val) => {
       appState.heatmapQuery = val;
       renderTreemap();
     },
-    onSubmit: (val) => {
-      appState.heatmapQuery = val;
-      renderTreemap();
+    onSelect: (item) => {
+      if (item.href) navigate(item.href);
+    },
+    onSubmitRaw: (val) => {
+      const matched = resolveKnownMarket(val, allEquities);
+      if (matched) {
+        navigate(`/app/stocks/${encodeURIComponent(matched.rwaId || matched.symbol)}`);
+      } else {
+        appState.heatmapQuery = val;
+        renderTreemap();
+      }
     },
   });
 
@@ -1700,7 +1695,6 @@ async function renderSessionXrayPage() {
         submitLabel: "X-Ray Ticker",
       })}
       <div id="session-xray-hint" class="input-validation-hint muted">Loading verified CoinGecko tokenized equity catalog…</div>
-      <div id="session-xray-suggestions" class="structured-dropdown hidden"></div>
     </section>
 
     <div id="session-xray-body" style="min-height:620px;display:flex;flex-direction:column;gap:16px;">
@@ -1852,7 +1846,6 @@ async function renderSessionXrayPage() {
     formId: "session-xray-search-form",
     inputId: "session-xray-search-input",
     hintId: "session-xray-hint",
-    dropdownId: "session-xray-suggestions",
     markets: knownMarkets,
     onValidSubmit: (matched) => {
       loadTickerIntoBody(matched.rwaId || matched.symbol);
@@ -2031,6 +2024,7 @@ async function renderWalletAuditPage() {
         placeholder: "Paste any Solana wallet address or .sol name (e.g. toly.sol)...",
         ariaLabel: "Solana wallet address to audit",
         submitLabel: "Audit Wallet",
+        showIcon: false,
       })}
       <div id="wallet-audit-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain.</div>
     </section>
@@ -2353,7 +2347,6 @@ async function renderEmbedWidgetPage() {
               submitLabel: "Load Widget",
             })}
             <div id="embed-demo-hint" class="input-validation-hint muted">Loading verified CoinGecko tokenized equity catalog…</div>
-            <div id="embed-demo-suggestions" class="structured-dropdown hidden"></div>
           </div>
           <pre class="embed-code-box" id="embed-demo-code"></pre>
         </section>
@@ -2426,7 +2419,6 @@ async function renderEmbedWidgetPage() {
     formId: "embed-demo-search-form",
     inputId: "embed-demo-search-input",
     hintId: "embed-demo-hint",
-    dropdownId: "embed-demo-suggestions",
     markets: knownMarkets,
     onValidSubmit: (matched) => {
       syncWidget(matched.rwaId || matched.symbol, appState.embedDemoTheme);
