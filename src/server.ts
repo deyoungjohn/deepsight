@@ -9,6 +9,17 @@ import { StockForensicsService } from "./stockService.js";
 loadLocalEnv();
 
 const PORT = Number(process.env.PORT ?? "8787");
+const PUBLIC_ORIGIN = (process.env.PUBLIC_ORIGIN ?? "https://deepsight.incepture.dev").replace(/\/+$/, "");
+const ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGINS ?? "https://deepsight.incepture.dev,http://localhost:8787,http://127.0.0.1:8787")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean)
+);
+
+const MAX_TICKERS_PER_REQUEST = 15;
+const TICKER_RE = /^[A-Za-z0-9._-]{1,32}$/;
+
 const analyzer = new DeepsightAnalyzer();
 
 const STATIC_MIME: Record<string, string> = {
@@ -38,13 +49,119 @@ const SPA_ROUTES = new Set([
 const STOCK_DETAIL_ROUTE_RE = /^\/app\/stocks\/[A-Za-z0-9._-]{1,80}$/;
 const EMBED_STOCK_ROUTE_RE = /^\/embed\/stock\/[A-Za-z0-9._-]{1,80}$/;
 
-function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+export function parseTickersParam(raw: string | null): string[] | undefined {
+  if (!raw) return undefined;
+  const unique = new Set<string>();
+  for (const part of raw.split(",")) {
+    const cleaned = part.trim().toUpperCase();
+    if (cleaned && TICKER_RE.test(cleaned)) {
+      unique.add(cleaned);
+      if (unique.size >= MAX_TICKERS_PER_REQUEST) break;
+    }
+  }
+  return unique.size > 0 ? [...unique] : undefined;
+}
+
+export class SlidingWindowRateLimiter {
+  private readonly buckets = new Map<string, number[]>();
+  private readonly maxRequests: number;
+  private readonly windowMs: number;
+  private readonly maxTrackedKeys: number;
+
+  constructor(maxRequests: number, windowMs = 60_000, maxTrackedKeys = 2_000) {
+    this.maxRequests = Math.max(1, maxRequests);
+    this.windowMs = Math.max(1_000, windowMs);
+    this.maxTrackedKeys = Math.max(10, maxTrackedKeys);
+  }
+
+  check(key: string, now = Date.now()): { allowed: boolean; retryAfterSec: number } {
+    const cutoff = now - this.windowMs;
+    const existing = this.buckets.get(key) ?? [];
+    const recent = existing.filter((ts) => ts > cutoff);
+
+    if (recent.length >= this.maxRequests) {
+      const oldest = recent[0] ?? now;
+      const retryAfterSec = Math.max(1, Math.ceil((oldest + this.windowMs - now) / 1000));
+      this.buckets.delete(key);
+      this.buckets.set(key, recent);
+      return { allowed: false, retryAfterSec };
+    }
+
+    recent.push(now);
+    if (this.buckets.has(key)) {
+      this.buckets.delete(key);
+    } else if (this.buckets.size >= this.maxTrackedKeys) {
+      const oldestKey = this.buckets.keys().next().value;
+      if (oldestKey !== undefined) this.buckets.delete(oldestKey);
+    }
+    this.buckets.set(key, recent);
+    return { allowed: true, retryAfterSec: 0 };
+  }
+}
+
+function getClientIp(req: http.IncomingMessage): string {
+  if (process.env.TRUST_PROXY !== "0") {
+    const xff = req.headers["x-forwarded-for"];
+    const first = (Array.isArray(xff) ? xff[0] : xff)?.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return req.socket?.remoteAddress || "unknown";
+}
+
+function isPublicBlinkPath(pathname: string): boolean {
+  return pathname === "/actions.json" || pathname.startsWith("/api/actions/stock/");
+}
+
+function isHeavyApiPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/api/graph/live/") ||
+    /^\/api\/stocks\/wallet\/[^/]+\/(?:wrapped|audit)$/i.test(pathname)
+  );
+}
+
+function corsHeadersFor(
+  req: http.IncomingMessage,
+  allowPublicBlink = false,
+  allowedOrigins: Set<string> = ALLOWED_ORIGINS
+): Record<string, string> {
+  if (allowPublicBlink) {
+    return {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    };
+  }
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.has(origin)) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      Vary: "Origin",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    };
+  }
+  return {};
+}
+
+function sendJson(
+  res: http.ServerResponse,
+  status: number,
+  body: unknown,
+  req: http.IncomingMessage,
+  opts?: {
+    allowPublicBlink?: boolean;
+    cacheControl?: string;
+    extraHeaders?: Record<string, string>;
+    allowedOrigins?: Set<string>;
+  }
+): void {
+  const cacheControl =
+    opts?.cacheControl ?? (status >= 200 && status < 300 ? "public, max-age=30" : "no-store");
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Cache-Control": "public, max-age=30",
+    ...corsHeadersFor(req, opts?.allowPublicBlink ?? false, opts?.allowedOrigins),
+    "Cache-Control": cacheControl,
+    ...(opts?.extraHeaders ?? {}),
   });
   res.end(JSON.stringify(body));
 }
@@ -56,89 +173,173 @@ function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: s
     STOCK_DETAIL_ROUTE_RE.test(normalized) ||
     EMBED_STOCK_ROUTE_RE.test(normalized);
   const targetRel = isSpaRoute ? "index.html" : pathname.replace(/^\/+/, "");
-  if (targetRel.includes("..")) return false;
-  const fullPath = path.join(publicDir, targetRel);
-  if (!fullPath.startsWith(publicDir) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+  if (!targetRel || targetRel.includes("..") || targetRel.includes("\0")) return false;
+
+  let resolvedPublic: string;
+  let realTarget: string;
+  try {
+    resolvedPublic = fs.realpathSync(publicDir);
+    const candidate = path.resolve(resolvedPublic, targetRel);
+    if (!candidate.startsWith(resolvedPublic + path.sep) || !fs.existsSync(candidate)) {
+      return false;
+    }
+    realTarget = fs.realpathSync(candidate);
+    if (!realTarget.startsWith(resolvedPublic + path.sep) || fs.statSync(realTarget).isDirectory()) {
+      return false;
+    }
+  } catch {
     return false;
   }
-  const ext = path.extname(fullPath).toLowerCase();
+
+  const ext = path.extname(realTarget).toLowerCase();
   const mime = STATIC_MIME[ext] ?? "application/octet-stream";
   res.writeHead(200, {
     "Content-Type": mime,
     "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=60",
   });
-  res.end(fs.readFileSync(fullPath));
+  res.end(fs.readFileSync(realTarget));
   return true;
+}
+
+export interface ApiServerOptions {
+  apiRateLimitPerMin?: number;
+  heavyRateLimitPerMin?: number;
+  allowedOrigins?: string[];
+  publicOrigin?: string;
 }
 
 export function createApiServer(
   customAnalyzer = analyzer,
   publicDir = path.resolve(process.cwd(), "public"),
-  customStockService?: StockForensicsService
+  customStockService?: StockForensicsService,
+  options?: ApiServerOptions
 ): http.Server {
   const stockService =
     customStockService ?? new StockForensicsService(process.env.COINGECKO_PRO_API_KEY);
+  const apiLimit = options?.apiRateLimitPerMin ?? Number(process.env.RATE_LIMIT_API_PER_MIN ?? "60");
+  const heavyLimit = options?.heavyRateLimitPerMin ?? Number(process.env.RATE_LIMIT_HEAVY_PER_MIN ?? "15");
+  const allowedOrigins = options?.allowedOrigins
+    ? new Set(options.allowedOrigins)
+    : ALLOWED_ORIGINS;
+  const publicOrigin = (options?.publicOrigin ?? PUBLIC_ORIGIN).replace(/\/+$/, "");
+
+  const apiLimiter = new SlidingWindowRateLimiter(apiLimit, 60_000);
+  const heavyLimiter = new SlidingWindowRateLimiter(heavyLimit, 60_000);
 
   return http.createServer(async (req, res) => {
+    let url: URL;
+    try {
+      // Parse against a fixed internal base so untrusted Host headers cannot crash URL parsing
+      url = new URL(req.url ?? "/", "http://deepsight.internal");
+    } catch {
+      sendJson(res, 400, { error: "Invalid request URL" }, req, { allowedOrigins });
+      return;
+    }
+    const pathname = url.pathname;
+    const allowPublicBlink = isPublicBlinkPath(pathname);
+
     if (req.method === "OPTIONS") {
-      res.writeHead(204, {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
-      });
+      res.writeHead(204, corsHeadersFor(req, allowPublicBlink, allowedOrigins));
       res.end();
       return;
     }
 
     if (req.method !== "GET" || !req.url) {
-      sendJson(res, 405, { error: "Method not allowed" });
+      sendJson(res, 405, { error: "Method not allowed" }, req, { allowPublicBlink, allowedOrigins });
       return;
     }
 
-    const url = new URL(req.url, `http://${req.headers.host ?? "localhost"}`);
-    const pathname = url.pathname;
+    // Per-IP sliding-window rate limiting on paid-API proxy endpoints
+    if (pathname.startsWith("/api/") && pathname !== "/api/health") {
+      const clientIp = getClientIp(req);
+      const generalCheck = apiLimiter.check(clientIp);
+      if (!generalCheck.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: "Too many requests. Please try again shortly." },
+          req,
+          {
+            allowPublicBlink,
+            allowedOrigins,
+            extraHeaders: { "Retry-After": String(generalCheck.retryAfterSec) },
+          }
+        );
+        return;
+      }
+      if (isHeavyApiPath(pathname)) {
+        const heavyCheck = heavyLimiter.check(clientIp);
+        if (!heavyCheck.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: "Too many requests for this analysis endpoint. Please try again shortly." },
+            req,
+            {
+              allowPublicBlink,
+              allowedOrigins,
+              extraHeaders: { "Retry-After": String(heavyCheck.retryAfterSec) },
+            }
+          );
+          return;
+        }
+      }
+    }
 
     try {
       if (pathname === "/actions.json") {
-        sendJson(res, 200, {
-          rules: [{ pathPattern: "/app/stocks/*", apiPath: "/api/actions/stock/*" }],
-        });
+        sendJson(
+          res,
+          200,
+          { rules: [{ pathPattern: "/app/stocks/*", apiPath: "/api/actions/stock/*" }] },
+          req,
+          { allowPublicBlink: true, allowedOrigins }
+        );
         return;
       }
 
       if (pathname === "/api/health") {
-        sendJson(res, 200, {
-          status: "ok",
-          product: "DeepSight Equities",
-          attribution: "Data by CoinGecko API",
-          liveProxyConfigured: stockService.isLiveConfigured,
-        });
+        sendJson(
+          res,
+          200,
+          {
+            status: "ok",
+            product: "DeepSight Equities",
+            attribution: "Data by CoinGecko API",
+            liveProxyConfigured: stockService.isLiveConfigured,
+          },
+          req,
+          { allowedOrigins }
+        );
         return;
       }
 
       if (pathname === "/api/stocks/markets") {
         const markets = await stockService.listRwaStocks();
-        sendJson(res, 200, { attribution: "Data by CoinGecko API", markets });
+        sendJson(res, 200, { attribution: "Data by CoinGecko API", markets }, req, { allowedOrigins });
         return;
       }
 
       if (pathname === "/api/stocks/heatmap") {
-        const rawTickers = url.searchParams.get("tickers");
-        const tickers = rawTickers
-          ? rawTickers.split(",").map((s) => s.trim()).filter(Boolean)
-          : undefined;
+        const tickers = parseTickersParam(url.searchParams.get("tickers"));
         const stocks = await stockService.getHeatmapSummaries(tickers);
-        sendJson(res, 200, {
-          attribution: "Data by CoinGecko API",
-          liveConfigured: stockService.isLiveConfigured,
-          stocks,
-        });
+        sendJson(
+          res,
+          200,
+          {
+            attribution: "Data by CoinGecko API",
+            liveConfigured: stockService.isLiveConfigured,
+            stocks,
+          },
+          req,
+          { allowedOrigins }
+        );
         return;
       }
 
       if (pathname === "/api/stocks/rwa-quoted-pools") {
         const pools = await stockService.getRwaStockQuotedPools();
-        sendJson(res, 200, { attribution: "Data by CoinGecko API", pools });
+        sendJson(res, 200, { attribution: "Data by CoinGecko API", pools }, req, { allowedOrigins });
         return;
       }
 
@@ -147,10 +348,16 @@ export function createApiServer(
         const domain = snsMatch[1]!.toLowerCase();
         const address = await resolveSnsDomain(domain);
         if (!address) {
-          sendJson(res, 404, { error: `SNS domain '${domain}' could not be resolved on Solana mainnet.` });
+          sendJson(
+            res,
+            404,
+            { error: `SNS domain '${domain}' could not be resolved on Solana mainnet.` },
+            req,
+            { allowedOrigins }
+          );
           return;
         }
-        sendJson(res, 200, { domain, address });
+        sendJson(res, 200, { domain, address }, req, { allowedOrigins });
         return;
       }
 
@@ -165,7 +372,7 @@ export function createApiServer(
         if (!isDemo && isSnsDomain(rawTarget)) {
           const owner = await resolveSnsDomain(rawTarget);
           if (!owner) {
-            sendJson(res, 404, { error: `Could not resolve SNS domain '${rawTarget}'.` });
+            sendJson(res, 404, { error: `Could not resolve SNS domain '${rawTarget}'.` }, req, { allowedOrigins });
             return;
           }
           resolvedAddress = owner;
@@ -175,7 +382,7 @@ export function createApiServer(
           resolvedDomain,
           demo: isDemo,
         });
-        sendJson(res, 200, wrapped);
+        sendJson(res, 200, wrapped, req, { allowedOrigins });
         return;
       }
 
@@ -189,46 +396,59 @@ export function createApiServer(
         if (isSnsDomain(rawTarget)) {
           const owner = await resolveSnsDomain(rawTarget);
           if (!owner) {
-            sendJson(res, 404, { error: `Could not resolve SNS domain '${rawTarget}'.` });
+            sendJson(res, 404, { error: `Could not resolve SNS domain '${rawTarget}'.` }, req, { allowedOrigins });
             return;
           }
           resolvedAddress = owner;
           resolvedDomain = rawTarget.toLowerCase();
         }
-        const tickers = (
-          url.searchParams.get("tickers") ?? "NVDA,TSLA,AAPL,SPY,QQQ,COIN,MSTR,MSFT,META,GOOGL"
-        )
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const tickers =
+          parseTickersParam(url.searchParams.get("tickers")) ?? [
+            "NVDA",
+            "TSLA",
+            "AAPL",
+            "SPY",
+            "QQQ",
+            "COIN",
+            "MSTR",
+            "MSFT",
+            "META",
+            "GOOGL",
+          ];
         const audit = await stockService.auditWalletEquities(resolvedAddress, tickers);
-        sendJson(res, 200, resolvedDomain ? { ...audit, resolvedDomain } : audit);
+        sendJson(res, 200, resolvedDomain ? { ...audit, resolvedDomain } : audit, req, { allowedOrigins });
         return;
       }
 
       const blinkMatch = pathname.match(/^\/api\/actions\/stock\/([A-Za-z0-9._-]{1,80})$/);
       if (blinkMatch) {
         const evaluation = await stockService.evaluateStock(blinkMatch[1]!);
-        const rawProto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim();
-        const proto = rawProto === "https" || rawProto === "http" ? `${rawProto}:` : url.protocol;
-        const origin = `${proto}//${url.host}`;
-        sendJson(res, 200, stockService.buildActionBlink(evaluation, origin));
+        sendJson(res, 200, stockService.buildActionBlink(evaluation, publicOrigin), req, {
+          allowPublicBlink: true,
+          allowedOrigins,
+        });
         return;
       }
 
       const stockMatch = pathname.match(/^\/api\/stocks\/([A-Za-z0-9._-]{1,80})$/);
       if (stockMatch) {
         const evaluation = await stockService.evaluateStock(stockMatch[1]!);
-        sendJson(res, 200, evaluation);
+        sendJson(res, 200, evaluation, req, { allowedOrigins });
         return;
       }
 
       // Keep /api/specimens & /api/graph/live/:mint available for underlying SPL deep inspection
       if (pathname === "/api/specimens") {
-        sendJson(res, 200, {
-          attribution: "Data by CoinGecko API",
-          specimens: customAnalyzer.listSpecimens(),
-        });
+        sendJson(
+          res,
+          200,
+          {
+            attribution: "Data by CoinGecko API",
+            specimens: customAnalyzer.listSpecimens(),
+          },
+          req,
+          { allowedOrigins }
+        );
         return;
       }
 
@@ -236,7 +456,7 @@ export function createApiServer(
       if (liveMatch) {
         const mint = liveMatch[1]!;
         const graph = await customAnalyzer.analyzeLiveMint(mint);
-        sendJson(res, 200, graph);
+        sendJson(res, 200, graph, req, { allowedOrigins });
         return;
       }
 
@@ -244,11 +464,22 @@ export function createApiServer(
         return;
       }
 
-      sendJson(res, 404, { error: "Not found" });
+      sendJson(res, 404, { error: "Not found" }, req, { allowedOrigins });
     } catch (err) {
       const message = (err as Error).message || "Internal server error";
-      const status = message.includes("Invalid Solana") ? 400 : 500;
-      sendJson(res, status, { error: message });
+      const isBadInput = message.includes("Invalid Solana") || message.includes("Invalid ");
+      console.error("[DeepSight API Error]", err);
+      sendJson(
+        res,
+        isBadInput ? 400 : 500,
+        {
+          error: isBadInput
+            ? "Invalid request parameter"
+            : "Upstream market data temporarily unavailable",
+        },
+        req,
+        { allowedOrigins }
+      );
     }
   });
 }
@@ -257,7 +488,7 @@ const isDirectRun =
   process.argv[1] &&
   (process.argv[1].endsWith("/server.js") || process.argv[1].endsWith("\\server.js"));
 
-const HOST = process.env.HOST ?? "0.0.0.0";
+const HOST = process.env.HOST ?? "127.0.0.1";
 
 if (isDirectRun) {
   const server = createApiServer();

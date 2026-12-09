@@ -7,6 +7,7 @@ import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./t
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
   bindGlassSearch,
+  escapeHtml,
   bindGlassSelect,
   bindGlassTabs,
   renderGlassSearchHtml,
@@ -23,6 +24,19 @@ import {
 } from "./skeletons.js";
 
 ensureThemeTransitionStyles();
+
+function safeHttpUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (s.startsWith("/")) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.href;
+    }
+  } catch (_) {}
+  return "";
+}
 const TABLE_PAGE_SIZE = 10;
 const rootEl = document.getElementById("root");
 
@@ -244,7 +258,7 @@ function renderLpDrainChip(alert) {
     alert.level === "CRITICAL_PRE_CLOSE_DRAIN" || alert.level === "LP_DRAIN_WARNING"
       ? "chip-danger"
       : "chip-amber";
-  return `<span class="kpi-chip ${cls}" title="${String(alert.reason || "").replace(/"/g, "&quot;")}">${alert.label}</span>`;
+  return `<span class="kpi-chip ${cls}" title="${escapeHtml(alert.reason || "")}">${escapeHtml(alert.label)}</span>`;
 }
 
 function navigate(path) {
@@ -1343,9 +1357,10 @@ async function renderBasisHeatmapPage() {
                 ? "rgba(251, 146, 60, 0.65)"
                 : colors.border;
 
-        const iconHtml = it.image
-          ? `<img src="${it.image}" alt="" class="tm-icon" loading="lazy" />`
-          : `<span class="tm-monogram">${it.symbol.slice(0, 2)}</span>`;
+        const safeImg = safeHttpUrl(it.image);
+        const iconHtml = safeImg
+          ? `<img src="${escapeHtml(safeImg)}" alt="" class="tm-icon" loading="lazy" />`
+          : `<span class="tm-monogram">${escapeHtml(String(it.symbol || "").slice(0, 2))}</span>`;
 
         const sparkHtml =
           !isTiny && r.heightPct >= (isMobileViewport ? 7.0 : 17) && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2
@@ -1357,19 +1372,19 @@ async function renderBasisHeatmapPage() {
             href="/app/stocks/${encodeURIComponent(it.rwaId)}"
             data-link
             class="tm-tile ${isLarge ? "tm-lg" : isMedium ? "tm-md" : "tm-sm"} ${isTop3 ? "tm-top3" : ""}"
-            data-tm-rwa="${it.rwaId}"
+            data-tm-rwa="${escapeHtml(it.rwaId)}"
             style="left:${r.leftPct}%;top:${r.topPct}%;width:${r.widthPct}%;height:${r.heightPct}%;--tm-bg:${colors.bg};--tm-border:${top3Border};--tm-text:${colors.text};"
           >
             <div class="tm-tile-inner">
               <div class="tm-head">
                 <div class="tm-id-wrap">
                   ${!isTiny ? iconHtml : ""}
-                  <span class="tm-sym">${it.symbol}</span>
+                  <span class="tm-sym">${escapeHtml(it.symbol)}</span>
                 </div>
                 ${isTop3 ? `<span class="tm-rank tm-rank-${it.rank}">${it.rank}</span>` : isMedium ? `<span class="tm-rank-sub">#${it.rank}</span>` : ""}
               </div>
               <div class="tm-metric">${pctLabel}</div>
-              ${isLarge && it.effectivePrice ? `<div class="tm-sub">${fmtPrice(it.effectivePrice)} · ${it.effectiveMcap > 0 ? fmtUsd(it.effectiveMcap) : it.name}</div>` : isMedium && it.effectiveMcap > 0 ? `<div class="tm-sub">${fmtUsd(it.effectiveMcap)}</div>` : ""}
+              ${isLarge && it.effectivePrice ? `<div class="tm-sub">${fmtPrice(it.effectivePrice)} · ${it.effectiveMcap > 0 ? fmtUsd(it.effectiveMcap) : escapeHtml(it.name)}</div>` : isMedium && it.effectiveMcap > 0 ? `<div class="tm-sub">${fmtUsd(it.effectiveMcap)}</div>` : ""}
               ${sparkHtml}
             </div>
           </a>
@@ -1387,7 +1402,7 @@ async function renderBasisHeatmapPage() {
           ? `<div style="margin-top:4px;font-size:0.74rem;color:var(--accent-text);">Solana Spread: <strong>${it.live.lens3.parity.maxSpreadBps} bps</strong> · DEX Reserve: ${fmtUsd(it.live.lens3.totalSolanaReserveUsd)}</div>`
           : "";
         tipEl.innerHTML = `
-          <div style="font-weight:700;font-size:0.86rem;">#${it.rank} ${it.symbol} · ${it.name}</div>
+          <div style="font-weight:700;font-size:0.86rem;">#${Number(it.rank) || 0} ${escapeHtml(it.symbol)} · ${escapeHtml(it.name)}</div>
           <div style="font-size:0.78rem;margin-top:3px;">
             Price: <strong>${it.effectivePrice ? fmtPrice(it.effectivePrice) : "N/A"}</strong> ·
             ${appState.treemapTimeframe.toUpperCase()}: <strong style="color:${pct >= 0 ? "var(--positive)" : "var(--danger)"};">${pct >= 0 ? "+" : ""}${Number(pct || 0).toFixed(2)}%</strong>
@@ -1494,7 +1509,7 @@ async function renderStockDetailPage(ticker) {
   } catch (err) {
     renderAppShell(
       "/app/stocks",
-      `<div class="page-header-card"><div><a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Basis Heatmap</a><h1 class="page-header-title">Could not load ${sym}</h1><p class="page-header-desc">${err.message}</p></div><a href="/app/stocks" data-link class="btn-primary">Return to Heatmap</a></div>`
+      `<div class="page-header-card"><div><a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Basis Heatmap</a><h1 class="page-header-title">Could not load ${escapeHtml(sym)}</h1><p class="page-header-desc">${escapeHtml(err?.message || "Unknown error")}</p></div><a href="/app/stocks" data-link class="btn-primary">Return to Heatmap</a></div>`
     );
     return;
   }
@@ -1506,10 +1521,10 @@ async function renderStockDetailPage(ticker) {
     <div class="page-header-card">
       <div style="min-width:0;">
         <a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Basis Heatmap</a>
-        <h1 class="page-header-title">${ev.underlyingSymbol} <span class="muted" style="font-weight:500;font-size:1rem;">${ev.underlyingName}</span></h1>
+        <h1 class="page-header-title">${escapeHtml(ev.underlyingSymbol)} <span class="muted" style="font-weight:500;font-size:1rem;">${escapeHtml(ev.underlyingName)}</span></h1>
         <div class="bubble-meta-pills">
-          <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : ev.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${ev.lens3.depegSeverity} PARITY</span>
-          <span class="kpi-chip ${ev.lens1.convictionBias === "BULLISH" ? "chip-positive" : ev.lens1.convictionBias === "BEARISH" ? "chip-danger" : "chip-amber"}">${ev.lens1.convictionBias} SMART MONEY</span>
+          <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : ev.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${escapeHtml(ev.lens3.depegSeverity)} PARITY</span>
+          <span class="kpi-chip ${ev.lens1.convictionBias === "BULLISH" ? "chip-positive" : ev.lens1.convictionBias === "BEARISH" ? "chip-danger" : "chip-amber"}">${escapeHtml(ev.lens1.convictionBias)} SMART MONEY</span>
           ${renderLpDrainChip(ev.lens3.lpDrainAlert)}
           <span class="muted" style="font-size:0.78rem;">Median ${fmtPrice(ev.lens3.parity.medianPriceUsd)} · Ref Close ${ev.lens3.parity.referenceCloseUsd ? fmtPrice(ev.lens3.parity.referenceCloseUsd) : "N/A"}</span>
         </div>
@@ -1522,7 +1537,7 @@ async function renderStockDetailPage(ticker) {
     </div>
 
     <div class="insight-callout">
-      <span><strong>Microstructure Signal:</strong> ${ev.insightHeadline}</span>
+      <span><strong>Microstructure Signal:</strong> ${escapeHtml(ev.insightHeadline)}</span>
       <span class="muted" style="font-size:0.76rem;white-space:nowrap;">Risk Score ${ev.compositeRiskScore}/100 · Data by CoinGecko API</span>
     </div>
 
@@ -1605,7 +1620,7 @@ async function renderStockDetailPage(ticker) {
       <div class="section-head">
         <div>
           <h2 class="section-title">Cross-Issuer Wrapper Comparison (${ev.wrappers.length})</h2>
-          <p class="section-desc">Live parity across competing Solana SPL wrappers for ${ev.underlyingSymbol}.</p>
+          <p class="section-desc">Live parity across competing Solana SPL wrappers for ${escapeHtml(ev.underlyingSymbol)}.</p>
         </div>
       </div>
       ${renderExpandableTableHtml({
@@ -1626,13 +1641,13 @@ async function renderStockDetailPage(ticker) {
           const spreadColor = spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)";
           return {
             cells: [
-              `<strong>${w.tokenSymbol}</strong>`,
-              w.issuer,
+              `<strong>${escapeHtml(w.tokenSymbol)}</strong>`,
+              escapeHtml(w.issuer),
               fmtPrice(w.priceUsd),
               `<span style="color:${spreadColor};font-weight:700;">${spreadBps === 0 ? "Cheapest" : `+${spreadBps} bps`}</span>`,
               fmtUsd(w.volume24hUsd),
               fmtUsd(reserve),
-              `<span class="kpi-chip chip-amber">${primaryDex}</span>`,
+              `<span class="kpi-chip chip-amber">${escapeHtml(primaryDex)}</span>`,
             ],
           };
         }),
@@ -1645,7 +1660,7 @@ async function renderStockDetailPage(ticker) {
             <div class="section-head">
               <div>
                 <h2 class="section-title">Global RWA Venues — CEX &amp; DEX (${ev.lens3.rwaTickers.length})</h2>
-                <p class="section-desc">Cross-venue tokenized equity quotes from CoinGecko /rwas/${ev.rwaId}/tickers.</p>
+                <p class="section-desc">Cross-venue tokenized equity quotes from CoinGecko /rwas/${escapeHtml(ev.rwaId)}/tickers.</p>
               </div>
             </div>
             <div id="rwa-tickers-slot"></div>
@@ -1689,8 +1704,8 @@ async function renderStockDetailPage(ticker) {
               .join(" / ");
             return {
               cells: [
-                `<strong>${t.market}</strong>`,
-                pairStr,
+                `<strong>${escapeHtml(t.market)}</strong>`,
+                escapeHtml(pairStr),
                 fmtPrice(t.lastUsd),
                 fmtUsd(t.volumeUsd),
                 `<span class="kpi-chip ${badgeCls}">${badgeTxt}</span>`,
@@ -1738,7 +1753,7 @@ async function renderStockDetailPage(ticker) {
         ${slice
           .map(
             (d) => `<div class="kv-box" style="flex-direction:row;justify-content:space-between;align-items:center;">
-              <span style="font-weight:600;font-size:0.82rem;">${d.dexId} (${d.poolCount})</span>
+              <span style="font-weight:600;font-size:0.82rem;">${escapeHtml(d.dexId)} (${Number(d.poolCount) || 0})</span>
               <span style="font-weight:700;font-size:0.84rem;color:var(--accent-text);">${fmtUsd(d.reserveUsd)}</span>
             </div>`
           )
@@ -1783,11 +1798,12 @@ async function renderStockDetailPage(ticker) {
         : isArb
           ? `Proven profitable Solana trader (${fmtUsd(node.realizedPnlUsd)} all-time PnL) active across multiple ${ev.underlyingSymbol} wrappers — likely cross-issuer arbitrage.`
           : `Proven profitable Solana trader (${fmtUsd(node.realizedPnlUsd)} all-time PnL) actively trading ${ev.underlyingSymbol} on Solana.`;
+    const safeSolscan = safeHttpUrl(node.solscanUrl) || "#";
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
-        <a href="${node.solscanUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;font-size:0.86rem;">${node.label || node.shortAddress} ↗</a>
+        <a href="${escapeHtml(safeSolscan)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;font-size:0.86rem;">${escapeHtml(node.label || node.shortAddress)} ↗</a>
       </div>
-      <p class="inspector-takeaway">${takeaway}</p>
+      <p class="inspector-takeaway">${escapeHtml(takeaway)}</p>
       <div class="kv-grid">
         <div class="kv-box"><span class="kv-label">${isWrapper ? "Wrapper Price" : "All-Time Solana PnL"}</span><span class="kv-val" style="color:var(--positive);">${isWrapper ? fmtPrice(node.avgBuyPriceUsd || 0) : fmtUsd(node.realizedPnlUsd)}</span></div>
         <div class="kv-box"><span class="kv-label">${isWrapper ? "Solana DEX Reserve" : "Tracked Activity"}</span><span class="kv-val">${isWrapper ? fmtUsd(node.holdingUsd) : (isArb ? `${node.sharedLongTailCount} wrappers` : fmtUsd(node.holdingUsd))}</span></div>
@@ -1922,7 +1938,7 @@ async function renderSessionXrayPage() {
           </div>
           <div class="kpi-card">
             <div class="kpi-top"><span class="kpi-label">Smart-Money Bias</span><span class="kpi-chip chip-shadow">PnL</span></div>
-            <div class="kpi-value">${ev.lens1.convictionBias}</div>
+            <div class="kpi-value">${escapeHtml(ev.lens1.convictionBias)}</div>
             <div class="kpi-sub">Net ${ev.lens1.smartMoneyNetFlowUsd >= 0 ? "+" : "-"}${fmtUsd(Math.abs(ev.lens1.smartMoneyNetFlowUsd))}</div>
           </div>
         </div>
@@ -1930,10 +1946,10 @@ async function renderSessionXrayPage() {
         <section class="section-card">
           <div class="section-head">
             <div>
-              <h2 class="section-title">${ev.underlyingSymbol} Session Buy / Sell Imbalance</h2>
+              <h2 class="section-title">${escapeHtml(ev.underlyingSymbol)} Session Buy / Sell Imbalance</h2>
               <p class="section-desc">Green = buy volume, crimson = sell volume, scaled relative to peak session turnover.</p>
             </div>
-            <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" data-link class="pill-btn">Open ${ev.underlyingSymbol} Graph</a>
+            <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" data-link class="pill-btn">Open ${escapeHtml(ev.underlyingSymbol)} Graph</a>
           </div>
           <div class="session-bars-stack">
             ${ev.lens2.sessions
@@ -1942,7 +1958,7 @@ async function renderSessionXrayPage() {
                 const buyPct = s.buySharePct;
                 return `
                 <div class="session-row">
-                  <span class="session-row-label">${SESSION_LABELS[s.session] || s.session}</span>
+                  <span class="session-row-label">${escapeHtml(SESSION_LABELS[s.session] || s.session)}</span>
                   <div class="session-bar-track">
                     <div style="width:${widthPct}%;display:flex;height:100%;">
                       <div class="session-bar-buy" style="width:${buyPct}%"></div>
@@ -1977,7 +1993,7 @@ async function renderSessionXrayPage() {
         slot.innerHTML = `
           ${renderExpandableTableHtml({
             tableId: `session-tape-p${appState.sessionTapePage}`,
-            emptyText: `No recent swaps indexed for ${ev.underlyingSymbol}.`,
+            emptyText: `No recent swaps indexed for ${escapeHtml(ev.underlyingSymbol)}.`,
             columns: [
               { label: "Session", hideMobile: true },
               { label: "Wrapper" },
@@ -1993,12 +2009,12 @@ async function renderSessionXrayPage() {
               const tierCls = tier === "SMART_MONEY" ? "chip-amber" : tier === "PROFITABLE" ? "chip-positive" : "chip-shadow";
               return {
                 cells: [
-                  SESSION_LABELS[tr.session] || tr.session,
-                  `<strong>${tr.wrapperSymbol}</strong>`,
-                  `<span style="color:${sideColor};font-weight:700;">${tr.kind.toUpperCase()}</span>`,
+                  escapeHtml(SESSION_LABELS[tr.session] || tr.session),
+                  `<strong>${escapeHtml(tr.wrapperSymbol)}</strong>`,
+                  `<span style="color:${sideColor};font-weight:700;">${escapeHtml(String(tr.kind || "").toUpperCase())}</span>`,
                   fmtUsd(tr.volumeInUsd),
-                  `<code>${shortW}</code>`,
-                  `<span class="kpi-chip ${tierCls}">${tier.replace("_", " ")}</span>`,
+                  `<code>${escapeHtml(shortW)}</code>`,
+                  `<span class="kpi-chip ${tierCls}">${escapeHtml(String(tier).replace("_", " "))}</span>`,
                 ],
               };
             }),
@@ -2020,7 +2036,7 @@ async function renderSessionXrayPage() {
     } catch (err) {
       if (myLoadId !== activeLoadId) return;
       bodySlot.style.opacity = "1";
-      bodySlot.innerHTML = `<section class="section-card"><p class="muted">Could not load 24/7 session data for <strong>${clean}</strong>: ${err.message}</p></section>`;
+      bodySlot.innerHTML = `<section class="section-card"><p class="muted">Could not load 24/7 session data for <strong>${escapeHtml(clean)}</strong>: ${escapeHtml(err?.message || "Unknown error")}</p></section>`;
     }
   };
 
@@ -2116,9 +2132,9 @@ async function renderParityRadarPage() {
         ],
         rows: pageRows.map((p) => ({
           cells: [
-            `<strong>${p.name}</strong>`,
-            `<span class="kpi-chip chip-amber">${p.dexId}</span>`,
-            `<strong>${p.quoteSymbol}</strong>`,
+            `<strong>${escapeHtml(p.name)}</strong>`,
+            `<span class="kpi-chip chip-amber">${escapeHtml(p.dexId)}</span>`,
+            `<strong>${escapeHtml(p.quoteSymbol)}</strong>`,
             fmtUsd(p.reserveUsd),
             fmtUsd(p.volume24hUsd),
             `<span style="color:${p.priceChange24hPct >= 0 ? "var(--positive)" : "var(--danger)"};font-weight:700;">${p.priceChange24hPct >= 0 ? "+" : ""}${p.priceChange24hPct.toFixed(2)}%</span>`,
@@ -2177,12 +2193,12 @@ async function renderParityRadarPage() {
             ],
             rows: stocks.slice(0, 10).map((s) => ({
               cells: [
-                `<strong>${s.underlyingSymbol}</strong>`,
-                s.lens3.parity.cheapestWrapper ? `${s.lens3.parity.cheapestWrapper.symbol} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A",
-                s.lens3.parity.richestWrapper ? `${s.lens3.parity.richestWrapper.symbol} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A",
-                `<span style="font-weight:700;color:var(--accent-text);">${s.lens3.parity.maxSpreadBps} bps</span>`,
+                `<strong>${escapeHtml(s.underlyingSymbol)}</strong>`,
+                s.lens3.parity.cheapestWrapper ? `${escapeHtml(s.lens3.parity.cheapestWrapper.symbol)} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A",
+                s.lens3.parity.richestWrapper ? `${escapeHtml(s.lens3.parity.richestWrapper.symbol)} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A",
+                `<span style="font-weight:700;color:var(--accent-text);">${Number(s.lens3.parity.maxSpreadBps) || 0} bps</span>`,
                 fmtBps(s.lens3.parity.offHoursDriftBps),
-                `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${s.lens3.depegSeverity}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</span>`,
+                `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${escapeHtml(s.lens3.depegSeverity)}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</span>`,
                 `<a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
               ],
             })),
@@ -2269,7 +2285,7 @@ async function renderWalletAuditPage() {
       const colors = ["var(--accent)", "var(--positive)", "var(--shadow-accent)", "var(--info)"];
       slot.innerHTML = `
         <div class="insight-callout" style="margin-bottom:16px;">
-          <span><strong>Audit Summary${audit.resolvedDomain ? ` (${audit.resolvedDomain} → ${audit.walletAddress.slice(0, 4)}…${audit.walletAddress.slice(-4)})` : ""}:</strong> ${audit.summaryHeadline}</span>
+          <span><strong>Audit Summary${audit.resolvedDomain ? ` (${escapeHtml(audit.resolvedDomain)} → ${escapeHtml(String(audit.walletAddress || "").slice(0, 4))}…${escapeHtml(String(audit.walletAddress || "").slice(-4))})` : ""}:</strong> ${escapeHtml(audit.summaryHeadline)}</span>
           <a href="/app/wrapped?wallet=${encodeURIComponent(wallet)}" data-link class="pill-btn" style="flex-shrink:0;">2026 Wrapped Video ↗</a>
         </div>
 
@@ -2280,14 +2296,14 @@ async function renderWalletAuditPage() {
             <div class="kpi-sub">${audit.holdings.length} equity position(s)</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Solana Realized PnL</span><span class="kpi-chip chip-positive">${audit.walletPnl?.tier?.replace("_", " ") || "N/A"}</span></div>
+            <div class="kpi-top"><span class="kpi-label">Solana Realized PnL</span><span class="kpi-chip chip-positive">${escapeHtml(audit.walletPnl?.tier?.replace("_", " ") || "N/A")}</span></div>
             <div class="kpi-value">${fmtUsd(audit.walletPnl?.totalRealizedPnlUsd || 0)}</div>
             <div class="kpi-sub">${audit.walletPnl?.totalTokensTraded || 0} tokens traded</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-top"><span class="kpi-label">Top Issuer Share</span><span class="kpi-chip chip-shadow">Issuer Risk</span></div>
             <div class="kpi-value">${audit.issuerConcentration[0] ? `${audit.issuerConcentration[0].sharePct}%` : "0%"}</div>
-            <div class="kpi-sub">${audit.issuerConcentration[0]?.issuer || "None"}</div>
+            <div class="kpi-sub">${escapeHtml(audit.issuerConcentration[0]?.issuer || "None")}</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-top"><span class="kpi-label">Active Warnings</span><span class="kpi-chip chip-danger">Parity</span></div>
@@ -2302,12 +2318,12 @@ async function renderWalletAuditPage() {
                 <h2 class="section-title">Issuer Concentration</h2>
                 <div class="issuer-bar-track">
                   ${audit.issuerConcentration
-                    .map((ic, i) => `<div style="width:${ic.sharePct}%;background:${colors[i % colors.length]};height:100%;" title="${ic.issuer}: ${ic.sharePct}%"></div>`)
+                    .map((ic, i) => `<div style="width:${Number(ic.sharePct) || 0}%;background:${colors[i % colors.length]};height:100%;" title="${escapeHtml(ic.issuer)}: ${Number(ic.sharePct) || 0}%"></div>`)
                     .join("")}
                 </div>
                 <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:0.8rem;">
                   ${audit.issuerConcentration
-                    .map((ic, i) => `<span style="display:inline-flex;align-items:center;gap:6px;"><i class="dot" style="background:${colors[i % colors.length]}"></i><strong>${ic.issuer}</strong> ${ic.sharePct}% (${fmtUsd(ic.valueUsd)})</span>`)
+                    .map((ic, i) => `<span style="display:inline-flex;align-items:center;gap:6px;"><i class="dot" style="background:${colors[i % colors.length]}"></i><strong>${escapeHtml(ic.issuer)}</strong> ${Number(ic.sharePct) || 0}% (${fmtUsd(ic.valueUsd)})</span>`)
                     .join("")}
                 </div>
               </section>`
@@ -2330,12 +2346,12 @@ async function renderWalletAuditPage() {
             ],
             rows: audit.holdings.map((h) => ({
               cells: [
-                `<strong>${h.tokenSymbol}</strong> (${h.underlyingSymbol})`,
-                h.issuer,
+                `<strong>${escapeHtml(h.tokenSymbol)}</strong> (${escapeHtml(h.underlyingSymbol)})`,
+                escapeHtml(h.issuer),
                 fmtUsd(h.valueUsd),
-                `${h.wrapperSpreadBps} bps`,
+                `${Number(h.wrapperSpreadBps) || 0} bps`,
                 fmtBps(h.offHoursDriftBps),
-                h.warning ? `<span style="color:var(--danger);font-weight:600;">${h.warning}</span>` : `<span class="kpi-chip chip-positive">NORMAL</span>`,
+                h.warning ? `<span style="color:var(--danger);font-weight:600;">${escapeHtml(h.warning)}</span>` : `<span class="kpi-chip chip-positive">NORMAL</span>`,
                 `<a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
               ],
             })),
@@ -2343,7 +2359,7 @@ async function renderWalletAuditPage() {
         </section>
       `;
     } catch (err) {
-      slot.innerHTML = `<div class="section-card"><p class="muted">Audit failed: ${err.message}</p></div>`;
+      slot.innerHTML = `<div class="section-card"><p class="muted">Audit failed: ${escapeHtml(err?.message || "Unknown error")}</p></div>`;
     }
   };
 
@@ -2561,9 +2577,9 @@ async function renderWrapped2026Page() {
     if (!data.hasEquityActivity) {
       slot.innerHTML = `
         <section class="section-card" style="padding:32px;text-align:center;">
-          <h2 class="section-title" style="margin-bottom:8px;">No 2026 Tokenized Stock Trades Found for ${data.displayLabel}</h2>
+          <h2 class="section-title" style="margin-bottom:8px;">No 2026 Tokenized Stock Trades Found for ${escapeHtml(data.displayLabel)}</h2>
           <p class="muted" style="max-width:540px;margin:0 auto 18px;font-size:0.9rem;line-height:1.55;">
-            ${data.summaryHeadline}
+            ${escapeHtml(data.summaryHeadline)}
           </p>
           <button type="button" class="btn-primary" id="btn-wrapped-try-demo">Watch Sample 2026 Wrapped Demo ▶</button>
         </section>
@@ -2578,12 +2594,12 @@ async function renderWrapped2026Page() {
         (b) => `
         <div class="wrapped-buy-row">
           <div>
-            <strong>${b.symbol}</strong>
-            <span class="muted" style="font-size:0.78rem;margin-left:6px;">${b.issuer}</span>
+            <strong>${escapeHtml(b.symbol)}</strong>
+            <span class="muted" style="font-size:0.78rem;margin-left:6px;">${escapeHtml(b.issuer)}</span>
           </div>
           <div style="text-align:right;">
             <strong style="color:var(--positive);">+${fmtUsd(b.usdAmount)}</strong>
-            <div class="muted" style="font-size:0.74rem;">${b.dateLabel}, 2026</div>
+            <div class="muted" style="font-size:0.74rem;">${escapeHtml(b.dateLabel)}, 2026</div>
           </div>
         </div>`
       )
@@ -2612,7 +2628,7 @@ async function renderWrapped2026Page() {
 
         <div class="wrapped-meta-col">
           <section class="section-card">
-            <h2 class="section-title" style="margin-bottom:12px;">2026 Stock Summary (${data.displayLabel})</h2>
+            <h2 class="section-title" style="margin-bottom:12px;">2026 Stock Summary (${escapeHtml(data.displayLabel)})</h2>
             <div class="kpi-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
               <div class="kpi-card">
                 <div class="kpi-top"><span class="kpi-label">2026 Stock PnL</span><span class="kpi-chip ${pnlPos ? "chip-positive" : "chip-danger"}">${pnlPos ? "+" : ""}${data.totalStockPnlPct}%</span></div>
@@ -2626,13 +2642,13 @@ async function renderWrapped2026Page() {
               </div>
               <div class="kpi-card">
                 <div class="kpi-top"><span class="kpi-label">Started Buying</span><span class="kpi-chip chip-shadow">2026</span></div>
-                <div class="kpi-value" style="font-size:1.2rem;">${data.firstBuyLabel}</div>
+                <div class="kpi-value" style="font-size:1.2rem;">${escapeHtml(data.firstBuyLabel)}</div>
                 <div class="kpi-sub">${data.totalEquityTrades} equity trade(s)</div>
               </div>
               <div class="kpi-card">
                 <div class="kpi-top"><span class="kpi-label">Top Performer</span><span class="kpi-chip chip-positive">${data.winRatePct}% Win</span></div>
-                <div class="kpi-value" style="font-size:1.2rem;">${data.topStockSymbol}</div>
-                <div class="kpi-sub">${data.topIssuer}</div>
+                <div class="kpi-value" style="font-size:1.2rem;">${escapeHtml(data.topStockSymbol)}</div>
+                <div class="kpi-sub">${escapeHtml(data.topIssuer)}</div>
               </div>
             </div>
           </section>
@@ -2768,7 +2784,7 @@ async function renderWrapped2026Page() {
       renderWrappedStage(data);
     } catch (err) {
       clearInterval(stepTimer);
-      slot.innerHTML = `<div class="section-card"><p class="muted">Failed to generate 2026 Wrapped: ${err.message}</p></div>`;
+      slot.innerHTML = `<div class="section-card"><p class="muted">Failed to generate 2026 Wrapped: ${escapeHtml(err?.message || "Unknown error")}</p></div>`;
     }
   };
 
@@ -2905,13 +2921,13 @@ async function renderEmbedStockCard(ticker) {
         <div class="embed-shell">
           <div class="embed-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div class="brand-link">${BRAND_MARK_HTML}<strong>${ev.underlyingSymbol} · ${ev.underlyingName}</strong></div>
+              <div class="brand-link">${BRAND_MARK_HTML}<strong>${escapeHtml(ev.underlyingSymbol)} · ${escapeHtml(ev.underlyingName)}</strong></div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${renderLpDrainChip(ev.lens3.lpDrainAlert)}
                 <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : ev.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${ev.lens3.parity.maxSpreadBps} bps spread</span>
               </div>
             </div>
-            <p style="font-size:0.86rem;line-height:1.5;margin:0;">${ev.insightHeadline}</p>
+            <p style="font-size:0.86rem;line-height:1.5;margin:0;">${escapeHtml(ev.insightHeadline)}</p>
             <div class="kv-grid">
               <div class="kv-box"><span class="kv-label">Median Price</span><span class="kv-val">${fmtPrice(ev.lens3.parity.medianPriceUsd)}</span></div>
               <div class="kv-box"><span class="kv-label">Off-Hours Drift</span><span class="kv-val">${fmtBps(ev.lens3.parity.offHoursDriftBps)}</span></div>
@@ -2926,7 +2942,7 @@ async function renderEmbedStockCard(ticker) {
         </div>
       `;
     } catch (err) {
-      rootEl.innerHTML = `<div class="embed-shell"><div class="embed-card"><p class="muted">${err.message}</p></div></div>`;
+      rootEl.innerHTML = `<div class="embed-shell"><div class="embed-card"><p class="muted">${escapeHtml(err?.message || "Unknown error")}</p></div></div>`;
     }
   };
 

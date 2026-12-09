@@ -35,6 +35,22 @@ function toNullableNum(v: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+export function safePathSegment(value: string, label: string): string {
+  const trimmed = value.trim();
+  if (
+    !trimmed ||
+    trimmed.includes("/") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("?") ||
+    trimmed.includes("#") ||
+    trimmed === "." ||
+    trimmed === ".."
+  ) {
+    throw new Error(`Invalid ${label} path segment`);
+  }
+  return encodeURIComponent(trimmed);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -77,6 +93,7 @@ export class CoinGeckoClient {
           "x-cg-pro-api-key": this.apiKey,
           Accept: "application/json",
         },
+        signal: AbortSignal.timeout(10_000),
       });
 
       if (RETRYABLE_STATUS.has(res.status) && attempt < this.maxRetries) {
@@ -257,7 +274,7 @@ export class CoinGeckoClient {
 
   async getTokenTopPools(mint: string): Promise<PoolCandidate[]> {
     const payload = await this.requestJson<any>(
-      `/onchain/networks/solana/tokens/${mint}/pools`,
+      `/onchain/networks/solana/tokens/${safePathSegment(mint, "mint")}/pools`,
       { include: "base_token,dex", page: 1 }
     );
     const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
@@ -299,7 +316,7 @@ export class CoinGeckoClient {
   }
 
   async getTokenInfo(mint: string): Promise<{ coingeckoCoinId: string | null; raw: unknown }> {
-    const payload = await this.requestJson<any>(`/onchain/networks/solana/tokens/${mint}/info`);
+    const payload = await this.requestJson<any>(`/onchain/networks/solana/tokens/${safePathSegment(mint, "mint")}/info`);
     const coinId = payload?.data?.attributes?.coingecko_coin_id ?? null;
     return { coingeckoCoinId: coinId ? String(coinId) : null, raw: payload };
   }
@@ -307,7 +324,7 @@ export class CoinGeckoClient {
   async getTopHolders(mint: string): Promise<{ holders: TopHolder[]; raw: unknown }> {
     // Verified param (F-008): holders=max returns up to 40 on Solana instead of default 10
     const payload = await this.requestJson<any>(
-      `/onchain/networks/solana/tokens/${mint}/top_holders`,
+      `/onchain/networks/solana/tokens/${safePathSegment(mint, "mint")}/top_holders`,
       { holders: "max", include_pnl_details: true }
     );
     const rawHolders: any[] = Array.isArray(payload?.data?.attributes?.holders)
@@ -328,7 +345,7 @@ export class CoinGeckoClient {
 
   async getTopTraders(mint: string): Promise<{ traders: TopTrader[]; raw: unknown }> {
     const payload = await this.requestJson<any>(
-      `/onchain/networks/solana/tokens/${mint}/top_traders`,
+      `/onchain/networks/solana/tokens/${safePathSegment(mint, "mint")}/top_traders`,
       {
         traders: "max",
         sort: "realized_pnl_usd_desc",
@@ -356,7 +373,7 @@ export class CoinGeckoClient {
 
   async getWalletTransfers(walletAddress: string): Promise<WalletTransfer[]> {
     const payload = await this.requestJson<any>(
-      `/onchain/networks/solana/wallets/${walletAddress}/transfers`
+      `/onchain/networks/solana/wallets/${safePathSegment(walletAddress, "walletAddress")}/transfers`
     );
     const rows: any[] = Array.isArray(payload?.data) ? payload.data : [];
     return rows.map((row) => {
@@ -375,7 +392,7 @@ export class CoinGeckoClient {
   }
 
   async getWalletBalances(walletAddress: string): Promise<WalletBalanceItem[]> {
-    const payload = await this.requestJson<any>(`/onchain/wallets/${walletAddress}/balances`, {
+    const payload = await this.requestJson<any>(`/onchain/wallets/${safePathSegment(walletAddress, "walletAddress")}/balances`, {
       networks: "solana",
     });
     const rows: any[] = Array.isArray(payload?.data?.attributes?.balances)
@@ -401,7 +418,7 @@ export class CoinGeckoClient {
     let cursor: string | undefined;
 
     for (let page = 0; page < maxPages; page++) {
-      const payload = await this.requestJson<any>(`/onchain/networks/solana/tokens/${mint}/trades`, {
+      const payload = await this.requestJson<any>(`/onchain/networks/solana/tokens/${safePathSegment(mint, "mint")}/trades`, {
         include_anomalous: true,
         trading_period: "7d",
         per_page: 300,
@@ -434,7 +451,7 @@ export class CoinGeckoClient {
     toSec: number | string
   ): Promise<{ trades: TokenTrade[]; raw: unknown }> {
     const payload = await this.requestJson<any>(
-      `/onchain/networks/solana/pools/${poolAddress}/trades/range`,
+      `/onchain/networks/solana/pools/${safePathSegment(poolAddress, "poolAddress")}/trades/range`,
       {
         from: fromSec,
         to: toSec,
@@ -467,7 +484,7 @@ export class CoinGeckoClient {
 
     for (let page = 0; page < maxPages; page++) {
       const payload = await this.requestJson<any>(
-        `/onchain/networks/solana/pools/${poolAddress}/liquidity_events`,
+        `/onchain/networks/solana/pools/${safePathSegment(poolAddress, "poolAddress")}/liquidity_events`,
         { per_page: 50, cursor }
       );
       raw.push(payload);
@@ -493,7 +510,7 @@ export class CoinGeckoClient {
   }
 
   async getCoinTickersDepth(coinId: string): Promise<{ depth: CexDepthSummary; raw: unknown }> {
-    const payload = await this.requestJson<any>(`/coins/${coinId}/tickers`, {
+    const payload = await this.requestJson<any>(`/coins/${safePathSegment(coinId, "coinId")}/tickers`, {
       depth: true,
       order: "volume_desc",
     });

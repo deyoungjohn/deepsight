@@ -76,6 +76,7 @@ export class CoinGeckoStocksClient {
           "x-cg-pro-api-key": this.apiKey,
           Accept: "application/json",
         },
+        signal: AbortSignal.timeout(10_000),
       });
 
       if (RETRYABLE_STATUS.has(res.status) && attempt < this.maxRetries) {

@@ -4,17 +4,19 @@ interface CacheEntry<T> {
 }
 
 /**
- * In-memory TTL cache with in-flight promise deduplication.
+ * In-memory TTL cache with bounded LRU eviction and in-flight promise deduplication.
  * Prevents concurrent API requests for the same mint/key from double-hitting
- * upstream endpoints and matches CoinGecko's 60s cache cadence.
+ * upstream endpoints, matches CoinGecko's 60s cache cadence, and bounds heap growth.
  */
 export class TtlCache<T = unknown> {
   private readonly store = new Map<string, CacheEntry<T>>();
   private readonly inFlight = new Map<string, Promise<T>>();
   private readonly defaultTtlMs: number;
+  private readonly maxEntries: number;
 
-  constructor(defaultTtlMs = 60_000) {
+  constructor(defaultTtlMs = 60_000, maxEntries = 500) {
     this.defaultTtlMs = defaultTtlMs;
+    this.maxEntries = Math.max(1, maxEntries);
   }
 
   get(key: string): T | undefined {
@@ -24,10 +26,29 @@ export class TtlCache<T = unknown> {
       this.store.delete(key);
       return undefined;
     }
+    // Refresh recency for LRU ordering
+    this.store.delete(key);
+    this.store.set(key, entry);
     return entry.value;
   }
 
   set(key: string, value: T, ttlMs = this.defaultTtlMs): void {
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    } else if (this.store.size >= this.maxEntries) {
+      // First sweep expired entries; if still at cap, evict least-recently-used
+      const now = Date.now();
+      for (const [k, entry] of this.store) {
+        if (now > entry.expiresAtMs) {
+          this.store.delete(k);
+        }
+        if (this.store.size < this.maxEntries) break;
+      }
+      if (this.store.size >= this.maxEntries) {
+        const oldestKey = this.store.keys().next().value;
+        if (oldestKey !== undefined) this.store.delete(oldestKey);
+      }
+    }
     this.store.set(key, {
       value,
       expiresAtMs: Date.now() + ttlMs,
