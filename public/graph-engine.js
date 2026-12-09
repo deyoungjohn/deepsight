@@ -585,8 +585,10 @@ export class GraphCanvasController {
     this._downPos = null;
     this._didDrag = false;
     this._downHit = null;
+    this._pointerDownInCanvas = false;
 
     this._onDown = (ev) => {
+      this._pointerDownInCanvas = true;
       this._downPos = { x: ev.clientX, y: ev.clientY };
       this._didDrag = false;
       const w = this.screenToWorld(ev.clientX, ev.clientY);
@@ -654,7 +656,9 @@ export class GraphCanvasController {
     };
 
     this._onUp = () => {
-      if (!this._didDrag) {
+      const wasInCanvas = this._pointerDownInCanvas;
+      this._pointerDownInCanvas = false;
+      if (wasInCanvas && !this._didDrag) {
         if (this._downHit) {
           if (this.selectedNodeId === this._downHit.id) {
             this.selectedNodeId = null;

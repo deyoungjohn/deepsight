@@ -92,6 +92,7 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  overflow-y: scroll;
   scrollbar-gutter: stable;
 }
 
@@ -3267,5 +3268,15 @@ html[data-theme="light"] {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* Clearly dimmed placeholders across all search inputs (dark & light themes) */
+input::placeholder,
+textarea::placeholder,
+.lg-search-input::placeholder,
+.sidebar-search input::placeholder {
+  color: var(--muted) !important;
+  opacity: 0.45 !important;
+  font-weight: 400 !important;
 }
 
