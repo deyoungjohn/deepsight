@@ -1,5 +1,6 @@
 import { fmtPct, fmtUsd, GraphCanvasController } from "./graph-engine.js";
 import { computeSquarifiedTreemap, renderSparklineSvg } from "./treemap.js";
+import { getConnectedSolanaWallet, openSolanaWalletModal } from "./solana-wallet-adapter.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
@@ -2014,10 +2015,10 @@ async function renderWalletAuditPage() {
     <div class="page-header-card">
       <div>
         <h1 class="page-header-title">Wallet Equity Basis &amp; Issuer-Risk Audit</h1>
-        <p class="page-header-desc">Connect Phantom / Solflare or paste any Solana wallet address to audit tokenized stock holdings, issuer concentration, and depeg warnings.</p>
+        <p class="page-header-desc">Connect any Solana wallet via Wallet Standard or paste a Solana address / .sol domain to audit tokenized stock holdings, issuer concentration, and depeg warnings.</p>
       </div>
       <div class="page-header-actions">
-        <button type="button" id="btn-connect-wallet" class="btn-primary">Connect Phantom / Solflare</button>
+        <button type="button" id="btn-connect-wallet" class="btn-primary">Connect Solana Wallet</button>
       </div>
     </div>
 
@@ -2040,7 +2041,7 @@ async function renderWalletAuditPage() {
         : `<section class="section-card" style="padding:28px;text-align:center;">
             <h2 class="section-title" style="margin-bottom:8px;">Ready to Audit Any Solana Wallet</h2>
             <p class="muted" style="max-width:520px;margin:0 auto;font-size:0.88rem;line-height:1.5;">
-              Connect Phantom or Solflare above, or paste any Solana wallet address to inspect its tokenized stock exposure, issuer concentration, Solana realized PnL, and active depeg warnings.
+              Connect any Solana wallet above (Phantom, Solflare, Backpack, OKX, Coinbase, Trust, Glow, and more), or paste a Solana wallet address to inspect its tokenized stock exposure, issuer concentration, Solana realized PnL, and active depeg warnings.
             </p>
           </section>`
     }</div>
@@ -2184,25 +2185,37 @@ async function renderWalletAuditPage() {
   walletInput?.addEventListener("input", syncWalletValidation);
   syncWalletValidation();
 
-  document.getElementById("btn-connect-wallet")?.addEventListener("click", async () => {
-    const provider = window.solana || window.solflare;
-    if (!provider || typeof provider.connect !== "function") {
-      alert("No Solana wallet extension detected. Paste any Solana wallet address in the search bar below.");
-      return;
+  const connectBtn = document.getElementById("btn-connect-wallet");
+  const syncConnectBtn = () => {
+    if (!connectBtn) return;
+    const session = getConnectedSolanaWallet();
+    if (session?.address) {
+      connectBtn.textContent = `${session.name} · ${session.address.slice(0, 4)}…${session.address.slice(-4)}`;
+    } else {
+      connectBtn.textContent = "Connect Solana Wallet";
     }
-    try {
-      const resp = await provider.connect();
-      const pubkey = resp?.publicKey?.toString?.() || provider.publicKey?.toString?.();
-      if (pubkey) {
-        const input = document.getElementById("wallet-audit-input");
-        if (input) {
-          input.value = pubkey;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  syncConnectBtn();
+
+  connectBtn?.addEventListener("click", () => {
+    openSolanaWalletModal({
+      onConnect: (session) => {
+        syncConnectBtn();
+        const pubkey = session?.address;
+        if (pubkey) {
+          const input = document.getElementById("wallet-audit-input");
+          if (input) {
+            input.value = pubkey;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          appState.auditWallet = pubkey;
+          runAudit(pubkey);
         }
-        appState.auditWallet = pubkey;
-        runAudit(pubkey);
-      }
-    } catch (_) {}
+      },
+      onDisconnect: () => {
+        syncConnectBtn();
+      },
+    });
   });
 
   if (initialWallet) await runAudit(initialWallet);

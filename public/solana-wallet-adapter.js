@@ -1,0 +1,343 @@
+/**
+ * Zero-dependency Solana Wallet Standard + Legacy Provider Adapter
+ * Implements the official Wallet Standard discovery protocol (`wallet-standard:app-ready` /
+ * `wallet-standard:register-wallet`) so ALL Solana wallets (Phantom, Solflare, Backpack,
+ * Jupiter, OKX, Coinbase, Trust, Brave, Glow, Magic Eden, Bitget, Exodus, Coin98, etc.)
+ * are automatically discovered and connectable in one unified modal.
+ */
+
+const registeredStandardWallets = new Map();
+let discoveryInitialized = false;
+let connectedSession = null;
+
+function isSolanaWallet(wallet) {
+  if (!wallet || typeof wallet !== "object") return false;
+  const chains = Array.isArray(wallet.chains) ? wallet.chains : [];
+  const features = wallet.features && typeof wallet.features === "object" ? wallet.features : {};
+  const hasSolanaChain = chains.some((c) => typeof c === "string" && c.startsWith("solana:"));
+  const hasSolanaFeature = Object.keys(features).some((k) => k.startsWith("solana:"));
+  const hasConnect = typeof features["standard:connect"]?.connect === "function";
+  return hasConnect && (hasSolanaChain || hasSolanaFeature);
+}
+
+function registerStandardWallet(...wallets) {
+  for (const w of wallets) {
+    if (!isSolanaWallet(w)) continue;
+    const key = String(w.name || "").trim().toLowerCase();
+    if (!key) continue;
+    registeredStandardWallets.set(key, w);
+  }
+  return () => {
+    for (const w of wallets) {
+      const key = String(w?.name || "").trim().toLowerCase();
+      if (key && registeredStandardWallets.get(key) === w) {
+        registeredStandardWallets.delete(key);
+      }
+    }
+  };
+}
+
+export function initSolanaWalletStandard() {
+  if (discoveryInitialized || typeof window === "undefined") return;
+  discoveryInitialized = true;
+
+  const api = Object.freeze({ register: registerStandardWallet });
+
+  window.addEventListener("wallet-standard:register-wallet", (event) => {
+    try {
+      const cb = event?.detail;
+      if (typeof cb === "function") cb(api);
+    } catch (_) {}
+  });
+
+  try {
+    window.dispatchEvent(
+      new CustomEvent("wallet-standard:app-ready", {
+        detail: api,
+        bubbles: false,
+        cancelable: false,
+      })
+    );
+  } catch (_) {}
+}
+
+// Kick off discovery immediately on module load so wallets registering early are captured
+initSolanaWalletStandard();
+
+const POPULAR_SOLANA_WALLETS = [
+  { id: "phantom", name: "Phantom", url: "https://phantom.app/", badge: "PH" },
+  { id: "solflare", name: "Solflare", url: "https://solflare.com/", badge: "SF" },
+  { id: "backpack", name: "Backpack", url: "https://backpack.app/", badge: "BP" },
+  { id: "okx wallet", name: "OKX Wallet", url: "https://www.okx.com/web3", badge: "OK" },
+  { id: "coinbase wallet", name: "Coinbase Wallet", url: "https://www.coinbase.com/wallet", badge: "CB" },
+  { id: "trust wallet", name: "Trust Wallet", url: "https://trustwallet.com/", badge: "TW" },
+  { id: "brave wallet", name: "Brave Wallet", url: "https://brave.com/wallet/", badge: "BR" },
+  { id: "glow", name: "Glow", url: "https://glow.app/", badge: "GL" },
+];
+
+function getLegacyProviders() {
+  if (typeof window === "undefined") return [];
+  const candidates = [
+    { name: "Phantom", provider: window.phantom?.solana, badge: "PH" },
+    { name: "Solflare", provider: window.solflare, badge: "SF" },
+    { name: "Backpack", provider: window.backpack?.solana || window.xnft?.solana, badge: "BP" },
+    { name: "OKX Wallet", provider: window.okxwallet?.solana, badge: "OK" },
+    { name: "Coinbase Wallet", provider: window.coinbaseSolana, badge: "CB" },
+    { name: "Trust Wallet", provider: window.trustwallet?.solana, badge: "TW" },
+    { name: "Glow", provider: window.glowSolana, badge: "GL" },
+    { name: "Magic Eden", provider: window.magicEden?.solana, badge: "ME" },
+    { name: "Brave Wallet", provider: window.braveSolana, badge: "BR" },
+    { name: "Bitget Wallet", provider: window.bitkeep?.solana, badge: "BG" },
+    { name: "Exodus", provider: window.exodus?.solana, badge: "EX" },
+    { name: "Coin98", provider: window.coin98?.sol, badge: "C9" },
+  ];
+
+  const found = [];
+  for (const c of candidates) {
+    if (c.provider && typeof c.provider.connect === "function") {
+      found.push(c);
+    }
+  }
+
+  // Generic window.solana fallback if no specific provider matched it
+  if (window.solana && typeof window.solana.connect === "function") {
+    const already = found.some((f) => f.provider === window.solana);
+    if (!already) {
+      const name = window.solana.isPhantom
+        ? "Phantom"
+        : window.solana.isSolflare
+          ? "Solflare"
+          : window.solana.isBackpack
+            ? "Backpack"
+            : window.solana.isBraveWallet
+              ? "Brave Wallet"
+              : "Solana Wallet";
+      found.push({ name, provider: window.solana, badge: "SL" });
+    }
+  }
+
+  return found;
+}
+
+export function getDetectedSolanaWallets() {
+  initSolanaWalletStandard();
+  const byKey = new Map();
+
+  // 1. Official Wallet Standard wallets (preferred)
+  for (const [key, w] of registeredStandardWallets.entries()) {
+    byKey.set(key, {
+      id: key,
+      name: w.name,
+      icon: typeof w.icon === "string" ? w.icon : "",
+      standard: true,
+      wallet: w,
+      connect: async () => {
+        const res = await w.features["standard:connect"].connect();
+        const acct = res?.accounts?.[0] || w.accounts?.[0];
+        const address = acct?.address;
+        if (!address) throw new Error(`${w.name} did not return a Solana account address.`);
+        connectedSession = {
+          name: w.name,
+          icon: typeof w.icon === "string" ? w.icon : "",
+          address,
+          disconnect: async () => {
+            try {
+              await w.features["standard:disconnect"]?.disconnect?.();
+            } catch (_) {}
+            connectedSession = null;
+          },
+        };
+        return connectedSession;
+      },
+    });
+  }
+
+  // 2. Legacy injected providers (deduplicated against Wallet Standard)
+  for (const leg of getLegacyProviders()) {
+    const key = leg.name.toLowerCase();
+    if (byKey.has(key)) continue;
+    byKey.set(key, {
+      id: key,
+      name: leg.name,
+      icon: "",
+      badge: leg.badge,
+      standard: false,
+      provider: leg.provider,
+      connect: async () => {
+        const res = await leg.provider.connect();
+        const pk = res?.publicKey || leg.provider.publicKey;
+        const address = typeof pk?.toBase58 === "function" ? pk.toBase58() : pk?.toString?.();
+        if (!address) throw new Error(`${leg.name} did not return a Solana public key.`);
+        connectedSession = {
+          name: leg.name,
+          icon: "",
+          address,
+          disconnect: async () => {
+            try {
+              await leg.provider.disconnect?.();
+            } catch (_) {}
+            connectedSession = null;
+          },
+        };
+        return connectedSession;
+      },
+    });
+  }
+
+  return Array.from(byKey.values());
+}
+
+export function getConnectedSolanaWallet() {
+  return connectedSession;
+}
+
+export async function disconnectSolanaWallet() {
+  if (connectedSession?.disconnect) {
+    await connectedSession.disconnect();
+  }
+  connectedSession = null;
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * Opens a Solana Wallet Standard adapter modal listing all detected Solana wallets
+ * plus install links for popular wallets not yet installed.
+ */
+export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
+  // Remove any stale modal
+  document.getElementById("solana-wallet-modal-backdrop")?.remove();
+
+  const detected = getDetectedSolanaWallets();
+  const detectedKeys = new Set(detected.map((w) => w.id));
+  const installable = POPULAR_SOLANA_WALLETS.filter(
+    (p) => !detectedKeys.has(p.id) && !detectedKeys.has(p.name.toLowerCase())
+  );
+
+  const backdrop = document.createElement("div");
+  backdrop.id = "solana-wallet-modal-backdrop";
+  backdrop.className = "sw-modal-backdrop";
+  backdrop.setAttribute("role", "dialog");
+  backdrop.setAttribute("aria-modal", "true");
+  backdrop.setAttribute("aria-label", "Connect a Solana wallet");
+
+  const detectedHtml =
+    detected.length > 0
+      ? detected
+          .map(
+            (w) => `
+          <button type="button" class="sw-wallet-row" data-sw-wallet="${escapeHtml(w.id)}">
+            <span class="sw-wallet-left">
+              ${
+                w.icon
+                  ? `<img src="${escapeHtml(w.icon)}" alt="" class="sw-wallet-icon" />`
+                  : `<span class="sw-wallet-monogram">${escapeHtml(w.badge || w.name.slice(0, 2).toUpperCase())}</span>`
+              }
+              <span class="sw-wallet-name">${escapeHtml(w.name)}</span>
+            </span>
+            <span class="sw-wallet-badge is-detected">Detected</span>
+          </button>`
+          )
+          .join("")
+      : `<div class="sw-empty-note">No Solana browser wallets detected yet. Install one below or paste any Solana address directly into the audit bar.</div>`;
+
+  const installHtml = installable
+    .map(
+      (p) => `
+      <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="sw-wallet-row is-install">
+        <span class="sw-wallet-left">
+          <span class="sw-wallet-monogram">${escapeHtml(p.badge)}</span>
+          <span class="sw-wallet-name">${escapeHtml(p.name)}</span>
+        </span>
+        <span class="sw-wallet-badge">Install ↗</span>
+      </a>`
+    )
+    .join("");
+
+  const connectedBanner = connectedSession
+    ? `
+      <div class="sw-connected-bar">
+        <span>Connected: <strong>${escapeHtml(connectedSession.name)}</strong> (${escapeHtml(connectedSession.address.slice(0, 4))}…${escapeHtml(connectedSession.address.slice(-4))})</span>
+        <button type="button" class="sw-disconnect-btn" id="sw-btn-disconnect">Disconnect</button>
+      </div>`
+    : "";
+
+  backdrop.innerHTML = `
+    <div class="sw-modal-card">
+      <div class="sw-modal-head">
+        <div>
+          <h2 class="sw-modal-title">Connect Solana Wallet</h2>
+          <p class="sw-modal-sub">Solana Wallet Standard · Auto-detects all installed wallets</p>
+        </div>
+        <button type="button" class="sw-modal-close" aria-label="Close wallet selector">✕</button>
+      </div>
+      ${connectedBanner}
+      <div id="sw-modal-error" class="sw-modal-error hidden"></div>
+      <div class="sw-section-label">Installed Wallets (${detected.length})</div>
+      <div class="sw-wallet-list">${detectedHtml}</div>
+      ${
+        installable.length > 0
+          ? `<div class="sw-section-label" style="margin-top:14px;">More Solana Wallets</div>
+             <div class="sw-wallet-list">${installHtml}</div>`
+          : ""
+      }
+    </div>
+  `;
+
+  const close = () => {
+    window.removeEventListener("keydown", onKeyDown);
+    backdrop.remove();
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") close();
+  };
+  window.addEventListener("keydown", onKeyDown);
+
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) close();
+  });
+  backdrop.querySelector(".sw-modal-close")?.addEventListener("click", close);
+
+  backdrop.querySelector("#sw-btn-disconnect")?.addEventListener("click", async () => {
+    await disconnectSolanaWallet();
+    if (typeof onDisconnect === "function") onDisconnect();
+    close();
+  });
+
+  const errEl = backdrop.querySelector("#sw-modal-error");
+  backdrop.querySelectorAll("[data-sw-wallet]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-sw-wallet");
+      const entry = detected.find((w) => w.id === id);
+      if (!entry) return;
+      if (errEl) {
+        errEl.classList.add("hidden");
+        errEl.textContent = "";
+      }
+      btn.disabled = true;
+      const badge = btn.querySelector(".sw-wallet-badge");
+      if (badge) badge.textContent = "Connecting…";
+      try {
+        const session = await entry.connect();
+        close();
+        if (typeof onConnect === "function") onConnect(session);
+      } catch (err) {
+        btn.disabled = false;
+        if (badge) badge.textContent = "Detected";
+        if (errEl) {
+          errEl.textContent = err?.message || `Failed to connect ${entry.name}.`;
+          errEl.classList.remove("hidden");
+        }
+      }
+    });
+  });
+
+  document.body.appendChild(backdrop);
+}
