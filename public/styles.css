@@ -81,7 +81,14 @@
   padding: 0;
 }
 
-html,
+html {
+  min-height: 100%;
+  background: var(--bg);
+  overflow-x: clip;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
 body {
   min-height: 100%;
   background: var(--bg);
@@ -91,9 +98,6 @@ body {
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
-  overflow-x: clip;
-  overflow-y: scroll;
-  scrollbar-gutter: stable;
 }
 
 a {
@@ -3786,4 +3790,290 @@ button:disabled,
   flex: 1 1 320px;
   min-width: 280px;
   max-width: 440px;
+}
+
+/* === Solana Wallet Standard Adapter Modal === */
+.sw-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.sw-modal-card {
+  width: 100%;
+  max-width: 420px;
+  max-height: 84dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  padding: 20px;
+  animation: page-in 180ms var(--ease-out);
+}
+
+.sw-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sw-modal-title {
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.sw-modal-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.sw-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.85rem;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.sw-modal-close:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.sw-connected-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--positive-bg);
+  border: 1px solid rgba(34, 197, 139, 0.28);
+  font-size: 0.8rem;
+  margin-bottom: 12px;
+}
+
+.sw-disconnect-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sw-modal-error {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 0.8rem;
+  margin-bottom: 12px;
+}
+
+.sw-section-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.sw-wallet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sw-wallet-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.sw-wallet-row:hover {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+
+.sw-wallet-row:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.sw-wallet-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sw-wallet-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.sw-wallet-monogram {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sw-wallet-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sw-wallet-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.sw-wallet-badge.is-detected {
+  background: var(--positive-bg);
+  color: var(--positive);
+}
+
+.sw-empty-note {
+  font-size: 0.82rem;
+  color: var(--muted);
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  line-height: 1.45;
+}
+
+/* === 2026 Solana Stock Trading Wrapped Stage === */
+.wrapped-stage-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.wrapped-canvas-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px !important;
+}
+
+.wrapped-canvas-frame {
+  width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #08090c;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.wrapped-video-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+
+.wrapped-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.wrapped-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent-grad);
+  transition: width 60ms linear;
+}
+
+.wrapped-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wrapped-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wrapped-buys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wrapped-buy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+@media (max-width: 960px) {
+  .wrapped-stage-grid {
+    grid-template-columns: 1fr;
+  }
 }

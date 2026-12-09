@@ -1,0 +1,322 @@
+/**
+ * Zero-dependency 1200x630 X/Twitter-ready PNG Share Card generator for DeepSight Equities.
+ */
+
+import { computeSquarifiedTreemap } from "./treemap.js";
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+function fmtUsdShort(n) {
+  const v = Number(n) || 0;
+  const abs = Math.abs(v);
+  const sign = v < 0 ? "-" : "";
+  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(1)}K`;
+  return `${sign}$${abs.toFixed(2)}`;
+}
+
+function triggerDownload(canvas, filename) {
+  const link = document.createElement("a");
+  link.download = filename;
+  link.href = canvas.toDataURL("image/png");
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+function drawBrandFooter(ctx, W, H) {
+  const barH = 74;
+  const y = H - barH;
+  const grad = ctx.createLinearGradient(0, y, W, y);
+  grad.addColorStop(0, "#f59233");
+  grad.addColorStop(1, "#e06d1b");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, y, W, barH);
+
+  // Left wordmark
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '800 30px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText("DeepSight", 44, y + barH / 2);
+
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("SOLANA EQUITIES TERMINAL", 214, y + barH / 2 + 1);
+
+  // Right attribution
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("deepsight.incepture.dev", W - 44, y + barH / 2 - 10);
+
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.font = '500 14px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("Data by CoinGecko API", W - 44, y + barH / 2 + 13);
+  ctx.textAlign = "left";
+}
+
+/**
+ * Generates & downloads a 1200x630 PNG share card for any Stock Detail page.
+ */
+export function downloadStockShareCardPng(ev) {
+  const W = 1200;
+  const H = 630;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  // Dark terminal canvas background
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#0b0d11");
+  bg.addColorStop(1, "#12151c");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle amber glow top-right
+  const glow = ctx.createRadialGradient(W - 140, 80, 10, W - 140, 80, 420);
+  glow.addColorStop(0, "rgba(245, 146, 51, 0.16)");
+  glow.addColorStop(1, "rgba(245, 146, 51, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Header
+  ctx.fillStyle = "#f5f6f8";
+  ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.textBaseline = "top";
+  ctx.fillText(ev.underlyingSymbol || "STOCK", 48, 42);
+
+  const symW = ctx.measureText(ev.underlyingSymbol || "STOCK").width;
+  ctx.fillStyle = "#9aa1ad";
+  ctx.font = '500 26px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText(ev.underlyingName || "", 48 + symW + 18, 62);
+
+  // Right price & date
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '800 44px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  const median = Number(ev.lens3?.parity?.medianPriceUsd || 0);
+  ctx.fillText(median > 0 ? `$${median.toFixed(2)}` : "N/A", W - 48, 44);
+
+  const dateStr = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  ctx.fillStyle = "#8b909a";
+  ctx.font = '500 16px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText(`Solana Tokenized Equity Microstructure · ${dateStr}`, W - 48, 96);
+  ctx.textAlign = "left";
+
+  // 4 KPI cards
+  const spreadBps = ev.lens3?.parity?.maxSpreadBps ?? 0;
+  const driftBps = ev.lens3?.parity?.offHoursDriftBps ?? 0;
+  const smFlow = ev.lens1?.smartMoneyNetFlowUsd ?? 0;
+  const reserveUsd = ev.lens3?.totalSolanaReserveUsd ?? 0;
+
+  const kpis = [
+    {
+      label: "CROSS-ISSUER SPREAD",
+      val: `${spreadBps} bps`,
+      sub: `${(ev.wrappers || []).length} Solana wrapper(s)`,
+      color: spreadBps >= 100 ? "#f0565c" : spreadBps >= 40 ? "#f59233" : "#22c58b",
+    },
+    {
+      label: "OFF-HOURS DRIFT",
+      val: `${driftBps >= 0 ? "+" : ""}${driftBps} bps`,
+      sub: `${ev.lens2?.offHoursVolumeSharePct ?? 0}% off-hours flow`,
+      color: driftBps >= 0 ? "#22c58b" : "#f0565c",
+    },
+    {
+      label: "SMART-MONEY NET FLOW",
+      val: `${smFlow >= 0 ? "+" : "-"}${fmtUsdShort(Math.abs(smFlow))}`,
+      sub: `${ev.lens1?.smartMoneyWalletCount ?? 0} profitable wallets`,
+      color: smFlow >= 0 ? "#22c58b" : "#f0565c",
+    },
+    {
+      label: "SOLANA DEX RESERVES",
+      val: fmtUsdShort(reserveUsd),
+      sub: `${ev.lens3?.stockQuotedPoolCount ?? 0} stock-quoted pools`,
+      color: "#f5f6f8",
+    },
+  ];
+
+  const cardY = 148;
+  const cardW = 262;
+  const cardH = 144;
+  const gap = 18;
+  kpis.forEach((k, idx) => {
+    const x = 48 + idx * (cardW + gap);
+    roundRect(ctx, x, cardY, cardW, cardH, 16);
+    ctx.fillStyle = "#161920";
+    ctx.fill();
+    ctx.strokeStyle = "#262a33";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#8b909a";
+    ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(k.label, x + 20, cardY + 22);
+
+    ctx.fillStyle = k.color;
+    ctx.font = '800 34px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(k.val, x + 20, cardY + 52);
+
+    ctx.fillStyle = "#9aa1ad";
+    ctx.font = '500 14px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(k.sub, x + 20, cardY + 104);
+  });
+
+  // Headline insight box
+  const insY = 318;
+  roundRect(ctx, 48, insY, W - 96, 84, 16);
+  ctx.fillStyle = "rgba(245, 146, 51, 0.08)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(245, 146, 51, 0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = "#f7a64b";
+  ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("MICROSTRUCTURE SIGNAL", 70, insY + 16);
+
+  ctx.fillStyle = "#f5f6f8";
+  ctx.font = '600 19px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  const headline = String(ev.insightHeadline || "");
+  const clipped = headline.length > 98 ? `${headline.slice(0, 95)}…` : headline;
+  ctx.fillText(clipped, 70, insY + 42);
+
+  // Competing wrappers strip
+  const wrapY = 428;
+  ctx.fillStyle = "#8b909a";
+  ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("COMPETING SOLANA WRAPPERS", 48, wrapY);
+
+  const wrappers = (ev.wrappers || []).slice(0, 4);
+  wrappers.forEach((w, i) => {
+    const wx = 48 + i * 280;
+    const wy = wrapY + 24;
+    roundRect(ctx, wx, wy, 264, 72, 12);
+    ctx.fillStyle = "#161920";
+    ctx.fill();
+    ctx.strokeStyle = "#262a33";
+    ctx.stroke();
+
+    ctx.fillStyle = "#f5f6f8";
+    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(w.tokenSymbol || "WRAP", wx + 16, wy + 14);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#22c58b";
+    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(w.priceUsd ? `$${Number(w.priceUsd).toFixed(2)}` : "—", wx + 248, wy + 14);
+    ctx.textAlign = "left";
+
+    ctx.fillStyle = "#8b909a";
+    ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(`${w.issuer || "Issuer"} · Vol ${fmtUsdShort(w.volume24hUsd || 0)}`, wx + 16, wy + 44);
+  });
+
+  drawBrandFooter(ctx, W, H);
+  triggerDownload(canvas, `deepsight-${String(ev.underlyingSymbol || "stock").toLowerCase()}-card.png`);
+}
+
+/**
+ * Generates & downloads a 1200x630 PNG snapshot of the 100-RWA Squarified Treemap Heatmap.
+ */
+export function downloadTreemapShareCardPng({ items, tierLabel, timeframeLabel, getChangePct, getWeight }) {
+  const W = 1200;
+  const H = 630;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#0b0d11";
+  ctx.fillRect(0, 0, W, H);
+
+  // Header
+  ctx.fillStyle = "#f5f6f8";
+  ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.textBaseline = "top";
+  ctx.fillText("Solana Tokenized Equities Heatmap", 36, 22);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#f7a64b";
+  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  const dateStr = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  ctx.fillText(`${tierLabel} · ${timeframeLabel} · ${dateStr}`, W - 36, 30);
+  ctx.textAlign = "left";
+
+  // Treemap box
+  const mapX = 36;
+  const mapY = 74;
+  const mapW = W - 72;
+  const mapH = H - 74 - 74 - 16;
+
+  const rects = computeSquarifiedTreemap(items, mapW, mapH, getWeight);
+  for (const r of rects) {
+    const it = r.item;
+    const pct = getChangePct(it);
+    const x = mapX + r.x + 1;
+    const y = mapY + r.y + 1;
+    const w = Math.max(2, r.w - 2);
+    const h = Math.max(2, r.h - 2);
+
+    let bg = "#1c232d";
+    let stroke = "#94a3b8";
+    if (pct > 0.15) {
+      bg = pct >= 3 ? "#0c5e3a" : "#0e432c";
+      stroke = "#34d399";
+    } else if (pct < -0.15) {
+      bg = pct <= -3 ? "#7b1d28" : "#531922";
+      stroke = "#fb7185";
+    }
+
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    if (w > 54 && h > 40) {
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = `800 ${w > 160 ? 22 : w > 95 ? 16 : 12}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+      ctx.fillText(String(it.symbol || ""), x + 8, y + 8);
+
+      const pctTxt = `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+      ctx.fillStyle = pct >= 0 ? "#6ee7b7" : "#fda4af";
+      ctx.font = `700 ${w > 160 ? 16 : 12}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+      ctx.fillText(pctTxt, x + 8, y + (w > 160 ? 36 : 28));
+    }
+
+    // Mini sparkline if tile is tall enough
+    if (w > 80 && h > 78 && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2) {
+      const pts = it.sparkline7d;
+      const min = Math.min(...pts);
+      const max = Math.max(...pts);
+      const span = max - min || 1;
+      const sx = x + 8;
+      const sw = w - 16;
+      const sy = y + h - 34;
+      const sh = 24;
+      ctx.beginPath();
+      pts.forEach((v, idx) => {
+        const px = sx + (idx / (pts.length - 1)) * sw;
+        const py = sy + sh - ((v - min) / span) * sh;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+  }
+
+  drawBrandFooter(ctx, W, H);
+  triggerDownload(canvas, `deepsight-rwa-heatmap-${timeframeLabel.toLowerCase()}.png`);
+}
