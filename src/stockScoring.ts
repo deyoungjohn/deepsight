@@ -101,12 +101,13 @@ export function findLastRegularClosePrice(
 export function computeCrossIssuerParity(
   underlyingSymbol: string,
   wrappers: StockWrapperToken[],
-  referenceCloseUsd: number | null
+  referenceCloseUsd: number | null,
+  session?: TradingSession
 ): CrossIssuerParity {
   const tradable = wrappers.filter((w) => {
     if (w.priceUsd <= 0) return false;
     const totalRes = w.topPools.reduce((acc, p) => acc + p.reserveUsd, 0);
-    return totalRes >= 5_000;
+    return totalRes >= 5_000 || w.volume24hUsd > 0;
   });
   const poolForSpread = tradable.length >= 2 ? tradable : tradable.length === 1 ? tradable : wrappers;
   const priced = poolForSpread.filter((w) => w.priceUsd > 0).sort((a, b) => a.priceUsd - b.priceUsd);
@@ -136,8 +137,9 @@ export function computeCrossIssuerParity(
       ? Math.round(((richest.priceUsd - cheapest.priceUsd) / cheapest.priceUsd) * 10_000)
       : 0;
 
+  const isRth = session === "US_RTH";
   const offHoursDriftBps =
-    referenceCloseUsd && referenceCloseUsd > 0
+    !isRth && referenceCloseUsd && referenceCloseUsd > 0
       ? Math.round(((medianPriceUsd - referenceCloseUsd) / referenceCloseUsd) * 10_000)
       : null;
 
@@ -402,7 +404,8 @@ export function scoreStockLens3(
     }
   }
 
-  const absDrift = Math.abs(parity.offHoursDriftBps ?? 0);
+  const isRth = classifyTradingSession(nowIso) === "US_RTH";
+  const absDrift = isRth ? 0 : Math.abs(parity.offHoursDriftBps ?? 0);
   const worstBps = Math.max(parity.maxSpreadBps, absDrift);
   const depegSeverity: StockLens3Score["depegSeverity"] =
     worstBps >= 150 ? "SEVERE" : worstBps >= 50 ? "ELEVATED" : "NORMAL";

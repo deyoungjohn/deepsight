@@ -1447,12 +1447,30 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
     return isMuted;
   };
 
+  const getRecordingState = () => ({
+    ready: Boolean(recordedResult),
+    recording: Boolean(activeRecorder && activeRecorder.state === "recording"),
+    progressPct: Math.min(99, Math.max(0, Math.round((elapsed / DURATION_MS) * 100))),
+  });
+
   const getRecordedVideo = async () => {
     if (recordedResult) return recordedResult;
-    if (recordingPromise) return recordingPromise;
-    hasAutoRecorded = false;
-    await play(true);
-    return recordingPromise;
+    if (!recordingPromise) {
+      hasAutoRecorded = false;
+      await play(true);
+    }
+    if (!recordingPromise) return null;
+    // Safety guard so Download Video never hangs indefinitely if tab was backgrounded
+    const timeoutId = setTimeout(() => {
+      if (!recordedResult && activeRecorder && activeRecorder.state === "recording") {
+        stopAutoRecording();
+      }
+    }, DURATION_MS + 12_000);
+    try {
+      return await recordingPromise;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   };
 
   const downloadRecordedVideo = async () => {
@@ -1491,6 +1509,7 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
     prevSlide: () => seekToSlide(getCurrentSlideIndex() - 1, { endOfSlide: true }),
     seekToSlide,
     getSlideCount: () => SLIDE_DURATIONS_MS.length,
+    getRecordingState,
     getRecordedVideo,
     downloadRecordedVideo,
     downloadFinalPng,

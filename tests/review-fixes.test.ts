@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { findLastRegularClosePrice } from "../src/stockScoring.js";
+import { computeCrossIssuerParity, findLastRegularClosePrice, scoreStockLens3 } from "../src/stockScoring.js";
 import { isExcludedInfraWallet } from "../src/stockService.js";
 
 test("findLastRegularClosePrice skips same-day ET ticks during active US_RTH to prevent 0 bps self-comparison", () => {
@@ -119,4 +119,64 @@ test("Wallet Audit uses horizontal tabs, chevron-folded Drift/Exit Impact/Status
 
   const posterJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-poster.js"), "utf8");
   assert.ok(posterJs.includes("cellSize, cellSize") && posterJs.includes('isUp ? "#22C55E" : "#EF4444"'), "Poster matrix must draw square blocks and green/red gradient PnL segments");
+});
+
+test("Review #2: US_RTH suppresses offHoursDriftBps and prevents false SEVERE depeg on normal intraday moves", () => {
+  const wrappers = [
+    {
+      rwaId: "nvidia-xstock", coinId: "nvidia-xstock",
+      underlyingSymbol: "NVDA",
+      underlyingName: "NVIDIA Corp",
+      tokenSymbol: "NVDAX",
+      tokenName: "NVIDIA xStock",
+      issuer: "Backed (xStocks)",
+      mint: "mintA",
+      priceUsd: 136.0,
+      priceChange24hPct: -3.5,
+      volume24hUsd: 500_000,
+      marketCapUsd: 25_000_000,
+      topPools: [{ poolAddress: "p1", dexId: "raydium", name: "NVDAX/USDC", baseSymbol: "NVDAX", quoteSymbol: "USDC", reserveUsd: 2_000_000, volume24hUsd: 500_000, priceUsd: 136.0, supportsLiquidityEvents: false, poolCreatedAt: null }],
+    },
+    {
+      rwaId: "nvidia-ondo", coinId: "nvidia-ondo",
+      underlyingSymbol: "NVDA",
+      underlyingName: "NVIDIA Corp",
+      tokenSymbol: "NVDAON",
+      tokenName: "NVIDIA Ondo",
+      issuer: "Ondo Global Markets",
+      mint: "mintB",
+      priceUsd: 136.28,
+      priceChange24hPct: -3.4,
+      volume24hUsd: 400_000,
+      marketCapUsd: 18_000_000,
+      topPools: [{ poolAddress: "p2", dexId: "orca", name: "NVDAON/USDC", baseSymbol: "NVDAON", quoteSymbol: "USDC", reserveUsd: 1_500_000, volume24hUsd: 400_000, priceUsd: 136.28, supportsLiquidityEvents: false, poolCreatedAt: null }],
+    },
+  ];
+  const rthParity = computeCrossIssuerParity("NVDA", wrappers, 141.5, "US_RTH");
+  assert.equal(rthParity.offHoursDriftBps, null, "offHoursDriftBps must be null during US_RTH");
+  assert.equal(rthParity.maxSpreadBps, 21);
+
+  // Thursday Dec 10, 2026 11:15 ET (16:15 UTC) — active US_RTH
+  const rthIso = new Date(Date.UTC(2026, 11, 10, 16, 15, 0)).toISOString();
+  const lens3 = scoreStockLens3(rthParity, [], 0, null, [], rthIso);
+  assert.equal(lens3.depegSeverity, "NORMAL", "21 bps spread during US_RTH must not trigger SEVERE depeg");
+});
+
+test("Review #2: 3-dots wave loader replaces all blinking dots, tabs are centered, and fabricated metrics are removed", () => {
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  assert.ok(css.includes("@keyframes dsDotsWave"), "styles.css must define 3-dots up-to-down wave loader");
+  assert.ok(!css.includes("@keyframes ds-pulse"), "ds-pulse blinking dot animation must be removed");
+  assert.ok(!css.includes("@keyframes embedLivePulse"), "embedLivePulse blinking dot animation must be removed");
+  assert.ok(css.includes(".audit-tabs-bar {\n  display: flex;\n  justify-content: center;"), "Wallet audit tabs must be centered");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes("ds-dots-loader"), "app.js must use ds-dots-loader");
+  assert.ok(!appJs.includes("embed-live-dot") && !appJs.includes("audit-stage-dot"), "app.js must not reference old blinking dots");
+  assert.ok(!appJs.includes("supplyPct: 2.5"), "Fabricated 2.5% supplyPct must be removed from graph nodes");
+  assert.ok(!appJs.includes("totalUnrealizedPnlUsd * 3"), "Fabricated 3x holdingUsd must be removed from graph nodes");
+  assert.ok(!appJs.includes("totalRealizedPnlUsd * 2.5"), "Fabricated 2.5x trade volume must be removed from graph nodes");
+  assert.ok(appJs.includes("UNSCORED"), "Wallet Audit UI must render UNSCORED chip for unscored holdings");
+
+  const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
+  assert.ok(!stockSvc.includes("Math.sin(i * 0.95)"), "Wrapped weeklyCurve must not inject synthetic sine wave");
 });

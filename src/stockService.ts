@@ -279,7 +279,7 @@ function buildPreviewEvaluation(seed: CuratedEquitySeed): StockEvaluation {
     lpEvents: [],
   }));
 
-  const parity = computeCrossIssuerParity(seed.symbol, realWrappers, seed.referenceCloseUsd);
+  const parity = computeCrossIssuerParity(seed.symbol, realWrappers, seed.referenceCloseUsd, classifyTradingSession(new Date().toISOString()));
   const lens1 = scoreStockLens1(bundles, [], new Map());
   const lens2 = scoreStockLens2([]);
   const lens3 = scoreStockLens3(
@@ -418,7 +418,7 @@ export class StockForensicsService {
    * Background cache pre-warmer for top flagship tickers so first-load latency stays sub-second.
    */
   async warmTopTickersCache(
-    tickers = ["NVDA", "TSLA", "SPY", "QQQ", "AAPL", "MSTR", "COIN", "SPCX"]
+    tickers = ["NVDA", "TSLA", "SPY", "QQQ", "AAPL", "MSFT", "META", "GOOGL", "MSTR", "COIN", "SPCX"]
   ): Promise<void> {
     if (!this.isLiveConfigured) return;
     await this.listRwaStocks().catch(() => []);
@@ -653,7 +653,7 @@ export class StockForensicsService {
         )
       );
 
-      const parity = computeCrossIssuerParity(underlyingSymbol, wrappers, referenceCloseUsd);
+      const parity = computeCrossIssuerParity(underlyingSymbol, wrappers, referenceCloseUsd, classifyTradingSession(new Date().toISOString()));
       const totalReserveNow = wrappers.reduce(
         (acc, w) => acc + w.topPools.reduce((s, p) => s + p.reserveUsd, 0),
         0
@@ -778,21 +778,50 @@ export class StockForensicsService {
       };
     }
 
-    const [balances, walletPnl] = await Promise.all([
+    const [balances, walletPnl, markets] = await Promise.all([
       this.baseClient.getWalletBalances(walletAddress),
       this.pnlCache
         .getOrSet(`pnl:${walletAddress}`, () => this.stockClient!.getWalletPnl(walletAddress))
         .catch(() => null),
+      this.listRwaStocks().catch(() => []),
     ]);
 
+    const knownByMint = this.buildKnownWrapperMap();
+    const rwaBySymbol = new Map<string, RwaAssetSummary>();
+    for (const m of markets) {
+      if (m.symbol) rwaBySymbol.set(m.symbol.toUpperCase(), m);
+    }
+
+    const matchedBalances = balances
+      .filter((bal) => bal.valueUsd > 0)
+      .map((bal) => {
+        const meta = this.matchTokenToRwaEquity(
+          { address: bal.tokenAddress, symbol: bal.symbol, name: bal.name },
+          knownByMint,
+          rwaBySymbol
+        );
+        return meta ? { bal, meta } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => b.bal.valueUsd - a.bal.valueUsd);
+
+    const tickersToEval = [
+      ...new Set([
+        ...matchedBalances.map((m) => m.meta.underlyingSymbol),
+        ...trackedTickers.map((t) => t.toUpperCase()),
+      ]),
+    ].slice(0, 15);
+
     const evals = await Promise.all(
-      trackedTickers.map((t) => this.evaluateStock(t).catch(() => null))
+      tickersToEval.map((t) => this.evaluateStock(t).catch(() => null))
     );
-    const mintLookup = new Map<string, { evalItem: StockEvaluation; issuer: string; symbol: string }>();
+    const evalBySymbol = new Map<string, StockEvaluation>();
+    const wrapperByMint = new Map<string, { evalItem: StockEvaluation; issuer: string; symbol: string }>();
     for (const ev of evals) {
       if (!ev) continue;
+      evalBySymbol.set(ev.underlyingSymbol.toUpperCase(), ev);
       for (const w of ev.wrappers) {
-        mintLookup.set(w.mint, { evalItem: ev, issuer: w.issuer, symbol: w.tokenSymbol });
+        wrapperByMint.set(w.mint, { evalItem: ev, issuer: w.issuer, symbol: w.tokenSymbol });
       }
     }
 
@@ -800,30 +829,34 @@ export class StockForensicsService {
     const issuerTotals = new Map<string, number>();
     let totalEquityValueUsd = 0;
 
-    for (const bal of balances) {
-      const match = mintLookup.get(bal.tokenAddress);
-      if (!match) continue;
-      totalEquityValueUsd += bal.valueUsd;
-      issuerTotals.set(match.issuer, (issuerTotals.get(match.issuer) ?? 0) + bal.valueUsd);
+    for (const { bal, meta } of matchedBalances) {
+      const exact = wrapperByMint.get(bal.tokenAddress);
+      const ev = exact?.evalItem ?? evalBySymbol.get(meta.underlyingSymbol.toUpperCase()) ?? null;
+      const issuer = exact?.issuer || meta.issuer;
+      const tokenSymbol = exact?.symbol || meta.tokenSymbol;
 
-      const ev = match.evalItem;
+      totalEquityValueUsd += bal.valueUsd;
+      issuerTotals.set(issuer, (issuerTotals.get(issuer) ?? 0) + bal.valueUsd);
+
       let warning: string | null = null;
-      if (ev.lens3.depegSeverity === "SEVERE") {
-        warning = `Wrapper spread/drift at ${Math.max(ev.lens3.parity.maxSpreadBps, Math.abs(ev.lens3.parity.offHoursDriftBps ?? 0))} bps.`;
-      } else if (ev.lens3.totalSolanaReserveUsd < 250_000) {
-        warning = "Thin Solana DEX liquidity (<$250K reserve).";
+      if (ev) {
+        if (ev.lens3.depegSeverity === "SEVERE") {
+          warning = `Wrapper spread/drift at ${Math.max(ev.lens3.parity.maxSpreadBps, Math.abs(ev.lens3.parity.offHoursDriftBps ?? 0))} bps.`;
+        } else if (ev.lens3.totalSolanaReserveUsd < 250_000) {
+          warning = "Thin Solana DEX liquidity (<$250K reserve).";
+        }
       }
 
       holdings.push({
         mint: bal.tokenAddress,
-        tokenSymbol: match.symbol,
-        underlyingSymbol: ev.underlyingSymbol,
-        issuer: match.issuer,
+        tokenSymbol,
+        underlyingSymbol: ev?.underlyingSymbol ?? meta.underlyingSymbol,
+        issuer,
         valueUsd: Math.round(bal.valueUsd),
-        wrapperSpreadBps: ev.lens3.parity.maxSpreadBps,
-        offHoursDriftBps: ev.lens3.parity.offHoursDriftBps,
-        totalPoolReserveUsd: ev.lens3.totalSolanaReserveUsd,
-        depegSeverity: ev.lens3.depegSeverity,
+        wrapperSpreadBps: ev ? ev.lens3.parity.maxSpreadBps : 0,
+        offHoursDriftBps: ev ? ev.lens3.parity.offHoursDriftBps : null,
+        totalPoolReserveUsd: ev ? ev.lens3.totalSolanaReserveUsd : 0,
+        depegSeverity: ev ? ev.lens3.depegSeverity : "UNSCORED",
         warning,
       });
     }
@@ -1015,11 +1048,19 @@ export class StockForensicsService {
     const impacts = holdings.map((h) => ({
       val: h.valueUsd,
       bps: h.estimatedExitImpactBps ?? 0,
+      symbol: h.tokenSymbol || h.underlyingSymbol,
     }));
     const weightedImpactBps = Math.round(
       impacts.reduce((s, x) => s + x.val * x.bps, 0) / totalVal
     );
-    const maxImpactBps = impacts.reduce((m, x) => Math.max(m, x.bps), 0);
+    let maxImpactBps = 0;
+    let maxImpactSymbol = "";
+    for (const x of impacts) {
+      if (x.bps > maxImpactBps) {
+        maxImpactBps = x.bps;
+        maxImpactSymbol = x.symbol;
+      }
+    }
     const liqScore =
       holdings.length === 0
         ? 100
@@ -1107,8 +1148,9 @@ export class StockForensicsService {
       );
     }
     if (maxImpactBps >= 100) {
+      const targetLabel = maxImpactSymbol ? ` on ${maxImpactSymbol}` : "";
       flags.push(
-        `High instant-exit slippage detected (up to ${(maxImpactBps / 100).toFixed(2)}% pool impact on largest position).`
+        `High instant-exit slippage detected (up to ${(maxImpactBps / 100).toFixed(2)}% pool impact${targetLabel}).`
       );
     }
     if (lpAlertTickers.length > 0) {
@@ -1367,7 +1409,7 @@ export class StockForensicsService {
     const enrichedHoldings: WalletEquityHoldingAudit[] = core.holdings.map((h) => {
       const exactMatch = wrapperByMint.get(h.mint);
       const ev = exactMatch?.ev ?? evalBySymbol.get(h.underlyingSymbol.toUpperCase());
-      if (!ev) return h;
+      if (!ev) return { ...h, depegSeverity: "UNSCORED" as const };
 
       const wrapper =
         exactMatch?.wrapper ??
@@ -1439,7 +1481,50 @@ export class StockForensicsService {
     }
 
     for (const [underlying, group] of byUnderlying) {
-      if (group.length >= 2) {
+      let bestCheaper: WalletRotationSuggestion | null = null;
+      const ev = evalBySymbol.get(underlying);
+      const cheapest = ev?.lens3.parity.cheapestWrapper;
+      if (ev && cheapest && ev.wrappers.length >= 2 && cheapest.priceUsd > 0) {
+        for (const h of group) {
+          const currentWrapper = ev.wrappers.find(
+            (w) => w.mint === h.mint || w.tokenSymbol.toUpperCase() === h.tokenSymbol.toUpperCase()
+          );
+          if (!currentWrapper || currentWrapper.mint === cheapest.mint) continue;
+          const diffBps = Math.round(((currentWrapper.priceUsd - cheapest.priceUsd) / cheapest.priceUsd) * 10_000);
+          const savingsUsd = Math.round((h.valueUsd * diffBps) / 10_000);
+          if (diffBps >= 8 && savingsUsd >= 5) {
+            const reducesTopIssuer = topIssuer && h.issuer === topIssuer.issuer && cheapest.issuer !== topIssuer.issuer;
+            const afterPct = reducesTopIssuer
+              ? Number((((topIssuer.valueUsd - h.valueUsd) / totalVal) * 100).toFixed(1))
+              : undefined;
+            const concText =
+              reducesTopIssuer && afterPct !== undefined
+                ? ` and cuts ${topIssuer.issuer} concentration from ${topIssuer.sharePct}% → ${Math.max(0, afterPct)}%`
+                : "";
+            const candidate: WalletRotationSuggestion = {
+              underlyingSymbol: underlying,
+              type: "cheaper_wrapper",
+              fromSymbol: h.tokenSymbol,
+              fromIssuer: h.issuer,
+              toSymbol: cheapest.symbol,
+              toIssuer: cheapest.issuer,
+              positionValueUsd: h.valueUsd,
+              spreadSavingsBps: diffBps,
+              estimatedSavingsUsd: savingsUsd,
+              concentrationBeforePct: reducesTopIssuer ? topIssuer.sharePct : undefined,
+              concentrationAfterPct: afterPct,
+              message: `Rotating $${h.valueUsd.toLocaleString()} from ${h.tokenSymbol} (${h.issuer}) to ${cheapest.symbol} (${cheapest.issuer}) captures ~${diffBps} bps ($${savingsUsd.toLocaleString()}) in basis${concText}.`,
+            };
+            if (!bestCheaper || candidate.estimatedSavingsUsd > bestCheaper.estimatedSavingsUsd) {
+              bestCheaper = candidate;
+            }
+          }
+        }
+      }
+
+      if (bestCheaper) {
+        rotationSuggestions.push(bestCheaper);
+      } else if (group.length >= 2) {
         const combinedVal = group.reduce((s, x) => s + x.valueUsd, 0);
         const desc = group.map((x) => `${x.tokenSymbol} (${x.issuer})`).join(" + ");
         rotationSuggestions.push({
@@ -1454,43 +1539,6 @@ export class StockForensicsService {
           estimatedSavingsUsd: 0,
           message: `Duplicate ${underlying} exposure ($${Math.round(combinedVal).toLocaleString()}) split across ${desc}. Consolidating into the deepest/cheapest wrapper simplifies execution and reduces basis drag.`,
         });
-      }
-
-      const ev = evalBySymbol.get(underlying);
-      const cheapest = ev?.lens3.parity.cheapestWrapper;
-      if (!ev || !cheapest || ev.wrappers.length < 2 || cheapest.priceUsd <= 0) continue;
-
-      for (const h of group) {
-        const currentWrapper = ev.wrappers.find(
-          (w) => w.mint === h.mint || w.tokenSymbol.toUpperCase() === h.tokenSymbol.toUpperCase()
-        );
-        if (!currentWrapper || currentWrapper.mint === cheapest.mint) continue;
-        const diffBps = Math.round(((currentWrapper.priceUsd - cheapest.priceUsd) / cheapest.priceUsd) * 10_000);
-        if (diffBps >= 8) {
-          const savingsUsd = Math.round((h.valueUsd * diffBps) / 10_000);
-          const reducesTopIssuer = topIssuer && h.issuer === topIssuer.issuer && cheapest.issuer !== topIssuer.issuer;
-          const afterPct = reducesTopIssuer
-            ? Number((((topIssuer.valueUsd - h.valueUsd) / totalVal) * 100).toFixed(1))
-            : undefined;
-          const concText =
-            reducesTopIssuer && afterPct !== undefined
-              ? ` and cuts ${topIssuer.issuer} concentration from ${topIssuer.sharePct}% → ${Math.max(0, afterPct)}%`
-              : "";
-          rotationSuggestions.push({
-            underlyingSymbol: underlying,
-            type: "cheaper_wrapper",
-            fromSymbol: h.tokenSymbol,
-            fromIssuer: h.issuer,
-            toSymbol: cheapest.symbol,
-            toIssuer: cheapest.issuer,
-            positionValueUsd: h.valueUsd,
-            spreadSavingsBps: diffBps,
-            estimatedSavingsUsd: savingsUsd,
-            concentrationBeforePct: reducesTopIssuer ? topIssuer.sharePct : undefined,
-            concentrationAfterPct: afterPct,
-            message: `Rotating $${h.valueUsd.toLocaleString()} from ${h.tokenSymbol} (${h.issuer}) to ${cheapest.symbol} (${cheapest.issuer}) captures ~${diffBps} bps ($${savingsUsd.toLocaleString()}) in basis${concText}.`,
-          });
-        }
       }
     }
 
@@ -1695,54 +1743,34 @@ export class StockForensicsService {
       ),
     ]);
 
-    // Build lookup of known Solana tokenized stock mints & canonical tickers
-    const mintInfo = new Map<string, { symbol: string; underlyingSymbol: string; issuer: string }>();
-    const underlyingSymbols = new Set<string>();
+    // Build unified ~98-RWA lookup identical to Wallet Audit (includes Backpack Securities, xStocks, Ondo, Remora, PreStocks)
+    const knownByMint = this.buildKnownWrapperMap();
+    const rwaBySymbol = new Map<string, RwaAssetSummary>();
     for (const m of markets) {
-      if (m.symbol) underlyingSymbols.add(m.symbol.toUpperCase());
+      if (m.symbol) rwaBySymbol.set(m.symbol.toUpperCase(), m);
     }
     for (const ev of coreEvals) {
       if (!ev) continue;
-      underlyingSymbols.add(ev.underlyingSymbol.toUpperCase());
       for (const w of ev.wrappers) {
-        mintInfo.set(w.mint, {
-          symbol: w.tokenSymbol,
-          underlyingSymbol: ev.underlyingSymbol,
-          issuer: w.issuer,
-        });
+        if (!knownByMint.has(w.mint)) {
+          knownByMint.set(w.mint, {
+            underlyingSymbol: ev.underlyingSymbol.toUpperCase(),
+            issuer: w.issuer,
+            tokenSymbol: w.tokenSymbol.toUpperCase(),
+            rwaId: ev.rwaId,
+          });
+        }
       }
     }
 
     const matchEquityToken = (address: string, symbol: string, name: string) => {
-      const exact = mintInfo.get(address);
-      if (exact) return exact;
-      const sym = String(symbol || "").trim();
-      const upper = sym.toUpperCase();
-      const lowerName = String(name || "").toLowerCase();
-      const looksLikeRwaName =
-        lowerName.includes("xstock") ||
-        lowerName.includes("ondo") ||
-        lowerName.includes("remora") ||
-        lowerName.includes("tokenized") ||
-        lowerName.includes("prestock");
-
-      let base = upper;
-      let issuer = "Solana RWA";
-      if (upper.endsWith("ON") && upper.length >= 4) {
-        base = upper.slice(0, -2);
-        issuer = "Ondo Global Markets";
-      } else if (upper.endsWith("X") && upper.length >= 3) {
-        base = upper.slice(0, -1);
-        issuer = "Backed (xStocks)";
-      } else if (upper.endsWith("R") && upper.length >= 4 && lowerName.includes("remora")) {
-        base = upper.slice(0, -1);
-        issuer = "Remora Markets";
-      }
-
-      if (underlyingSymbols.has(base) && (looksLikeRwaName || upper !== base)) {
-        return { symbol: sym || upper, underlyingSymbol: base, issuer };
-      }
-      return null;
+      const matched = this.matchTokenToRwaEquity({ address, symbol, name }, knownByMint, rwaBySymbol);
+      if (!matched) return null;
+      return {
+        symbol: matched.tokenSymbol,
+        underlyingSymbol: matched.underlyingSymbol,
+        issuer: matched.issuer,
+      };
     };
 
     const tokenStats: WalletPnlTokenStat[] = pnlDetail?.tokenStats ?? [];
@@ -1906,14 +1934,13 @@ export class StockForensicsService {
         .filter((tr) => Date.parse(tr.trade.timestamp) <= tMs)
         .reduce((acc, tr) => acc + tr.trade.volumeUsd, 0);
       const totalTradeVol = rawEquityTrades.reduce((acc, tr) => acc + tr.trade.volumeUsd, 0);
-      const progress = totalTradeVol > 0 ? Math.min(1, volBefore / totalTradeVol) : Math.pow(frac, 1.35);
-      const wave = i === 0 || i === numPoints - 1 ? 0 : Math.sin(i * 0.95) * 0.14 + Math.cos(i * 0.45) * 0.08;
+      const progress = totalTradeVol > 0 ? Math.min(1, volBefore / totalTradeVol) : frac;
       const pnlVal =
         i === 0
           ? 0
           : i === numPoints - 1
             ? totalStockPnlUsd
-            : Math.round(totalStockPnlUsd * Math.max(-0.35, Math.min(1.22, progress + wave)));
+            : Math.round(totalStockPnlUsd * progress);
       const portVal = Math.max(0, Math.round(totalInvestedUsd * Math.max(0.15, progress) + pnlVal));
       const pct = totalInvestedUsd > 0 ? Number(((pnlVal / totalInvestedUsd) * 100).toFixed(1)) : 0;
       weeklyCurve.push({
@@ -1928,11 +1955,36 @@ export class StockForensicsService {
 
     // Notable big buys (from real trades if available, otherwise from top token_stats buy sizes)
     const notableBuys: WrappedNotableBuy[] = [];
-    const realBuys = rawEquityTrades
-      .filter((t) => t.trade.kind === "buy" && t.trade.volumeUsd > 0)
-      .sort((a, b) => b.trade.volumeUsd - a.trade.volumeUsd)
-      .slice(0, 6)
-      .sort((a, b) => Date.parse(a.trade.timestamp) - Date.parse(b.trade.timestamp));
+    // Deduplicate split fills (same txHash or same mint within the same minute) and diversify across tickers
+    const collapsedBuyMap = new Map<string, { mint: string; trade: typeof rawEquityTrades[number]["trade"]; totalUsd: number }>();
+    for (const t of rawEquityTrades) {
+      if (t.trade.kind !== "buy" || t.trade.volumeUsd <= 0) continue;
+      const minuteKey = `${t.trade.timestamp.slice(0, 16)}:${t.mint}`;
+      const dedupeKey = t.trade.txHash ? `${t.trade.txHash}:${t.mint}` : minuteKey;
+      const prev = collapsedBuyMap.get(dedupeKey);
+      if (prev) {
+        prev.totalUsd += t.trade.volumeUsd;
+      } else {
+        collapsedBuyMap.set(dedupeKey, { mint: t.mint, trade: t.trade, totalUsd: t.trade.volumeUsd });
+      }
+    }
+    const collapsedBuys = [...collapsedBuyMap.values()]
+      .map((item) => ({ mint: item.mint, trade: { ...item.trade, volumeUsd: item.totalUsd } }))
+      .sort((a, b) => b.trade.volumeUsd - a.trade.volumeUsd);
+    const diversifiedBuys: typeof collapsedBuys = [];
+    const seenBuyMints = new Set<string>();
+    for (const item of collapsedBuys) {
+      if (diversifiedBuys.length >= 6) break;
+      if (!seenBuyMints.has(item.mint)) {
+        seenBuyMints.add(item.mint);
+        diversifiedBuys.push(item);
+      }
+    }
+    for (const item of collapsedBuys) {
+      if (diversifiedBuys.length >= 6) break;
+      if (!diversifiedBuys.includes(item)) diversifiedBuys.push(item);
+    }
+    const realBuys = diversifiedBuys.sort((a, b) => Date.parse(a.trade.timestamp) - Date.parse(b.trade.timestamp));
 
     if (realBuys.length > 0) {
       for (let idx = 0; idx < realBuys.length; idx++) {
@@ -1991,6 +2043,7 @@ export class StockForensicsService {
     const dayCounts = new Array<number>(7).fill(0);
     const activeDayKeys = new Set<string>();
 
+    let sampledTradeCount = 0;
     for (const tr of rawEquityTrades) {
       const ms = Date.parse(tr.trade.timestamp);
       if (!Number.isFinite(ms)) continue;
@@ -1998,6 +2051,21 @@ export class StockForensicsService {
       monthlyTradeCounts[d.getUTCMonth()]! += 1;
       dayCounts[d.getUTCDay()]! += 1;
       activeDayKeys.add(d.toISOString().slice(0, 10));
+      sampledTradeCount += 1;
+    }
+    // Scale sampled window distribution to totalEquityTrades so peakMonthTrades & avgTradesPerDay stay mutually consistent
+    if (sampledTradeCount > 0 && totalEquityTrades > sampledTradeCount) {
+      const scale = totalEquityTrades / sampledTradeCount;
+      for (let i = 0; i < 12; i++) {
+        if (monthlyTradeCounts[i]! > 0) {
+          monthlyTradeCounts[i] = Math.max(1, Math.round(monthlyTradeCounts[i]! * scale));
+        }
+      }
+      for (let i = 0; i < 7; i++) {
+        if (dayCounts[i]! > 0) {
+          dayCounts[i] = Math.max(1, Math.round(dayCounts[i]! * scale));
+        }
+      }
     }
 
     if (rawEquityTrades.length === 0) {
