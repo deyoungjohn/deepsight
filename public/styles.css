@@ -4051,12 +4051,38 @@ button:disabled,
   transition: width 60ms linear;
 }
 
-.wrapped-controls-row {
+.wrapped-controls-grid {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.wrapped-controls-top {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.wrapped-controls-bottom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.wrapped-controls-top > button,
+.wrapped-controls-bottom > button {
+  width: 100%;
+  min-width: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 10px;
+  white-space: nowrap;
+  text-align: center;
 }
 
 .wrapped-meta-col {
@@ -4481,15 +4507,10 @@ body,
   }
 
   /* Wrapped controls nicely centered on mobile */
-  .wrapped-controls-row {
-    justify-content: center;
-    gap: 8px;
-  }
-
-  .wrapped-controls-row > button {
-    flex: 1 1 calc(50% - 4px);
-    justify-content: center;
-    text-align: center;
+  .wrapped-controls-top > button,
+  .wrapped-controls-bottom > button {
+    padding: 10px 6px;
+    font-size: 0.84rem;
   }
 }
 
@@ -5032,4 +5053,201 @@ body,
     width: 100%;
     justify-content: flex-start;
   }
+}
+
+/* ==========================================================================
+   2026 WRAPPED SAVE IMAGE MODAL (Story 9:16 / Square 1:1 / Wide 4:3)
+   ========================================================================== */
+.wrapped-save-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(5, 7, 10, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.wrapped-save-sheet {
+  width: min(460px, 100%);
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: #f5f3ee;
+  color: #111215;
+  border-radius: 26px;
+  padding: 22px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wrapped-save-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wrapped-save-title {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #09090b;
+}
+
+.wrapped-save-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1.5px solid #111215;
+  background: transparent;
+  color: #111215;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.wrapped-save-close:hover {
+  background: #111215;
+  color: #f5f3ee;
+}
+
+.wrapped-save-preview-box {
+  background: #e6e3dc;
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
+
+.wrapped-save-preview-img {
+  max-width: 100%;
+  max-height: 260px;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  display: block;
+}
+
+.wrapped-save-formats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wrapped-format-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 8px;
+  border-radius: 14px;
+  border: 1.5px solid #18181b;
+  background: transparent;
+  color: #18181b;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.wrapped-format-btn:hover {
+  transform: translateY(-1px);
+}
+
+.wrapped-format-btn.is-active {
+  background: #09090b;
+  color: #ffffff;
+  border-color: #09090b;
+}
+
+.wrapped-fmt-icon {
+  display: inline-block;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.wrapped-fmt-icon-story {
+  width: 13px;
+  height: 21px;
+}
+
+.wrapped-fmt-icon-square {
+  width: 18px;
+  height: 18px;
+}
+
+.wrapped-fmt-icon-wide {
+  width: 24px;
+  height: 17px;
+}
+
+.wrapped-format-btn.is-active .wrapped-fmt-icon {
+  background: #c8f53b;
+  border-color: #c8f53b;
+}
+
+.wrapped-fmt-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.wrapped-fmt-meta {
+  font-size: 0.68rem;
+  opacity: 0.72;
+  font-family: var(--font-mono, monospace);
+}
+
+.wrapped-save-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.84rem;
+  color: #52525b;
+}
+
+.wrapped-save-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wrapped-save-primary,
+.wrapped-save-secondary {
+  width: 100%;
+  padding: 13px 18px;
+  border-radius: 999px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 150ms ease, background 150ms ease;
+}
+
+.wrapped-save-primary {
+  border: none;
+  background: #09090b;
+  color: #ffffff;
+}
+
+.wrapped-save-primary:hover {
+  opacity: 0.9;
+}
+
+.wrapped-save-secondary {
+  border: 1.5px solid #18181b;
+  background: transparent;
+  color: #18181b;
+}
+
+.wrapped-save-secondary:hover {
+  background: rgba(9, 9, 11, 0.06);
 }

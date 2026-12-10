@@ -68,3 +68,20 @@ test("frontend UI review invariants hold in public/app.js", () => {
   assert.ok(appJs.includes("deepsight:theme-change"), "Theme toggle must sync labels via deepsight:theme-change");
   assert.ok(!appJs.includes('class="public-page"'), "/embed-widget should use public-shell, not undefined public-page");
 });
+
+test("StockForensicsService preview markets include 7d sparklines and Wrapped Bento poster presets exist", async () => {
+  const { StockForensicsService } = await import("../src/stockService.js");
+  const svc = new StockForensicsService(null);
+  const markets = await svc.listRwaStocks();
+  assert.ok(markets.length >= 10, "Should return curated preview markets");
+  for (const m of markets) {
+    assert.ok(Array.isArray(m.sparkline7d) && m.sparkline7d.length >= 10, `${m.symbol} must include 7d sparkline points`);
+  }
+
+  const posterJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-poster.js"), "utf8");
+  assert.ok(posterJs.includes("1080×1920") && posterJs.includes("1080×1080") && posterJs.includes("1440×1080"), "Poster modal must offer Story, Square, and Wide presets");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes("wrapped-controls-top") && appJs.includes("wrapped-controls-bottom"), "Wrapped controls must use 1/3 top + 1/2 bottom grid");
+  assert.ok(appJs.includes("openWrappedSaveImageModal(data)"), "Wrapped PNG button must open Bento Save Image modal");
+});
