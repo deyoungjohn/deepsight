@@ -1557,13 +1557,21 @@ input {
   box-shadow: var(--card-shadow);
 }
 
+.public-nav .brand-link {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .public-links {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: clamp(12px, 1.5vw, 22px);
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--muted);
+  min-width: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .public-links a:hover,
@@ -1575,6 +1583,8 @@ input {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .public-container {
@@ -4284,8 +4294,21 @@ body,
   min-width: 0;
 }
 
+.page-header-card,
+.section-card {
+  overflow-x: clip;
+}
+
+.page-header-card > *,
+.page-header-actions {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .data-table-wrap {
+  display: block;
   width: 100%;
+  overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 

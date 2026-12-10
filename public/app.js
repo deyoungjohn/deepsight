@@ -41,7 +41,7 @@ const TABLE_PAGE_SIZE = 10;
 const rootEl = document.getElementById("root");
 
 const MAIN_NAV = [
-  { href: "/app/stocks", label: "Basis Heatmap", icon: "heatmap" },
+  { href: "/app/stocks", label: "Equities Heatmap", icon: "heatmap" },
   { href: "/app/session-xray", label: "24/7 Session X-Ray", icon: "session" },
   { href: "/app/parity-radar", label: "Parity & DeFi Radar", icon: "parity" },
   { href: "/app/wallet-audit", label: "Wallet Equity Audit", icon: "audit" },
@@ -306,8 +306,8 @@ function themeRowHtml() {
   `;
 }
 
-function syncThemeButtonsInPlace() {
-  const isDark = getTheme() === "dark";
+function syncThemeButtonsInPlace(explicitTheme) {
+  const isDark = (explicitTheme || getTheme()) === "dark";
   const label = isDark ? "Switch to light mode" : "Switch to dark mode";
   document.querySelectorAll("[data-beui-theme-toggle]").forEach((btn) => {
     btn.setAttribute("aria-label", label);
@@ -644,7 +644,7 @@ function renderPublicNav(pathname) {
           <a href="/how-it-works" data-link class="${pathname === "/how-it-works" ? "active" : ""}">How it works</a>
           <a href="/embed-widget" data-link class="${pathname === "/embed-widget" ? "active" : ""}">Embed Widget</a>
           <a href="/docs" data-link class="${pathname === "/docs" ? "active" : ""}">API Docs</a>
-          <a href="/app/stocks" data-link>Basis Heatmap</a>
+          <a href="/app/stocks" data-link>Equities Heatmap</a>
         </nav>
         <div class="public-nav-actions">
           ${beuiThemeToggleHtml()}
@@ -667,7 +667,7 @@ function renderPublicFooter() {
           <a href="/how-it-works" data-link>How it works</a>
           <a href="/embed-widget" data-link>Embed Widget</a>
           <a href="/docs" data-link>API Docs</a>
-          <a href="/app/stocks" data-link>Basis Heatmap</a>
+          <a href="/app/stocks" data-link>Equities Heatmap</a>
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:600;">Data by CoinGecko API</a>
         </div>
       </div>
@@ -682,12 +682,12 @@ function renderLandingPage() {
       <main class="public-container animate-page-in">
         <section class="hero-grid">
           <div>
-            <h1 class="hero-title">Institutional Microstructure for Solana Tokenized Stocks.</h1>
+            <h1 class="hero-title">Live Spreads, Off-Hours Flow &amp; Wallet Risk for Solana Tokenized Stocks.</h1>
             <p class="hero-sub">
-              DeepSight Equities unifies competing Solana stock wrappers (xStocks, Ondo, Remora), exposes cross-issuer basis spreads and 24/7 off-hours drift, attributes whale PnL cohorts, and audits wallet equity risk.
+              Built for Solana arb traders, equity holders, and market writers. DeepSight compares competing SPL stock wrappers (xStocks, Ondo, Remora), tracks 24/7 off-hours drift vs. 16:00 ET close, and audits wallet issuer risk in one terminal.
             </p>
             <div class="hero-cta-row">
-              <a href="/app/stocks" data-link class="btn-primary">Open Basis Heatmap ↗</a>
+              <a href="/app/stocks" data-link class="btn-primary">Open Equities Heatmap ↗</a>
               <a href="/app/wallet-audit" data-link class="btn-secondary">Audit a Solana Wallet</a>
             </div>
             <div class="hero-stats">
@@ -700,37 +700,37 @@ function renderLandingPage() {
                 <div class="hero-stat-lbl">Live Basis Spreads Across xStocks, Ondo &amp; Remora</div>
               </div>
               <div>
-                <div class="hero-stat-val">Smart Money</div>
-                <div class="hero-stat-lbl">Realized-PnL Whale Conviction &amp; Cross-Wrapper Arb</div>
+                <div class="hero-stat-val">Embeddable</div>
+                <div class="hero-stat-lbl">Wallet Audits, PNG Cards &amp; Live Substack Widgets</div>
               </div>
             </div>
           </div>
 
-          <div class="hero-preview-frame">
+          <div class="hero-preview-frame" id="landing-live-preview">
             <div class="preview-row-2">
               <div class="preview-subcard">
-                <span class="kpi-label">NVDA Cross-Issuer Spread</span>
-                <strong style="font-size:1.35rem;color:var(--accent-text);">100 bps</strong>
-                <span class="kpi-sub">NVDAx cheapest vs. NVDAon &amp; NVDAr across 3 DEXes</span>
+                <span class="kpi-label" id="landing-spread-label">Top Cross-Issuer Spread</span>
+                <strong id="landing-spread-val" style="font-size:1.35rem;color:var(--accent-text);">Live…</strong>
+                <span class="kpi-sub" id="landing-spread-sub">Fetching live Solana wrapper quotes…</span>
               </div>
               <div class="preview-subcard">
-                <span class="kpi-label">TSLA Off-Hours Drift</span>
-                <strong style="font-size:1.35rem;color:var(--danger);">+195 bps</strong>
-                <span class="kpi-sub">Asia Overnight &amp; Weekend flow vs. 16:00 ET close</span>
+                <span class="kpi-label" id="landing-drift-label">Largest Off-Hours Drift</span>
+                <strong id="landing-drift-val" style="font-size:1.35rem;color:var(--accent-text);">Live…</strong>
+                <span class="kpi-sub" id="landing-drift-sub">Comparing live DEX price vs. 16:00 ET close…</span>
               </div>
             </div>
             <div class="preview-subcard">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span class="kpi-label">24/7 Equity Session Flow (NVDA)</span>
-                <span class="kpi-chip chip-positive">BULLISH</span>
+                <span class="kpi-label" id="landing-flow-label">24/7 Equity Session Flow</span>
+                <span class="kpi-chip chip-amber" id="landing-flow-chip">LIVE</span>
               </div>
-              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;">
-                <strong style="font-size:1.2rem;">Smart-Money Net Buying · Raydium / Orca / Meteora</strong>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+                <strong id="landing-flow-title" style="font-size:1.1rem;">Loading live Raydium / Orca / Meteora tape…</strong>
                 <span style="color:var(--positive);font-weight:600;font-size:0.8rem;">Data by CoinGecko API</span>
               </div>
               <div class="split-track">
-                <div class="split-organic" style="width:72%"></div>
-                <div class="split-anomalous" style="width:28%"></div>
+                <div class="split-organic" id="landing-flow-organic" style="width:65%"></div>
+                <div class="split-anomalous" id="landing-flow-anomalous" style="width:35%"></div>
               </div>
             </div>
           </div>
@@ -799,6 +799,68 @@ function renderLandingPage() {
     </div>
   `;
   updateBouncyAccordionInPlace();
+
+  // Hydrate landing preview card with live /api/stocks/heatmap telemetry
+  fetchHeatmap()
+    .then((hm) => {
+      const stocks = Array.isArray(hm?.stocks) ? hm.stocks : [];
+      if (stocks.length === 0 || !document.getElementById("landing-live-preview")) return;
+
+      const bySpread = [...stocks].sort((a, b) => (b.lens3?.parity?.maxSpreadBps || 0) - (a.lens3?.parity?.maxSpreadBps || 0));
+      const topSpread = bySpread[0];
+      const spreadLbl = document.getElementById("landing-spread-label");
+      const spreadVal = document.getElementById("landing-spread-val");
+      const spreadSub = document.getElementById("landing-spread-sub");
+      if (topSpread && spreadLbl && spreadVal && spreadSub) {
+        const bps = Number(topSpread.lens3?.parity?.maxSpreadBps || 0);
+        const cheap = topSpread.lens3?.parity?.cheapestWrapper?.symbol || topSpread.underlyingSymbol;
+        const rich = topSpread.lens3?.parity?.richestWrapper?.symbol || topSpread.underlyingSymbol;
+        const wCount = (topSpread.wrappers || []).length;
+        spreadLbl.textContent = `${topSpread.underlyingSymbol} Cross-Issuer Spread`;
+        spreadVal.textContent = `${bps} bps`;
+        spreadSub.textContent =
+          wCount > 1 && cheap !== rich
+            ? `${cheap} cheapest vs. ${rich} across ${wCount} wrappers`
+            : `${wCount} Solana wrapper tracked live`;
+      }
+
+      const withDrift = stocks.filter((s) => typeof s.lens3?.parity?.offHoursDriftBps === "number");
+      const byDrift = [...withDrift].sort(
+        (a, b) => Math.abs(b.lens3.parity.offHoursDriftBps) - Math.abs(a.lens3.parity.offHoursDriftBps)
+      );
+      const topDrift = byDrift[0] || topSpread;
+      const driftLbl = document.getElementById("landing-drift-label");
+      const driftVal = document.getElementById("landing-drift-val");
+      const driftSub = document.getElementById("landing-drift-sub");
+      if (topDrift && driftLbl && driftVal && driftSub) {
+        const dBps = topDrift.lens3?.parity?.offHoursDriftBps;
+        driftLbl.textContent = `${topDrift.underlyingSymbol} Off-Hours Drift`;
+        driftVal.textContent = fmtBps(dBps);
+        driftVal.style.color =
+          typeof dBps !== "number" ? "var(--muted)" : dBps >= 0 ? "var(--positive)" : "var(--danger)";
+        driftSub.textContent = `${topDrift.lens2?.offHoursVolumeSharePct ?? 0}% off-hours share vs. 16:00 ET close`;
+      }
+
+      const byVol = [...stocks].sort((a, b) => (b.lens2?.totalVolumeUsd || 0) - (a.lens2?.totalVolumeUsd || 0));
+      const topFlow = byVol[0] || topSpread;
+      const flowLbl = document.getElementById("landing-flow-label");
+      const flowChip = document.getElementById("landing-flow-chip");
+      const flowTitle = document.getElementById("landing-flow-title");
+      const flowOrg = document.getElementById("landing-flow-organic");
+      const flowAnom = document.getElementById("landing-flow-anomalous");
+      if (topFlow && flowLbl && flowChip && flowTitle && flowOrg && flowAnom) {
+        const dir = topFlow.lens1?.smartMoneyDirection || "NEUTRAL";
+        const anomPct = Math.max(0, Math.min(100, Number(topFlow.lens2?.anomalousSharePct || 0)));
+        const orgPct = Math.max(0, 100 - anomPct);
+        flowLbl.textContent = `24/7 Equity Session Flow (${topFlow.underlyingSymbol})`;
+        flowChip.textContent = dir;
+        flowChip.className = `kpi-chip ${dir === "BULLISH" ? "chip-positive" : dir === "BEARISH" ? "chip-danger" : "chip-amber"}`;
+        flowTitle.textContent = `${fmtUsd(topFlow.lens2?.totalVolumeUsd || 0)} sampled · ${orgPct.toFixed(0)}% organic flow`;
+        flowOrg.style.width = `${orgPct}%`;
+        flowAnom.style.width = `${anomPct}%`;
+      }
+    })
+    .catch(() => {});
 }
 
 function renderHowItWorksPage() {
@@ -811,7 +873,7 @@ function renderHowItWorksPage() {
             <h1 class="page-header-title">How DeepSight Equities Works</h1>
             <p class="page-header-desc">Three institutional microstructure lenses computed from CoinGecko RWA and Solana on-chain telemetry.</p>
           </div>
-          <a href="/app/stocks" data-link class="btn-primary">Open Basis Heatmap ↗</a>
+          <a href="/app/stocks" data-link class="btn-primary">Open Equities Heatmap ↗</a>
         </div>
 
         <div class="steps-grid">
@@ -1203,7 +1265,7 @@ async function renderBasisHeatmapPage() {
           <span class="tm-tier-sep">›</span>
           <button type="button" class="tm-tier-btn ${appState.treemapTier === "top21_50" ? "active" : ""}" data-tm-tier="top21_50"><span class="tm-dot"></span>Top 21–50</button>
           <span class="tm-tier-sep">›</span>
-          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–100</button>
+          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–${Math.max(51, allEquities.length)}</button>
         </div>
         <div class="treemap-controls-right">
           <div class="treemap-search-slot">
@@ -1211,8 +1273,8 @@ async function renderBasisHeatmapPage() {
               id: "heatmap-search-form",
               inputId: "heatmap-search-input",
               value: appState.heatmapQuery,
-              placeholder: "Search or filter all 100 RWAs (NVDA, TSLA, TSM, TTWO)...",
-              ariaLabel: "Search or filter all 100 tokenized stocks",
+              placeholder: `Search or filter all ${allEquities.length} RWAs (NVDA, TSLA, TSM, TTWO)...`,
+              ariaLabel: `Search or filter all ${allEquities.length} tokenized stocks`,
               compact: true,
             })}
           </div>
@@ -1281,6 +1343,28 @@ async function renderBasisHeatmapPage() {
     };
   };
 
+  const getWeight = (item) =>
+    appState.treemapSizeBy === "volume" ? (item.effectiveVol || 0) : (item.effectiveMcap || 0);
+
+  const getTierSlice = () => {
+    const q = appState.heatmapQuery.trim().toLowerCase();
+    const sorted = [...allEquities].sort((a, b) => {
+      const wa = getWeight(a);
+      const wb = getWeight(b);
+      if (wb !== wa) return wb - wa;
+      return a.catalogRank - b.catalogRank;
+    });
+    const ranked = sorted.map((it, i) => ({ ...it, rank: i + 1 }));
+    if (q) {
+      return ranked.filter((it) =>
+        `${it.symbol} ${it.name} ${it.rwaId}`.toLowerCase().includes(q)
+      );
+    }
+    if (appState.treemapTier === "top21_50") return ranked.slice(20, 50);
+    if (appState.treemapTier === "top51_100") return ranked.slice(50, Math.max(100, ranked.length));
+    return ranked.slice(0, 20);
+  };
+
   const renderTreemap = () => {
     const canvasEl = document.getElementById("treemap-canvas");
     const tipEl = document.getElementById("treemap-tooltip");
@@ -1291,28 +1375,7 @@ async function renderBasisHeatmapPage() {
       legendMeta.textContent = `Tile area = ${appState.treemapSizeBy === "volume" ? "24h Volume" : "Market Cap"} · Color = performance (${appState.treemapTimeframe.toUpperCase()}) · Sparkline = 7d trend`;
     }
 
-    const q = appState.heatmapQuery.trim().toLowerCase();
-    const sorted = [...allEquities].sort((a, b) => {
-      const wa = appState.treemapSizeBy === "volume" ? (a.effectiveVol || 0) : (a.effectiveMcap || 0);
-      const wb = appState.treemapSizeBy === "volume" ? (b.effectiveVol || 0) : (b.effectiveMcap || 0);
-      if (wb !== wa) return wb - wa;
-      return a.catalogRank - b.catalogRank;
-    });
-
-    const ranked = sorted.map((it, i) => ({ ...it, rank: i + 1 }));
-
-    let slice;
-    if (q) {
-      slice = ranked.filter((it) =>
-        `${it.symbol} ${it.name} ${it.rwaId}`.toLowerCase().includes(q)
-      );
-    } else if (appState.treemapTier === "top21_50") {
-      slice = ranked.slice(20, 50);
-    } else if (appState.treemapTier === "top51_100") {
-      slice = ranked.slice(50, 100);
-    } else {
-      slice = ranked.slice(0, 20);
-    }
+    const slice = getTierSlice();
 
     if (slice.length === 0) {
       canvasEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;"><p class="muted">No matching tokenized equities found.</p></div>`;
@@ -1479,7 +1542,7 @@ async function renderBasisHeatmapPage() {
         ? "Top 20 RWAs"
         : appState.treemapTier === "top21_50"
           ? "Top 21–50 RWAs"
-          : "Top 51–100 RWAs";
+          : `Top 51–${Math.max(51, allEquities.length)} RWAs`;
     downloadTreemapShareCardPng({
       items: slice,
       tierLabel,
@@ -1509,7 +1572,7 @@ async function renderStockDetailPage(ticker) {
   } catch (err) {
     renderAppShell(
       "/app/stocks",
-      `<div class="page-header-card"><div><a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Basis Heatmap</a><h1 class="page-header-title">Could not load ${escapeHtml(sym)}</h1><p class="page-header-desc">${escapeHtml(err?.message || "Unknown error")}</p></div><a href="/app/stocks" data-link class="btn-primary">Return to Heatmap</a></div>`
+      `<div class="page-header-card"><div><a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Equities Heatmap</a><h1 class="page-header-title">Could not load ${escapeHtml(sym)}</h1><p class="page-header-desc">${escapeHtml(err?.message || "Unknown error")}</p></div><a href="/app/stocks" data-link class="btn-primary">Return to Heatmap</a></div>`
     );
     return;
   }
@@ -1520,7 +1583,7 @@ async function renderStockDetailPage(ticker) {
   const html = `
     <div class="page-header-card">
       <div style="min-width:0;">
-        <a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Basis Heatmap</a>
+        <a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Equities Heatmap</a>
         <h1 class="page-header-title">${escapeHtml(ev.underlyingSymbol)} <span class="muted" style="font-weight:500;font-size:1rem;">${escapeHtml(ev.underlyingName)}</span></h1>
         <div class="bubble-meta-pills">
           <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : ev.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${escapeHtml(ev.lens3.depegSeverity)} PARITY</span>
@@ -2114,6 +2177,10 @@ async function renderParityRadarPage() {
   const renderPoolsPage = () => {
     const slot = document.getElementById("parity-pools-slot");
     if (!slot) return;
+    if (pools.length === 0) {
+      slot.innerHTML = `<p class="muted" style="font-size:0.88rem;padding:14px 4px;">No live stock-quoted Solana DEX pools were returned by CoinGecko right now. Refresh in a moment to retry.</p>`;
+      return;
+    }
     const totalPages = Math.max(1, Math.ceil(pools.length / TABLE_PAGE_SIZE));
     appState.parityPoolsPage = Math.min(totalPages, Math.max(1, appState.parityPoolsPage));
     const start = (appState.parityPoolsPage - 1) * TABLE_PAGE_SIZE;
@@ -2599,7 +2666,7 @@ async function renderWalletAuditPage() {
           <span><strong>Audit Summary${core.resolvedDomain ? ` (${escapeHtml(core.resolvedDomain)} → ${escapeHtml(String(core.walletAddress || "").slice(0, 4))}…${escapeHtml(String(core.walletAddress || "").slice(-4))})` : ""}:</strong> ${escapeHtml(core.summaryHeadline)}</span>
           <div class="audit-callout-actions">
             <button type="button" id="btn-share-audit-png" class="pill-btn" ${!risk ? "disabled" : ""}>${risk ? "Share Audit PNG" : "Scoring…"}</button>
-            <a href="/app/wrapped?wallet=${encodeURIComponent(wallet)}" data-link class="pill-btn">2026 Wrapped Video ↗</a>
+            <a href="/app/wrapped?wallet=${encodeURIComponent(core.resolvedDomain || core.walletAddress || wallet)}" data-link class="pill-btn">2026 Wrapped Video ↗</a>
           </div>
         </div>
 
@@ -2905,7 +2972,10 @@ function setWrappedPipelineStep(stepNum) {
 async function renderWrapped2026Page() {
   stopActiveWrappedPlayer();
   const params = new URLSearchParams(window.location.search);
-  const paramWallet = params.get("wallet") || "";
+  const paramWallet = (params.get("wallet") || "").trim();
+  if (paramWallet) {
+    appState.wrappedWallet = paramWallet;
+  }
   const initialWallet =
     paramWallet ||
     (appState.lastWrappedKey && appState.lastWrappedKey !== "demo" ? appState.lastWrappedKey : appState.wrappedWallet || "");
@@ -3348,7 +3418,7 @@ async function renderEmbedWidgetPage() {
     `<iframe src="${buildEmbedUrl(ticker, theme)}" width="560" height="350" frameborder="0" style="border-radius:22px;max-width:100%;"></iframe>`;
 
   rootEl.innerHTML = `
-    <div class="public-page">
+    <div class="public-shell">
       ${renderPublicNav("/embed-widget")}
       <main class="public-main" style="max-width:980px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:22px;">
         <div class="page-header-card">
@@ -3526,8 +3596,8 @@ document.addEventListener("click", (ev) => {
   const action = actionEl.getAttribute("data-action");
 
   if (action === "toggle-theme") {
-    toggleThemeRectangle("bottom-up");
-    syncThemeButtonsInPlace();
+    const nextTheme = toggleThemeRectangle("bottom-up");
+    syncThemeButtonsInPlace(nextTheme);
   } else if (action === "toggle-sidebar") {
     toggleSidebarInPlace(false);
   } else if (action === "expand-and-search") {
@@ -3542,6 +3612,7 @@ document.addEventListener("click", (ev) => {
   }
 });
 
+window.addEventListener("deepsight:theme-change", (ev) => syncThemeButtonsInPlace(ev.detail?.theme));
 window.addEventListener("popstate", () => renderRoute());
 window.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && appState.mobileDrawerOpen) {
