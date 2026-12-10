@@ -251,13 +251,15 @@ function drawOwlBadge(ctx, owlImg, x, y, size, rad) {
   ctx.restore();
 }
 
-function drawActivityMatrix(ctx, data, x, y, w, h, s, baseRgb, lineColor) {
+function drawActivityMatrix(ctx, data, x, y, w, h, s, baseRgb, _lineColor) {
   const curve = Array.isArray(data.weeklyCurve) ? data.weeklyCurve : [];
-  const cols = 32;
-  const rows = 6;
-  const cellGap = 3.5 * s;
-  const cellW = (w - cellGap * (cols - 1)) / cols;
-  const cellH = (h - cellGap * (rows - 1)) / rows;
+  const cols = 28;
+  const cellGap = 4 * s;
+  // True 1:1 square blocks: derive cellSize from width, compute how many square rows fit in h
+  const cellSize = (w - cellGap * (cols - 1)) / cols;
+  const rows = Math.max(3, Math.floor((h + cellGap) / (cellSize + cellGap)));
+  const gridH = rows * cellSize + (rows - 1) * cellGap;
+  const startY = y + Math.max(0, (h - gridH) / 2);
   const maxCurve = Math.max(1, ...curve.map((p) => Math.abs(Number(p.cumulativePnlUsd || 0))));
 
   ctx.save();
@@ -269,7 +271,7 @@ function drawActivityMatrix(ctx, data, x, y, w, h, s, baseRgb, lineColor) {
       const intensity = norm * 0.72 + hash * 0.28;
       const alpha = intensity > 0.72 ? 0.82 : intensity > 0.48 ? 0.42 : intensity > 0.3 ? 0.22 : 0.09;
       ctx.fillStyle = `rgba(${baseRgb}, ${alpha.toFixed(2)})`;
-      rrect(ctx, x + c * (cellW + cellGap), y + r * (cellH + cellGap), cellW, cellH, 2 * s);
+      rrect(ctx, x + c * (cellSize + cellGap), startY + r * (cellSize + cellGap), cellSize, cellSize, 2.5 * s);
       ctx.fill();
     }
   }
@@ -279,18 +281,34 @@ function drawActivityMatrix(ctx, data, x, y, w, h, s, baseRgb, lineColor) {
     const minV = Math.min(...vals);
     const maxV = Math.max(...vals);
     const span = Math.max(1, maxV - minV);
+    const pts = vals.map((v, idx) => ({
+      px: x + (idx / (curve.length - 1)) * w,
+      py: startY + gridH - 5 * s - ((v - minV) / span) * Math.max(12 * s, gridH - 10 * s),
+      val: v,
+    }));
+
+    // Subtle dark halo behind the line so green & red segments stay crisp on every theme (including Pink & Emerald)
     ctx.beginPath();
-    curve.forEach((p, idx) => {
-      const px = x + (idx / (curve.length - 1)) * w;
-      const py = y + h - 5 * s - ((Number(p.cumulativePnlUsd || 0) - minV) / span) * (h - 10 * s);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    pts.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.px, pt.py);
+      else ctx.lineTo(pt.px, pt.py);
     });
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 2.8 * s;
+    ctx.strokeStyle = "rgba(9, 9, 11, 0.58)";
+    ctx.lineWidth = 5.4 * s;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.stroke();
+
+    // Segment-by-segment gradient coloring: green for positive slope, red for negative slope
+    ctx.lineWidth = 3.2 * s;
+    for (let i = 1; i < pts.length; i++) {
+      const isUp = pts[i].val >= pts[i - 1].val;
+      ctx.beginPath();
+      ctx.moveTo(pts[i - 1].px, pts[i - 1].py);
+      ctx.lineTo(pts[i].px, pts[i].py);
+      ctx.strokeStyle = isUp ? "#22C55E" : "#EF4444";
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
