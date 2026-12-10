@@ -59,14 +59,43 @@ export function classifyTradingSession(isoTimestamp: string): TradingSession {
  * Finds the most recent price point inside U.S. Regular Trading Hours (09:30-16:00 ET)
  * from a CoinGecko market_chart series to anchor off-hours divergence.
  */
-export function findLastRegularClosePrice(priceSeries: Array<[number, number]>): number | null {
+function getEtDateKey(ms: number): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(ms));
+  const y = parts.find((p) => p.type === "year")?.value ?? "";
+  const m = parts.find((p) => p.type === "month")?.value ?? "";
+  const d = parts.find((p) => p.type === "day")?.value ?? "";
+  return `${y}-${m}-${d}`;
+}
+
+export function findLastRegularClosePrice(
+  priceSeries: Array<[number, number]>,
+  nowMs = Date.now()
+): number | null {
+  if (priceSeries.length === 0) return null;
+  const nowInRth = classifyTradingSession(new Date(nowMs).toISOString()) === "US_RTH";
+  const todayEt = getEtDateKey(nowMs);
+
   for (let i = priceSeries.length - 1; i >= 0; i--) {
     const [tsMs, price] = priceSeries[i]!;
-    if (price > 0 && classifyTradingSession(new Date(tsMs).toISOString()) === "US_RTH") {
-      return price;
-    }
+    if (price <= 0) continue;
+    if (classifyTradingSession(new Date(tsMs).toISOString()) !== "US_RTH") continue;
+    // During active U.S. RTH, skip same-day points so we anchor against the previous 16:00 ET close
+    // rather than comparing the live token price against itself (0 bps artifact).
+    if (nowInRth && getEtDateKey(tsMs) === todayEt) continue;
+    return price;
   }
-  return priceSeries.length > 0 ? priceSeries[priceSeries.length - 1]![1] : null;
+
+  // Fallback for daily/coarse series: use the prior completed candle, never the current live tick
+  if (priceSeries.length >= 2) {
+    const prev = priceSeries[priceSeries.length - 2]![1];
+    if (prev > 0) return prev;
+  }
+  return null;
 }
 
 export function computeCrossIssuerParity(

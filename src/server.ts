@@ -524,10 +524,19 @@ const isDirectRun =
 const HOST = process.env.HOST ?? "127.0.0.1";
 
 if (isDirectRun) {
-  const server = createApiServer();
+  const liveStockService = new StockForensicsService(process.env.COINGECKO_PRO_API_KEY);
+  const server = createApiServer(analyzer, path.resolve(process.cwd(), "public"), liveStockService);
   server.listen(PORT, HOST, () => {
     console.log(
       `DeepSight Equities listening on http://${HOST}:${PORT} (Data by CoinGecko API)`
     );
+    if (liveStockService.isLiveConfigured) {
+      setTimeout(() => {
+        void liveStockService.warmTopTickersCache();
+      }, 1_500).unref();
+      setInterval(() => {
+        void liveStockService.warmTopTickersCache();
+      }, 4.5 * 60_000).unref();
+    }
   });
 }

@@ -42,7 +42,10 @@ export const EXCLUDED_INFRA_BOT_WALLETS = new Set<string>([
   "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa", // High-frequency Solana MEV/arb router ($3B+ distorted PnL)
 ]);
 
-export const MAX_PLAUSIBLE_TRADER_PNL_USD = 250_000_000;
+export const MAX_PLAUSIBLE_TRADER_PNL_USD = 25_000_000;
+export const MAX_PLAUSIBLE_TRADER_TOKENS = 500;
+export const MAX_PLAUSIBLE_TRADER_TRADES = 5_000;
+const BOT_LABEL_RE = /\b(bot|mev|arb|jito|jupiter|router|vault|pool|treasury|raydium|orca|meteora|wintermute|jump|market.?maker|aggregator|program)\b/i;
 
 export function isPlaceholderAddress(addr: string): boolean {
   if (!addr) return true;
@@ -51,10 +54,18 @@ export function isPlaceholderAddress(addr: string): boolean {
   return false;
 }
 
-export function isExcludedInfraWallet(addr: string, realizedPnlUsd = 0): boolean {
+export function isExcludedInfraWallet(
+  addr: string,
+  realizedPnlUsd = 0,
+  meta?: { totalTokensTraded?: number; tradeCount?: number; label?: string | null; type?: string | null }
+): boolean {
   if (!addr || isPlaceholderAddress(addr)) return true;
   if (EXCLUDED_INFRA_BOT_WALLETS.has(addr)) return true;
   if (Math.abs(realizedPnlUsd) > MAX_PLAUSIBLE_TRADER_PNL_USD) return true;
+  if (meta?.totalTokensTraded && meta.totalTokensTraded > MAX_PLAUSIBLE_TRADER_TOKENS) return true;
+  if (meta?.tradeCount && meta.tradeCount > MAX_PLAUSIBLE_TRADER_TRADES) return true;
+  if (meta?.type && /bot|mev|arb|router|contract|program/i.test(meta.type)) return true;
+  if (meta?.label && BOT_LABEL_RE.test(meta.label)) return true;
   return false;
 }
 
@@ -324,7 +335,7 @@ export class StockForensicsService {
   private readonly baseClient: CoinGeckoClient | null;
   private readonly stockClient: CoinGeckoStocksClient | null;
   private readonly rwaListCache = new TtlCache<RwaAssetSummary[]>(10 * 60_000);
-  private readonly evalCache = new TtlCache<StockEvaluation>(60_000);
+  private readonly evalCache = new TtlCache<StockEvaluation>(5 * 60_000);
   private readonly pnlCache = new TtlCache<WalletPnlSummary>(15 * 60_000);
   private readonly pnlDetailedCache = new TtlCache<{ summary: WalletPnlSummary; tokenStats: WalletPnlTokenStat[] }>(15 * 60_000);
   private readonly walletBalancesCache = new TtlCache<Array<{ network: string; tokenAddress: string; symbol: string; name: string; valueUsd: number }>>(2 * 60_000);
@@ -381,13 +392,22 @@ export class StockForensicsService {
   async getRwaStockQuotedPools(): Promise<StockQuotedPool[]> {
     if (!this.stockClient) return CURATED_QUOTED_POOLS;
     return this.quotedPoolsCache.getOrSet("rwa_stock_quoted", async () => {
-      try {
-        const live = await this.stockClient!.getRwaStockQuotedPools(100);
-        return live.length > 0 ? live : CURATED_QUOTED_POOLS;
-      } catch {
-        return CURATED_QUOTED_POOLS;
-      }
+      return await this.stockClient!.getRwaStockQuotedPools(100);
     });
+  }
+
+  /**
+   * Background cache pre-warmer for top flagship tickers so first-load latency stays sub-second.
+   */
+  async warmTopTickersCache(
+    tickers = ["NVDA", "TSLA", "SPY", "QQQ", "AAPL", "MSTR", "COIN", "SPCX"]
+  ): Promise<void> {
+    if (!this.isLiveConfigured) return;
+    await this.listRwaStocks().catch(() => []);
+    await this.getRwaStockQuotedPools().catch(() => []);
+    for (const ticker of tickers) {
+      await this.evaluateStock(ticker).catch(() => null);
+    }
   }
 
   async evaluateStock(rwaIdOrSymbol: string): Promise<StockEvaluation> {
@@ -479,8 +499,15 @@ export class StockForensicsService {
           base: formatTickerSymbol(t.base, wrapperMintMap),
           target: formatTickerSymbol(t.target, wrapperMintMap),
         }));
-      const referenceCloseUsd =
-        findLastRegularClosePrice(priceSeries) ?? canonicalRwaPriceUsd;
+      const derived24hRef =
+        matched?.currentPriceUsd &&
+        matched.currentPriceUsd > 0 &&
+        typeof matched.priceChange24hPct === "number" &&
+        Number.isFinite(matched.priceChange24hPct) &&
+        matched.priceChange24hPct !== 0
+          ? matched.currentPriceUsd / (1 + matched.priceChange24hPct / 100)
+          : null;
+      const referenceCloseUsd = findLastRegularClosePrice(priceSeries) ?? derived24hRef;
 
       const bundles: WrapperAnalysisBundle[] = [];
       for (const wrapper of wrappers) {
@@ -498,6 +525,10 @@ export class StockForensicsService {
         const bestLivePool = selectBestLivePool(pools, refAnchor);
         if (bestLivePool && bestLivePool.priceUsd > 0) {
           wrapper.priceUsd = bestLivePool.priceUsd;
+        }
+        const poolVol24h = pools.reduce((acc, p) => acc + (p.volume24hUsd || 0), 0);
+        if (poolVol24h > wrapper.volume24hUsd) {
+          wrapper.volume24hUsd = Math.round(poolVol24h);
         }
 
         const [holdersRes, tradersRes, tradesRes] = await Promise.all([
@@ -563,7 +594,7 @@ export class StockForensicsService {
         .filter((t) => Boolean(t.address))
         .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd);
       for (const t of topTradersSorted) {
-        if (isExcludedInfraWallet(t.address, t.realizedPnlUsd)) continue;
+        if (isExcludedInfraWallet(t.address, t.realizedPnlUsd, { label: t.label, type: t.type })) continue;
         if (candidateWallets.size >= MAX_WALLET_PNL_LOOKUPS_PER_TICKER) break;
         candidateWallets.add(t.address);
       }
@@ -575,7 +606,7 @@ export class StockForensicsService {
           const pnl = await this.pnlCache.getOrSet(`pnl:${addr}`, () =>
             this.stockClient!.getWalletPnl(addr)
           );
-          if (!isExcludedInfraWallet(addr, pnl.totalRealizedPnlUsd)) {
+          if (!isExcludedInfraWallet(addr, pnl.totalRealizedPnlUsd, { totalTokensTraded: pnl.totalTokensTraded })) {
             walletPnlMap.set(addr, pnl);
           }
         } catch (err) {
