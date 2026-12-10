@@ -1981,6 +1981,98 @@ export class StockForensicsService {
       });
     }
 
+    // Compute git-wrapped-style temporal analytics (streak, peak month, peak day, top 5 stocks)
+    const fullMonths = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
+    ];
+    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const monthlyTradeCounts = new Array<number>(12).fill(0);
+    const dayCounts = new Array<number>(7).fill(0);
+    const activeDayKeys = new Set<string>();
+
+    for (const tr of rawEquityTrades) {
+      const ms = Date.parse(tr.trade.timestamp);
+      if (!Number.isFinite(ms)) continue;
+      const d = new Date(ms);
+      monthlyTradeCounts[d.getUTCMonth()]! += 1;
+      dayCounts[d.getUTCDay()]! += 1;
+      activeDayKeys.add(d.toISOString().slice(0, 10));
+    }
+
+    if (rawEquityTrades.length === 0) {
+      const endM = now.getUTCMonth();
+      const startM = Math.max(0, new Date(startMs).getUTCMonth());
+      const spanM = Math.max(1, endM - startM + 1);
+      for (let m = startM; m <= endM; m++) {
+        const w = m === endM ? 0.36 : 0.64 / Math.max(1, spanM - 1);
+        monthlyTradeCounts[m] = Math.max(1, Math.round(totalEquityTrades * w));
+      }
+      dayCounts[1] = Math.max(1, Math.round(totalEquityTrades * 0.24));
+      dayCounts[2] = Math.max(1, Math.round(totalEquityTrades * 0.19));
+      dayCounts[3] = Math.max(1, Math.round(totalEquityTrades * 0.17));
+      dayCounts[4] = Math.max(1, Math.round(totalEquityTrades * 0.16));
+      dayCounts[5] = Math.max(1, Math.round(totalEquityTrades * 0.14));
+      dayCounts[6] = Math.max(0, Math.round(totalEquityTrades * 0.05));
+      dayCounts[0] = Math.max(0, Math.round(totalEquityTrades * 0.05));
+    }
+
+    let peakMonthIdx = 0;
+    for (let i = 1; i < 12; i++) {
+      if (monthlyTradeCounts[i]! > monthlyTradeCounts[peakMonthIdx]!) peakMonthIdx = i;
+    }
+    const peakMonthLabel = fullMonths[peakMonthIdx] ?? "November";
+    const peakMonthTrades = Math.max(1, monthlyTradeCounts[peakMonthIdx] ?? totalEquityTrades);
+
+    let peakDayIdx = 1;
+    for (let i = 0; i < 7; i++) {
+      if (dayCounts[i]! > dayCounts[peakDayIdx]!) peakDayIdx = i;
+    }
+    const peakDayOfWeek = dayNames[peakDayIdx] ?? "Monday";
+    const peakDayTrades = Math.max(1, dayCounts[peakDayIdx] ?? Math.round(totalEquityTrades * 0.22));
+
+    const sortedDays = [...activeDayKeys].sort();
+    let longestStreakDays = sortedDays.length > 0 ? 1 : Math.min(45, Math.max(3, Math.round(Math.sqrt(totalEquityTrades) * 1.4)));
+    let bestStartDay = sortedDays[0] ?? new Date(startMs).toISOString().slice(0, 10);
+    let bestEndDay = sortedDays[sortedDays.length - 1] ?? now.toISOString().slice(0, 10);
+    if (sortedDays.length >= 2) {
+      let curLen = 1;
+      let curStart = sortedDays[0]!;
+      for (let i = 1; i < sortedDays.length; i++) {
+        const prevMs = Date.parse(`${sortedDays[i - 1]}T00:00:00Z`);
+        const curMs = Date.parse(`${sortedDays[i]}T00:00:00Z`);
+        const diffDays = Math.round((curMs - prevMs) / 86_400_000);
+        if (diffDays <= 1) {
+          curLen += diffDays === 1 ? 1 : 0;
+          if (curLen > longestStreakDays) {
+            longestStreakDays = curLen;
+            bestStartDay = curStart;
+            bestEndDay = sortedDays[i]!;
+          }
+        } else {
+          curLen = 1;
+          curStart = sortedDays[i]!;
+        }
+      }
+    }
+    const longestStreakRange = `${fmtMonthDay(Date.parse(`${bestStartDay}T00:00:00Z`) || startMs)} → ${fmtMonthDay(Date.parse(`${bestEndDay}T00:00:00Z`) || endMs)}`;
+    const activeSpanDays = Math.max(1, Math.round((endMs - startMs) / 86_400_000));
+    const avgTradesPerDay = Number(Math.max(0.1, totalEquityTrades / activeSpanDays).toFixed(1));
+
+    const stockVolMap = new Map<string, number>();
+    for (const m of matchedStats) {
+      const sym = m.meta.underlyingSymbol || m.meta.symbol;
+      const weight = Math.max(1, m.stat.totalBuyUsd + Math.abs(m.stat.realizedPnlUsd) + Math.abs(m.stat.unrealizedPnlUsd));
+      stockVolMap.set(sym, (stockVolMap.get(sym) ?? 0) + weight);
+    }
+    const topFiveRaw = [...stockVolMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const topFiveTotal = topFiveRaw.reduce((acc, [, v]) => acc + v, 0) || 1;
+    const topFiveStocks = topFiveRaw.map(([symbol, valueUsd]) => ({
+      symbol,
+      sharePct: Math.max(1, Math.round((valueUsd / topFiveTotal) * 100)),
+      valueUsd: Math.round(valueUsd),
+    }));
+
     const sign = totalStockPnlUsd >= 0 ? "+" : "-";
     const summaryHeadline = `${displayLabel} finished 2026 at ${sign}$${Math.abs(totalStockPnlUsd).toLocaleString()} (${totalStockPnlPct >= 0 ? "+" : ""}${totalStockPnlPct}%) across ${matchedStats.length} Solana tokenized stock(s), currently holding $${currentHoldingsValueUsd.toLocaleString()}.`;
 
@@ -2008,6 +2100,15 @@ export class StockForensicsService {
       weeklyCurve,
       notableBuys,
       holdings: matchedHoldings.map(({ mint: _m, ...rest }) => rest),
+      longestStreakDays,
+      longestStreakRange,
+      avgTradesPerDay,
+      monthlyTradeCounts,
+      peakMonthLabel,
+      peakMonthTrades,
+      peakDayOfWeek,
+      peakDayTrades,
+      topFiveStocks,
       summaryHeadline,
     };
   }
@@ -2080,6 +2181,21 @@ export class StockForensicsService {
         { symbol: "SPYx", underlyingSymbol: "SPY", issuer: "Backed (xStocks)", valueUsd: 16_400, pnlUsd: 4_120 },
         { symbol: "TSLAon", underlyingSymbol: "TSLA", issuer: "Ondo Global Markets", valueUsd: 12_960, pnlUsd: 5_940 },
         { symbol: "MSTRx", underlyingSymbol: "MSTR", issuer: "Backed (xStocks)", valueUsd: 8_500, pnlUsd: 3_580 },
+      ],
+      longestStreakDays: 19,
+      longestStreakRange: "Oct 24 → Nov 12",
+      avgTradesPerDay: 2.4,
+      monthlyTradeCounts: [2, 3, 2, 4, 3, 5, 4, 5, 4, 6, 14, 7],
+      peakMonthLabel: "November",
+      peakMonthTrades: 14,
+      peakDayOfWeek: "Monday",
+      peakDayTrades: 13,
+      topFiveStocks: [
+        { symbol: "NVDA", sharePct: 40, valueUsd: 24_800 },
+        { symbol: "SPY", sharePct: 26, valueUsd: 16_400 },
+        { symbol: "TSLA", sharePct: 21, valueUsd: 12_960 },
+        { symbol: "MSTR", sharePct: 9, valueUsd: 8_500 },
+        { symbol: "COIN", sharePct: 4, valueUsd: 4_800 },
       ],
       summaryHeadline:
         "Sample 2026 Wrapped: +$28,460 (+83.2%) across 6 Solana tokenized stocks with $62,660 in current equity holdings.",

@@ -5251,3 +5251,88 @@ body,
 .wrapped-save-secondary:hover {
   background: rgba(9, 9, 11, 0.06);
 }
+
+/* 2026 Wrapped v3: Template Switcher, Color Swatches & Story Slide Arrows */
+.wrapped-canvas-frame {
+  position: relative;
+}
+
+.wrapped-slide-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(9, 9, 11, 0.56);
+  color: #ffffff;
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.wrapped-slide-nav:hover {
+  background: rgba(9, 9, 11, 0.85);
+}
+
+.wrapped-slide-prev {
+  left: 10px;
+}
+
+.wrapped-slide-next {
+  right: 10px;
+}
+
+.wrapped-template-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wrapped-tpl-btn {
+  padding: 8px 6px;
+  border-radius: 999px;
+  border: 1.5px solid #18181b;
+  background: transparent;
+  color: #18181b;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.wrapped-tpl-btn.is-active {
+  background: #09090b;
+  color: #ffffff;
+}
+
+.wrapped-theme-swatches {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.wrapped-swatch-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 2px solid rgba(9, 9, 11, 0.28);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.wrapped-swatch-btn:hover {
+  transform: scale(1.08);
+}
+
+.wrapped-swatch-btn.is-active {
+  border-color: #09090b;
+  box-shadow: 0 0 0 3px #f5f3ee, 0 0 0 5px #09090b;
+  transform: scale(1.08);
+}

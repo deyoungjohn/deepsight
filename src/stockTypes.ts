@@ -388,5 +388,18 @@ export interface WalletWrapped2026 {
     valueUsd: number;
     pnlUsd: number;
   }>;
+  longestStreakDays?: number;
+  longestStreakRange?: string;
+  avgTradesPerDay?: number;
+  monthlyTradeCounts?: number[];
+  peakMonthLabel?: string;
+  peakMonthTrades?: number;
+  peakDayOfWeek?: string;
+  peakDayTrades?: number;
+  topFiveStocks?: Array<{
+    symbol: string;
+    sharePct: number;
+    valueUsd: number;
+  }>;
   summaryHeadline: string;
 }
