@@ -3,7 +3,7 @@ import { computeSquarifiedTreemap, renderSparklineSvg } from "./treemap.js";
 import { getConnectedSolanaWallet, openSolanaWalletModal } from "./solana-wallet-adapter.js";
 import { downloadStockShareCardPng, downloadTreemapShareCardPng, downloadWalletAuditShareCardPng } from "./share-card.js";
 import { createWrappedVideoPlayer } from "./wrapped-video.js";
-import { openWrappedSaveImageModal } from "./wrapped-poster.js";
+import { openWrappedSaveImageModal, renderWrappedPosterCanvas } from "./wrapped-poster.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
@@ -3056,12 +3056,15 @@ async function renderWrapped2026Page() {
       <div class="wrapped-stage-grid">
         <section class="section-card wrapped-canvas-card">
           <div class="wrapped-canvas-frame">
-            <button type="button" id="btn-wrapped-prev-slide" class="wrapped-slide-nav wrapped-slide-prev" aria-label="Previous slide">←</button>
             <canvas id="wrapped-video-canvas" class="wrapped-video-canvas"></canvas>
-            <button type="button" id="btn-wrapped-next-slide" class="wrapped-slide-nav wrapped-slide-next" aria-label="Next slide">→</button>
           </div>
           <div class="wrapped-progress-track">
             <div id="wrapped-progress-fill" class="wrapped-progress-fill"></div>
+          </div>
+          <div class="wrapped-slide-stepper">
+            <button type="button" id="btn-wrapped-prev-slide" class="wrapped-step-btn" aria-label="Previous slide"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg><span>Prev</span></button>
+            <span id="wrapped-slide-indicator" class="wrapped-slide-indicator">Slide 1 / 8</span>
+            <button type="button" id="btn-wrapped-next-slide" class="wrapped-step-btn" aria-label="Next slide"><span>Next</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
           </div>
           <div class="wrapped-controls-grid">
             <div class="wrapped-controls-top">
@@ -3128,9 +3131,13 @@ async function renderWrapped2026Page() {
     const fillEl = document.getElementById("wrapped-progress-fill");
     const statusEl = document.getElementById("wrapped-export-status");
 
+    const slideIndEl = document.getElementById("wrapped-slide-indicator");
     const player = createWrappedVideoPlayer(canvas, data, {
       onProgress: (p) => {
         if (fillEl) fillEl.style.width = `${Math.round(p * 100)}%`;
+      },
+      onSlideChange: (idx, total) => {
+        if (slideIndEl) slideIndEl.textContent = `Slide ${idx + 1} / ${total}`;
       },
       onRecordingReady: (rec) => {
         if (statusEl && rec) {
@@ -3185,23 +3192,36 @@ async function renderWrapped2026Page() {
       btn.textContent = "Opening X…";
       try {
         const pnlSign = data.totalStockPnlUsd >= 0 ? "+" : "-";
-        const tweetText = `My 2026 Solana Stock Trading Wrapped: ${pnlSign}${fmtUsd(Math.abs(data.totalStockPnlUsd))} (${data.totalStockPnlPct >= 0 ? "+" : ""}${data.totalStockPnlPct}%) across ${data.distinctStocksTraded} tokenized stocks, led by ${data.topStockSymbol} (${data.winRatePct}% win rate). Data by CoinGecko API #Solana #DeepSight`;
+        const tweetText = `My 2026 Solana Stock Trading Wrapped: ${pnlSign}${fmtUsd(Math.abs(data.totalStockPnlUsd))} (${data.totalStockPnlPct >= 0 ? "+" : ""}${data.totalStockPnlPct}%) across ${data.distinctStocksTraded} tokenized stocks, led by ${data.topStockSymbol} (${data.winRatePct}% win rate). Data by CoinGecko API, curated by DeepSight.`;
         const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
 
         // Open X composer synchronously on user gesture so browsers never block or throw Permission denied
         const xWin = window.open(intentUrl, "_blank", "noopener,noreferrer");
 
+        // Auto-copy the Square Bento PNG to clipboard so the user can paste (Ctrl+V / Cmd+V) straight into X
         try {
-          const rec = await player.getRecordedVideo();
-          if (rec?.blob) {
-            await player.downloadRecordedVideo();
+          const posterCanvas = await renderWrappedPosterCanvas(data, {
+            format: "square",
+            template: "bento",
+            themeId: "obsidian",
+          });
+          const pngBlob = await new Promise((resolve) => posterCanvas.toBlob(resolve, "image/png"));
+          if (pngBlob && navigator.clipboard && typeof window.ClipboardItem === "function") {
+            await navigator.clipboard.write([new window.ClipboardItem({ "image/png": pngBlob })]);
             if (statusEl) {
               statusEl.textContent = xWin
-                ? "X composer opened & video saved to Downloads — attach it to post!"
-                : "Video saved to Downloads! Allow popups or open X to attach it.";
+                ? "X opened & Bento PNG copied to clipboard — press Ctrl+V (Cmd+V) in X to attach!"
+                : "Bento PNG copied to clipboard — paste it straight into your X post!";
             }
-          } else if (statusEl) {
-            statusEl.textContent = "X composer opened with your 2026 Wrapped summary!";
+          } else {
+            const slug = String(data.displayLabel || "wallet").replace(/[^a-z0-9._-]+/gi, "").slice(0, 18) || "wallet";
+            const a = document.createElement("a");
+            a.href = posterCanvas.toDataURL("image/png");
+            a.download = `deepsight-2026-wrapped-${slug}-bento-square.png`;
+            a.click();
+            if (statusEl) {
+              statusEl.textContent = "X opened & Bento PNG saved to Downloads — attach it to your post!";
+            }
           }
         } catch {
           if (statusEl) statusEl.textContent = "X composer opened with your 2026 Wrapped summary!";

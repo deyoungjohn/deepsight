@@ -100,5 +100,8 @@ test("Wrapped v3 backend analytics and 4x5 poster templates are wired", async ()
     assert.ok(posterJs.includes(`id: "${tpl}"`), `Poster studio must include ${tpl} template`);
   }
   const videoJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-video.js"), "utf8");
-  assert.ok(videoJs.includes("These five spoke back.") && videoJs.includes("Consistency is key."), "Wrapped video must include kinetic storytelling copy");
+  assert.ok(videoJs.includes("Your top 5 convictions.") && videoJs.includes("Consistency is key."), "Wrapped video must include sharp kinetic storytelling copy");
+  assert.ok(videoJs.includes("drawSlide5InvestingJourney") && videoJs.includes("10500"), "Wrapped video must restore full 10.5s investing journey as Frame 6");
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes("Data by CoinGecko API, curated by DeepSight.") && !appJs.includes("#Solana #DeepSight"), "Share to X copy must omit hashtags and credit CoinGecko API + DeepSight");
 });
