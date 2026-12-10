@@ -3,6 +3,7 @@ import { computeSquarifiedTreemap, renderSparklineSvg } from "./treemap.js";
 import { getConnectedSolanaWallet, openSolanaWalletModal } from "./solana-wallet-adapter.js";
 import { downloadStockShareCardPng, downloadTreemapShareCardPng, downloadWalletAuditShareCardPng } from "./share-card.js";
 import { createWrappedVideoPlayer } from "./wrapped-video.js";
+import { openWrappedSaveImageModal } from "./wrapped-poster.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import {
@@ -1261,11 +1262,9 @@ async function renderBasisHeatmapPage() {
     <section class="section-card treemap-section-card">
       <div class="treemap-topbar">
         <div class="treemap-tiers" id="treemap-tier-bar" role="tablist" aria-label="Heatmap rank tiers">
-          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top20" ? "active" : ""}" data-tm-tier="top20"><span class="tm-dot"></span>Top 20</button>
-          <span class="tm-tier-sep">›</span>
-          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top21_50" ? "active" : ""}" data-tm-tier="top21_50"><span class="tm-dot"></span>Top 21–50</button>
-          <span class="tm-tier-sep">›</span>
-          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–${Math.max(51, allEquities.length)}</button>
+          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top20" || allEquities.length <= 20 ? "active" : ""}" data-tm-tier="top20"><span class="tm-dot"></span>${allEquities.length <= 20 ? `Top ${allEquities.length}` : "Top 20"}</button>
+          ${allEquities.length > 20 ? `<span class="tm-tier-sep">›</span><button type="button" class="tm-tier-btn ${appState.treemapTier === "top21_50" ? "active" : ""}" data-tm-tier="top21_50"><span class="tm-dot"></span>Top 21–${Math.min(50, allEquities.length)}</button>` : ""}
+          ${allEquities.length > 50 ? `<span class="tm-tier-sep">›</span><button type="button" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–${allEquities.length}</button>` : ""}
         </div>
         <div class="treemap-controls-right">
           <div class="treemap-search-slot">
@@ -1360,8 +1359,8 @@ async function renderBasisHeatmapPage() {
         `${it.symbol} ${it.name} ${it.rwaId}`.toLowerCase().includes(q)
       );
     }
-    if (appState.treemapTier === "top21_50") return ranked.slice(20, 50);
-    if (appState.treemapTier === "top51_100") return ranked.slice(50, Math.max(100, ranked.length));
+    if (appState.treemapTier === "top21_50" && ranked.length > 20) return ranked.slice(20, 50);
+    if (appState.treemapTier === "top51_100" && ranked.length > 50) return ranked.slice(50, Math.max(100, ranked.length));
     return ranked.slice(0, 20);
   };
 
@@ -3062,12 +3061,16 @@ async function renderWrapped2026Page() {
           <div class="wrapped-progress-track">
             <div id="wrapped-progress-fill" class="wrapped-progress-fill"></div>
           </div>
-          <div class="wrapped-controls-row">
-            <button type="button" id="btn-wrapped-replay" class="btn-secondary">↺ Replay</button>
-            <button type="button" id="btn-wrapped-mute" class="btn-secondary" title="Toggle soundtrack">🔊 Sound</button>
-            <button type="button" id="btn-wrapped-download-video" class="btn-primary">⬇ Download Video</button>
-            <button type="button" id="btn-wrapped-share-x" class="btn-secondary">𝕏 Share to X</button>
-            <button type="button" id="btn-wrapped-download-png" class="btn-secondary">⬇ PNG</button>
+          <div class="wrapped-controls-grid">
+            <div class="wrapped-controls-top">
+              <button type="button" id="btn-wrapped-replay" class="btn-secondary">↺ Replay</button>
+              <button type="button" id="btn-wrapped-mute" class="btn-secondary" title="Toggle soundtrack">🔊 Sound</button>
+              <button type="button" id="btn-wrapped-download-png" class="btn-secondary" title="Save 2026 Wrapped Bento PNG"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>PNG</span></button>
+            </div>
+            <div class="wrapped-controls-bottom">
+              <button type="button" id="btn-wrapped-download-video" class="btn-primary"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Download Video</span></button>
+              <button type="button" id="btn-wrapped-share-x" class="btn-secondary">𝕏 Share to X</button>
+            </div>
           </div>
           <div id="wrapped-export-status" class="muted" style="font-size:0.78rem;text-align:center;min-height:18px;">
             Recording automatically during first playback… · Data by CoinGecko API
@@ -3136,57 +3139,56 @@ async function renderWrapped2026Page() {
     });
 
     document.getElementById("btn-wrapped-download-png")?.addEventListener("click", () => {
-      player.downloadFinalPng();
+      openWrappedSaveImageModal(data);
     });
 
     document.getElementById("btn-wrapped-download-video")?.addEventListener("click", async (evBtn) => {
       const btn = evBtn.currentTarget;
       btn.disabled = true;
-      const prev = btn.textContent;
+      const prevHtml = btn.innerHTML;
       btn.textContent = "Saving…";
       try {
         const rec = await player.downloadRecordedVideo();
         if (statusEl) statusEl.textContent = `Saved ${rec.filename} instantly (no re-render)!`;
       } catch (err) {
-        if (statusEl) statusEl.textContent = err.message;
+        if (statusEl) statusEl.textContent = err?.message || "Could not save video.";
       } finally {
         btn.disabled = false;
-        btn.textContent = prev;
+        btn.innerHTML = prevHtml;
       }
     });
 
     document.getElementById("btn-wrapped-share-x")?.addEventListener("click", async (evBtn) => {
       const btn = evBtn.currentTarget;
       btn.disabled = true;
-      const prev = btn.textContent;
-      btn.textContent = "Preparing X…";
+      const prevHtml = btn.innerHTML;
+      btn.textContent = "Opening X…";
       try {
         const pnlSign = data.totalStockPnlUsd >= 0 ? "+" : "-";
         const tweetText = `My 2026 Solana Stock Trading Wrapped: ${pnlSign}${fmtUsd(Math.abs(data.totalStockPnlUsd))} (${data.totalStockPnlPct >= 0 ? "+" : ""}${data.totalStockPnlPct}%) across ${data.distinctStocksTraded} tokenized stocks, led by ${data.topStockSymbol} (${data.winRatePct}% win rate). Data by CoinGecko API #Solana #DeepSight`;
-        const rec = await player.getRecordedVideo();
-
-        if (rec?.blob && typeof navigator.share === "function" && typeof File !== "undefined") {
-          const videoFile = new File([rec.blob], rec.filename, { type: rec.mimeType });
-          if (navigator.canShare?.({ files: [videoFile] })) {
-            await navigator.share({ title: "2026 Solana Stock Trading Wrapped", text: tweetText, files: [videoFile] });
-            if (statusEl) statusEl.textContent = "Shared video via system share sheet!";
-            return;
-          }
-        }
-
-        if (rec?.blob) {
-          await player.downloadRecordedVideo();
-        }
         const intentUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
-        window.open(intentUrl, "_blank", "noopener,noreferrer");
-        if (statusEl) {
-          statusEl.textContent = "Video saved to Downloads & X composer opened — attach the downloaded video to post!";
+
+        // Open X composer synchronously on user gesture so browsers never block or throw Permission denied
+        const xWin = window.open(intentUrl, "_blank", "noopener,noreferrer");
+
+        try {
+          const rec = await player.getRecordedVideo();
+          if (rec?.blob) {
+            await player.downloadRecordedVideo();
+            if (statusEl) {
+              statusEl.textContent = xWin
+                ? "X composer opened & video saved to Downloads — attach it to post!"
+                : "Video saved to Downloads! Allow popups or open X to attach it.";
+            }
+          } else if (statusEl) {
+            statusEl.textContent = "X composer opened with your 2026 Wrapped summary!";
+          }
+        } catch {
+          if (statusEl) statusEl.textContent = "X composer opened with your 2026 Wrapped summary!";
         }
-      } catch (err) {
-        if (statusEl) statusEl.textContent = err.message;
       } finally {
         btn.disabled = false;
-        btn.textContent = prev;
+        btn.innerHTML = prevHtml;
       }
     });
   };

@@ -359,34 +359,52 @@ export class StockForensicsService {
   }
 
   private getCuratedMarkets(): RwaAssetSummary[] {
-    return CURATED_SOLANA_EQUITIES.map((s) => ({
-      rwaId: s.rwaId,
-      symbol: s.symbol,
-      name: s.name,
-      assetClass: "stock",
-      currentPriceUsd: s.wrappers[0]?.priceUsd ?? s.referenceCloseUsd,
-      marketCapUsd: s.marketCapUsd,
-      volume24hUsd: s.volume24hUsd,
-      priceChange24hPct: s.change24hPct,
-    }));
+    return CURATED_SOLANA_EQUITIES.map((s, idx) => {
+      const endPrice = s.wrappers[0]?.priceUsd ?? s.referenceCloseUsd;
+      const pct = s.change24hPct ?? 0;
+      const startPrice = endPrice / (1 + (pct * 1.4) / 100);
+      const sparkline7d: number[] = [];
+      for (let i = 0; i < 14; i++) {
+        const t = i / 13;
+        const wave = Math.sin((i + idx * 1.7) * 0.95) * 0.008 * endPrice;
+        const pt = startPrice + (endPrice - startPrice) * t + (i === 13 ? 0 : wave);
+        sparkline7d.push(Number(Math.max(0.01, pt).toFixed(2)));
+      }
+      return {
+        rwaId: s.rwaId,
+        symbol: s.symbol,
+        name: s.name,
+        assetClass: "stock",
+        currentPriceUsd: endPrice,
+        marketCapUsd: s.marketCapUsd,
+        volume24hUsd: s.volume24hUsd,
+        priceChange24hPct: s.change24hPct,
+        sparkline7d,
+      };
+    });
   }
 
   async listRwaStocks(): Promise<RwaAssetSummary[]> {
     if (!this.stockClient) return this.getCuratedMarkets();
-    return this.rwaListCache.getOrSet("rwa_markets", async () => {
-      try {
-        const all = await this.stockClient!.getRwaMarkets(100, 1);
-        const filtered = all.filter(
-          (r) =>
-            !r.assetClass.includes("treasury") &&
-            !r.assetClass.includes("bond") &&
-            !r.assetClass.includes("commodity")
-        );
-        return filtered.length > 0 ? filtered : this.getCuratedMarkets();
-      } catch {
-        return this.getCuratedMarkets();
+    const cached = this.rwaListCache.get("rwa_markets");
+    if (cached && cached.length > 0) return cached;
+    try {
+      const all = await this.stockClient.getRwaMarkets(100, 1);
+      const filtered = all.filter(
+        (r) =>
+          !r.assetClass.includes("treasury") &&
+          !r.assetClass.includes("bond") &&
+          !r.assetClass.includes("commodity")
+      );
+      if (filtered.length > 0) {
+        this.rwaListCache.set("rwa_markets", filtered);
+        return filtered;
       }
-    });
+      return this.getCuratedMarkets();
+    } catch {
+      // Do NOT cache the curated fallback inside rwaListCache so the next request retries live CoinGecko data
+      return this.getCuratedMarkets();
+    }
   }
 
   async getRwaStockQuotedPools(): Promise<StockQuotedPool[]> {
