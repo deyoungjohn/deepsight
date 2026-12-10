@@ -1148,6 +1148,22 @@ input {
   display: inline-block;
 }
 
+.legend-line {
+  width: 18px;
+  height: 0;
+  display: inline-block;
+  border-top: 2px solid var(--transfer-edge, #38bdf8);
+  flex-shrink: 0;
+}
+
+.legend-line.is-arb {
+  border-top: 2px dashed var(--shadow-accent, #a78bfa);
+}
+
+.legend-line.is-wash {
+  border-top: 2px dashed var(--danger, #f87171);
+}
+
 .empty-lens-cta {
   position: absolute;
   top: 14px;

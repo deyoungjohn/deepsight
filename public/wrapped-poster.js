@@ -363,12 +363,19 @@ function drawBentoTemplate(ctx, data, owlImg, cardX, cardY, cardW, cardH, theme)
   const av = 82 * s;
   drawOwlBadge(ctx, owlImg, innerX, y, av, 20 * s);
   const tx = innerX + av + 16 * s;
+  const maxTitleW = innerX + innerW - tx;
   ctx.save();
   ctx.fillStyle = theme.cardText;
-  ctx.font = `900 ${48 * s}px ${FONT_SANS}`;
+  const titleText = "2026 Stocks Wrapped";
+  let titleSize = 36 * s;
+  ctx.font = `900 ${titleSize}px ${FONT_SANS}`;
+  while (ctx.measureText(titleText).width > maxTitleW && titleSize > 18 * s) {
+    titleSize -= 1.5 * s;
+    ctx.font = `900 ${titleSize}px ${FONT_SANS}`;
+  }
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText("My 2026", tx, y + 2 * s);
+  ctx.fillText(titleText, tx, y + Math.max(4 * s, (46 * s - titleSize) * 0.5));
 
   const handle = String(data.displayLabel || "Solana Wallet");
   ctx.font = `600 ${15 * s}px ${FONT_MONO}`;

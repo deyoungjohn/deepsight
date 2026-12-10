@@ -1676,7 +1676,7 @@ async function renderStockDetailPage(ticker) {
         <div class="canvas-header-bar">
           <div class="canvas-header-meta">
             <strong id="stock-lens-title">Lens 1 · Ticker → Wrapper → Smart-Money Graph</strong>
-            <span id="stock-lens-desc">Green = stock wrappers · Amber = profitable Solana whales ($25K+ PnL) · Click to toggle.</span>
+            <span id="stock-lens-desc">Green bubbles = stock wrappers · Amber dashed bubbles = profitable Solana whales ($25K+ PnL) · Solid cyan line = primary wrapper trading link · Dashed purple line = cross-issuer arb across multiple wrappers.</span>
           </div>
           <div class="canvas-actions">
             <button type="button" id="btn-reset" class="pill-btn">Fit View</button>
@@ -1688,7 +1688,9 @@ async function renderStockDetailPage(ticker) {
           <div class="canvas-legend" id="exp-legend">
             <span><i class="dot" style="background:var(--positive)"></i> Wrapper Pool</span>
             <span><i class="dot" style="border:2px dashed var(--accent)"></i> Smart Money</span>
-            <span><i class="dot" style="background:var(--shadow-accent)"></i> Cross-Issuer Arb</span>
+            <span><i class="legend-line"></i> Active Wrapper Flow</span>
+            <span><i class="legend-line is-arb"></i> Cross-Issuer Arb Link</span>
+            <span><i class="legend-line is-wash"></i> Flagged Wash Loop</span>
           </div>
           <div id="hover-tooltip" class="tooltip hidden"></div>
         </div>
@@ -1787,14 +1789,15 @@ async function renderStockDetailPage(ticker) {
           rows: slice.map((t) => {
             const badgeCls = t.isAnomaly ? "chip-danger" : t.isStale ? "chip-amber" : "chip-positive";
             const badgeTxt = t.isAnomaly ? "Anomaly" : t.isStale ? "Stale" : "Live";
-            const pairStr = [t.base, t.target]
-              .map((sym) => {
-                const v = String(sym || "").trim();
-                return /^0x[0-9a-f]{20,}$/i.test(v) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(v)
-                  ? `${v.slice(0, 6)}…${v.slice(-4)}`
-                  : v;
-              })
-              .join(" / ");
+            const cleanSide = (sym, isBase) => {
+              const v = String(sym || "").trim();
+              if (!v) return isBase ? ev.underlyingSymbol : "USD";
+              if (/^0x[0-9a-f]{20,}$/i.test(v) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(v)) {
+                return isBase ? ev.underlyingSymbol : "USD";
+              }
+              return v;
+            };
+            const pairStr = `${cleanSide(t.base, true)} / ${cleanSide(t.target, false)}`;
             return {
               cells: [
                 `<strong>${escapeHtml(t.market)}</strong>`,
@@ -1910,10 +1913,14 @@ async function renderStockDetailPage(ticker) {
 
   bindGlassTabs(rootEl, "stock-lens-tabs", (lens) => {
     ctrl.setLens(lens);
+    const washCount = Number(graph?.metrics?.washActorCount || 0);
+    const washDesc = washCount > 0
+      ? `Red dashed lines = ${washCount} flagged irregular/wash-arb loop(s) · Dim lines = normal baseline wrapper flow.`
+      : "No irregular or wash-arb loops flagged on this ticker · Dim lines show normal baseline wrapper flow.";
     const meta = {
-      ghost: ["Lens 1 · Ticker → Wrapper → Smart-Money Graph", "Green = stock wrappers · Amber = profitable Solana whales ($25K+ PnL) · Click to toggle."],
-      wash: ["Lens 2 · Arb & Anomaly X-Ray", "Highlights flagged irregular or wash-arb equity prints against organic institutional flow."],
-      lp: ["Lens 3 · Multi-DEX Pool Core", "Visualizes competing Solana liquidity venues around the canonical equity core."],
+      ghost: ["Lens 1 · Ticker → Wrapper → Smart-Money Graph", "Green bubbles = stock wrappers · Amber dashed bubbles = profitable Solana whales ($25K+ PnL) · Solid cyan line = primary wrapper trading link · Dashed purple line = cross-issuer arb across multiple wrappers."],
+      wash: ["Lens 2 · Arb & Anomaly X-Ray", washDesc],
+      lp: ["Lens 3 · Multi-DEX Pool Core", "Green bubbles = competing Solana wrapper pools · Solid cyan lines = primary active trading links into each liquidity pool."],
     };
     document.getElementById("stock-lens-title").textContent = meta[lens][0];
     document.getElementById("stock-lens-desc").textContent = meta[lens][1];

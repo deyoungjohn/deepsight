@@ -430,13 +430,15 @@ export class GraphCanvasController {
 
     // Edges
     for (const e of this.edges) {
-      const relevant =
+      const isPrimaryForLens =
         (this.lens === "ghost" && (e.edgeType === "transfer" || e.edgeType === "shadow_cabal")) ||
         (this.lens === "wash" && e.edgeType === "wash_loop") ||
         (this.lens === "lp" && e.edgeType === "transfer");
-      if (!relevant) continue;
+      const isWashBaseline =
+        this.lens === "wash" && (e.edgeType === "transfer" || e.edgeType === "shadow_cabal");
+      if (!isPrimaryForLens && !isWashBaseline) continue;
 
-      let alpha = 0.88;
+      let alpha = isWashBaseline ? 0.24 : 0.88;
       if (this.selectedClusterId) {
         alpha =
           e.src.clusterId === this.selectedClusterId && e.tgt.clusterId === this.selectedClusterId
@@ -550,9 +552,13 @@ export class GraphCanvasController {
         else if (node.clusterId && this.lens === "ghost") tag = node.clusterId;
         else if (node.supplyPct > 0) tag = `${node.supplyPct.toFixed(1)}%`;
 
-        const fontSize = Math.min(10, Math.max(8, Math.floor(node.r * 0.48)));
+        let fontSize = Math.min(10, Math.max(8, Math.floor(node.r * 0.48)));
         ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
-        if (ctx.measureText(tag).width <= node.r * 1.72) {
+        while (fontSize > 7 && ctx.measureText(tag).width > node.r * 1.78) {
+          fontSize -= 1;
+          ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+        }
+        if (ctx.measureText(tag).width <= node.r * 1.85) {
           ctx.fillStyle =
             node.nodeType === "ghost" && !isWashHit && !isLpHit ? pal.ghostLabel : pal.nodeDarkText;
           ctx.textAlign = "center";

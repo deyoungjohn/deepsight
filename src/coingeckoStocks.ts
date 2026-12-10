@@ -229,6 +229,8 @@ export class CoinGeckoStocksClient {
     market: string;
     base: string;
     target: string;
+    coinId?: string;
+    targetCoinId?: string;
     lastUsd: number;
     volumeUsd: number;
     isAnomaly: boolean;
@@ -240,6 +242,8 @@ export class CoinGeckoStocksClient {
       market: String(t?.market?.name ?? t?.market?.identifier ?? "unknown"),
       base: String(t?.base ?? ""),
       target: String(t?.target ?? ""),
+      coinId: t?.coin_id ? String(t.coin_id) : undefined,
+      targetCoinId: t?.target_coin_id ? String(t.target_coin_id) : undefined,
       lastUsd: toNum(t?.converted_last?.usd ?? t?.last),
       volumeUsd: toNum(t?.converted_volume?.usd ?? t?.volume),
       isAnomaly: Boolean(t?.is_anomaly),
