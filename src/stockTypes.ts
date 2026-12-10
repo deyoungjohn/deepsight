@@ -180,6 +180,111 @@ export interface WalletEquityHoldingAudit {
   totalPoolReserveUsd: number;
   depegSeverity: "NORMAL" | "ELEVATED" | "SEVERE";
   warning: string | null;
+  livePriceUsd?: number | null;
+  averageBuyPriceUsd?: number | null;
+  realizedPnlUsd?: number;
+  unrealizedPnlUsd?: number;
+  totalBuyCount?: number;
+  totalSellCount?: number;
+  primaryPoolReserveUsd?: number;
+  poolDepthSharePct?: number | null;
+  estimatedExitImpactBps?: number | null;
+}
+
+export interface WalletRotationSuggestion {
+  underlyingSymbol: string;
+  type: "cheaper_wrapper" | "duplicate_exposure";
+  fromSymbol: string;
+  fromIssuer: string;
+  toSymbol?: string;
+  toIssuer?: string;
+  positionValueUsd: number;
+  spreadSavingsBps: number;
+  estimatedSavingsUsd: number;
+  concentrationBeforePct?: number;
+  concentrationAfterPct?: number;
+  message: string;
+}
+
+export interface WalletRiskPillar {
+  id: string;
+  label: string;
+  score: number;
+  status: "GOOD" | "WATCH" | "RISK";
+  detail: string;
+}
+
+export interface WalletRiskScorecard {
+  grade: "A" | "B" | "C" | "D" | "F";
+  score: number;
+  hhi: number;
+  pillars: WalletRiskPillar[];
+  flags: string[];
+}
+
+export interface WalletSessionDnaBucket {
+  session: TradingSession;
+  tradeCount: number;
+  volumeUsd: number;
+  buyVolumeUsd: number;
+  sellVolumeUsd: number;
+  sharePct: number;
+}
+
+export interface WalletRecentEquitySwap {
+  timestamp: string;
+  session: TradingSession;
+  kind: "buy" | "sell";
+  symbol: string;
+  underlyingSymbol: string;
+  volumeUsd: number;
+  dex: string;
+  txHash: string;
+}
+
+export interface WalletAuditCoreStage {
+  attribution: "Data by CoinGecko API";
+  stage: "core";
+  generatedAt: string;
+  walletAddress: string;
+  resolvedDomain?: string | null;
+  walletPnl: WalletPnlSummary | null;
+  equityRealizedPnlUsd: number;
+  equityUnrealizedPnlUsd: number;
+  equityTotalPnlUsd: number;
+  totalEquityValueUsd: number;
+  matchedRwaUniverseCount: number;
+  detectedTickers: string[];
+  holdings: WalletEquityHoldingAudit[];
+  issuerConcentration: Array<{ issuer: string; sharePct: number; valueUsd: number }>;
+  summaryHeadline: string;
+}
+
+export interface WalletAuditRiskStage {
+  attribution: "Data by CoinGecko API";
+  stage: "risk";
+  generatedAt: string;
+  walletAddress: string;
+  enrichedHoldings: WalletEquityHoldingAudit[];
+  issuerConcentration: Array<{ issuer: string; sharePct: number; valueUsd: number }>;
+  riskScorecard: WalletRiskScorecard;
+  rotationSuggestions: WalletRotationSuggestion[];
+  activeWarningCount: number;
+}
+
+export interface WalletAuditActivityStage {
+  attribution: "Data by CoinGecko API";
+  stage: "activity";
+  generatedAt: string;
+  walletAddress: string;
+  totalEquityTrades: number;
+  totalEquityVolumeUsd: number;
+  buySharePct: number;
+  offHoursSharePct: number;
+  dominantSession: TradingSession | null;
+  sessions: WalletSessionDnaBucket[];
+  preferredDexes: Array<{ dex: string; tradeCount: number; volumeUsd: number; sharePct: number }>;
+  recentSwaps: WalletRecentEquitySwap[];
 }
 
 export interface WalletEquityAudit {

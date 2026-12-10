@@ -115,7 +115,7 @@ function isPublicBlinkPath(pathname: string): boolean {
 function isHeavyApiPath(pathname: string): boolean {
   return (
     pathname.startsWith("/api/graph/live/") ||
-    /^\/api\/stocks\/wallet\/[^/]+\/(?:wrapped|audit)$/i.test(pathname)
+    /^\/api\/stocks\/wallet\/[^/]+\/(?:wrapped|audit(?:\/risk)?)$/i.test(pathname)
   );
 }
 
@@ -383,6 +383,39 @@ export function createApiServer(
           demo: isDemo,
         });
         sendJson(res, 200, wrapped, req, { allowedOrigins });
+        return;
+      }
+
+      const walletAuditStageMatch = pathname.match(
+        /^\/api\/stocks\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44}|[A-Za-z0-9-]+\.(?:sol|sns))\/audit\/(core|risk|activity)$/i
+      );
+      if (walletAuditStageMatch) {
+        const rawTarget = walletAuditStageMatch[1]!;
+        const stage = walletAuditStageMatch[2]!.toLowerCase();
+        let resolvedAddress = rawTarget;
+        let resolvedDomain: string | null = null;
+        if (isSnsDomain(rawTarget)) {
+          const owner = await resolveSnsDomain(rawTarget);
+          if (!owner) {
+            sendJson(res, 404, { error: `Could not resolve SNS domain '${rawTarget}'.` }, req, { allowedOrigins });
+            return;
+          }
+          resolvedAddress = owner;
+          resolvedDomain = rawTarget.toLowerCase();
+        }
+        if (stage === "core") {
+          const core = await stockService.auditWalletCore(resolvedAddress, resolvedDomain);
+          sendJson(res, 200, core, req, { allowedOrigins });
+          return;
+        }
+        if (stage === "risk") {
+          const tickers = parseTickersParam(url.searchParams.get("tickers"));
+          const risk = await stockService.auditWalletRisk(resolvedAddress, tickers);
+          sendJson(res, 200, risk, req, { allowedOrigins });
+          return;
+        }
+        const activity = await stockService.auditWalletActivity(resolvedAddress);
+        sendJson(res, 200, activity, req, { allowedOrigins });
         return;
       }
 

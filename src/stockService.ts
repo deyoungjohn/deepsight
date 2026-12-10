@@ -16,10 +16,19 @@ import type {
   StockEvaluation,
   StockQuotedPool,
   StockWrapperToken,
+  TradingSession,
+  WalletAuditActivityStage,
+  WalletAuditCoreStage,
+  WalletAuditRiskStage,
   WalletEquityAudit,
   WalletEquityHoldingAudit,
   WalletPnlSummary,
   WalletPnlTokenStat,
+  WalletRecentEquitySwap,
+  WalletRiskPillar,
+  WalletRiskScorecard,
+  WalletRotationSuggestion,
+  WalletSessionDnaBucket,
   WalletWrapped2026,
   WrappedNotableBuy,
   WrappedWeeklyPoint,
@@ -317,6 +326,9 @@ export class StockForensicsService {
   private readonly rwaListCache = new TtlCache<RwaAssetSummary[]>(10 * 60_000);
   private readonly evalCache = new TtlCache<StockEvaluation>(60_000);
   private readonly pnlCache = new TtlCache<WalletPnlSummary>(15 * 60_000);
+  private readonly pnlDetailedCache = new TtlCache<{ summary: WalletPnlSummary; tokenStats: WalletPnlTokenStat[] }>(15 * 60_000);
+  private readonly walletBalancesCache = new TtlCache<Array<{ network: string; tokenAddress: string; symbol: string; name: string; valueUsd: number }>>(2 * 60_000);
+  private readonly walletTradesCache = new TtlCache<Array<{ timestamp: string; kind: "buy" | "sell"; fromTokenAddress: string; toTokenAddress: string; volumeUsd: number; priceToUsd: number; priceFromUsd: number; dex: string; txHash: string }>>(2 * 60_000);
   private readonly quotedPoolsCache = new TtlCache<StockQuotedPool[]>(2 * 60_000);
   private readonly reserveBaseline = new Map<string, number>();
 
@@ -665,7 +677,7 @@ export class StockForensicsService {
           valueUsd: 42_600,
           wrapperSpreadBps: nvda.lens3.parity.maxSpreadBps,
           offHoursDriftBps: nvda.lens3.parity.offHoursDriftBps,
-          totalPoolReserveUsd: nvda.lens3.totalSolanaReserveUsd,
+          totalPoolReserveUsd: nvda.lens3.totalSolanaReserveUsd || 9_450_000,
           depegSeverity: nvda.lens3.depegSeverity,
           warning: nvda.lens3.depegSeverity === "SEVERE" ? `Wrapper spread at ${nvda.lens3.parity.maxSpreadBps} bps.` : null,
         },
@@ -677,7 +689,7 @@ export class StockForensicsService {
           valueUsd: 28_400,
           wrapperSpreadBps: tsla.lens3.parity.maxSpreadBps,
           offHoursDriftBps: tsla.lens3.parity.offHoursDriftBps,
-          totalPoolReserveUsd: tsla.lens3.totalSolanaReserveUsd,
+          totalPoolReserveUsd: tsla.lens3.totalSolanaReserveUsd || 8_120_000,
           depegSeverity: tsla.lens3.depegSeverity,
           warning: tsla.lens3.depegSeverity === "SEVERE" ? `Wrapper spread/drift at ${Math.max(tsla.lens3.parity.maxSpreadBps, Math.abs(tsla.lens3.parity.offHoursDriftBps ?? 0))} bps.` : null,
         },
@@ -689,7 +701,7 @@ export class StockForensicsService {
           valueUsd: 19_000,
           wrapperSpreadBps: spy.lens3.parity.maxSpreadBps,
           offHoursDriftBps: spy.lens3.parity.offHoursDriftBps,
-          totalPoolReserveUsd: spy.lens3.totalSolanaReserveUsd,
+          totalPoolReserveUsd: spy.lens3.totalSolanaReserveUsd || 3_400_000,
           depegSeverity: spy.lens3.depegSeverity,
           warning: null,
         },
@@ -789,6 +801,820 @@ export class StockForensicsService {
       holdings,
       issuerConcentration,
       summaryHeadline,
+    };
+  }
+
+  private buildKnownWrapperMap(): Map<string, { underlyingSymbol: string; issuer: string; tokenSymbol: string; rwaId: string }> {
+    const byMint = new Map<string, { underlyingSymbol: string; issuer: string; tokenSymbol: string; rwaId: string }>();
+    for (const seed of CURATED_SOLANA_EQUITIES) {
+      for (const w of seed.wrappers) {
+        byMint.set(w.mint, {
+          underlyingSymbol: seed.symbol.toUpperCase(),
+          issuer: w.issuer,
+          tokenSymbol: w.tokenSymbol.toUpperCase(),
+          rwaId: seed.rwaId,
+        });
+      }
+    }
+    return byMint;
+  }
+
+  private matchTokenToRwaEquity(
+    token: { address: string; symbol: string; name: string },
+    knownByMint: Map<string, { underlyingSymbol: string; issuer: string; tokenSymbol: string; rwaId: string }>,
+    rwaBySymbol: Map<string, RwaAssetSummary>
+  ): { underlyingSymbol: string; issuer: string; tokenSymbol: string; livePriceUsd: number | null } | null {
+    const known = knownByMint.get(token.address);
+    if (known) {
+      const market = rwaBySymbol.get(known.underlyingSymbol);
+      return {
+        underlyingSymbol: known.underlyingSymbol,
+        issuer: known.issuer,
+        tokenSymbol: token.symbol ? token.symbol.toUpperCase() : known.tokenSymbol,
+        livePriceUsd: market?.currentPriceUsd ?? null,
+      };
+    }
+
+    const sym = (token.symbol || "").trim().toUpperCase();
+    const nameLower = (token.name || "").trim().toLowerCase();
+    if (!sym || sym.length < 2) return null;
+
+    const inferIssuer = (fallback: string): string => {
+      if (nameLower.includes("xstock") || nameLower.includes("backed")) return "xStocks";
+      if (nameLower.includes("ondo")) return "Ondo Global Markets";
+      if (nameLower.includes("remora")) return "Remora Markets";
+      if (nameLower.includes("backpack")) return "Backpack Securities";
+      if (nameLower.includes("securitize")) return "Securitize";
+      if (nameLower.includes("prestocks") || nameLower.includes("prestock")) return "PreStocks";
+      return fallback;
+    };
+
+    // 1. xStocks suffix: NVDAX, TSLAX, SPCX, HOODX, CRCLX, etc.
+    if (sym.length >= 3 && sym.endsWith("X")) {
+      const base = sym.slice(0, -1);
+      const m = rwaBySymbol.get(base);
+      if (m) {
+        return {
+          underlyingSymbol: m.symbol.toUpperCase(),
+          issuer: inferIssuer("xStocks"),
+          tokenSymbol: sym,
+          livePriceUsd: m.currentPriceUsd ?? null,
+        };
+      }
+    }
+
+    // 2. Ondo suffix: NVDAON, TSLAON, etc.
+    if (sym.length >= 4 && sym.endsWith("ON")) {
+      const base = sym.slice(0, -2);
+      const m = rwaBySymbol.get(base);
+      if (m) {
+        return {
+          underlyingSymbol: m.symbol.toUpperCase(),
+          issuer: inferIssuer("Ondo Global Markets"),
+          tokenSymbol: sym,
+          livePriceUsd: m.currentPriceUsd ?? null,
+        };
+      }
+    }
+
+    // 3. Remora suffix: NVDAR, TSLAR, etc. (require name hint to avoid false positives)
+    if (sym.length >= 4 && sym.endsWith("R")) {
+      const base = sym.slice(0, -1);
+      const m = rwaBySymbol.get(base);
+      if (m && (nameLower.includes("remora") || nameLower.includes("stock") || nameLower.includes("tokenized") || nameLower.includes(m.name.toLowerCase().split(" ")[0] || "___"))) {
+        return {
+          underlyingSymbol: m.symbol.toUpperCase(),
+          issuer: inferIssuer("Remora Markets"),
+          tokenSymbol: sym,
+          livePriceUsd: m.currentPriceUsd ?? null,
+        };
+      }
+    }
+
+    // 4. Exact RWA symbol match (e.g., NVDA on Backpack Securities, SPCX on Securitize)
+    const exact = rwaBySymbol.get(sym);
+    if (exact) {
+      const firstWord = (exact.name || "").toLowerCase().split(/[^a-z0-9]+/)[0] || "";
+      const hasEquityHint =
+        nameLower.includes("xstock") ||
+        nameLower.includes("ondo") ||
+        nameLower.includes("remora") ||
+        nameLower.includes("backed") ||
+        nameLower.includes("backpack") ||
+        nameLower.includes("securitize") ||
+        nameLower.includes("tokenized") ||
+        nameLower.includes("stock") ||
+        nameLower.includes("equity") ||
+        nameLower.includes("etf") ||
+        nameLower.includes("rwa") ||
+        (firstWord.length >= 4 && nameLower.includes(firstWord));
+      if (hasEquityHint) {
+        return {
+          underlyingSymbol: exact.symbol.toUpperCase(),
+          issuer: inferIssuer("Tokenized Equity"),
+          tokenSymbol: sym,
+          livePriceUsd: exact.currentPriceUsd ?? null,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  private computeIssuerConcentration(
+    holdings: WalletEquityHoldingAudit[]
+  ): Array<{ issuer: string; sharePct: number; valueUsd: number }> {
+    const totals = new Map<string, number>();
+    let total = 0;
+    for (const h of holdings) {
+      total += h.valueUsd;
+      totals.set(h.issuer, (totals.get(h.issuer) ?? 0) + h.valueUsd);
+    }
+    return [...totals.entries()]
+      .map(([issuer, valueUsd]) => ({
+        issuer,
+        valueUsd: Math.round(valueUsd),
+        sharePct: total > 0 ? Number(((valueUsd / total) * 100).toFixed(1)) : 0,
+      }))
+      .sort((a, b) => b.valueUsd - a.valueUsd);
+  }
+
+  private computeRiskScorecard(
+    holdings: WalletEquityHoldingAudit[],
+    issuerConcentration: Array<{ issuer: string; sharePct: number; valueUsd: number }>,
+    lpAlertTickers: string[]
+  ): WalletRiskScorecard {
+    const totalVal = Math.max(1, holdings.reduce((s, h) => s + h.valueUsd, 0));
+
+    // Pillar 1: Issuer Concentration (HHI: 0..10000)
+    const hhi = Math.round(
+      issuerConcentration.reduce((s, ic) => s + ic.sharePct * ic.sharePct, 0)
+    );
+    const topShare = issuerConcentration[0]?.sharePct ?? 0;
+    const hhiScore =
+      holdings.length === 0
+        ? 100
+        : hhi < 3500
+          ? 94
+          : hhi < 5500
+            ? 76
+            : hhi < 7500
+              ? 52
+              : 28;
+
+    // Pillar 2: Exit Liquidity Depth (dollar-weighted slippage bps)
+    const impacts = holdings.map((h) => ({
+      val: h.valueUsd,
+      bps: h.estimatedExitImpactBps ?? 0,
+    }));
+    const weightedImpactBps = Math.round(
+      impacts.reduce((s, x) => s + x.val * x.bps, 0) / totalVal
+    );
+    const maxImpactBps = impacts.reduce((m, x) => Math.max(m, x.bps), 0);
+    const liqScore =
+      holdings.length === 0
+        ? 100
+        : weightedImpactBps <= 25 && maxImpactBps <= 75
+          ? 95
+          : weightedImpactBps <= 75 && maxImpactBps <= 150
+            ? 78
+            : weightedImpactBps <= 150
+              ? 55
+              : 30;
+
+    // Pillar 3: Off-Hours Basis Drift
+    const weightedDriftBps = Math.round(
+      holdings.reduce((s, h) => s + h.valueUsd * Math.abs(h.offHoursDriftBps ?? 0), 0) / totalVal
+    );
+    const driftScore =
+      holdings.length === 0
+        ? 100
+        : weightedDriftBps <= 15
+          ? 94
+          : weightedDriftBps <= 40
+            ? 78
+            : weightedDriftBps <= 90
+              ? 56
+              : 32;
+
+    // Pillar 4: Parity & LP Stability
+    const severeCount = holdings.filter((h) => h.depegSeverity === "SEVERE").length;
+    const elevatedCount = holdings.filter((h) => h.depegSeverity === "ELEVATED").length;
+    const stabilityScore = Math.max(
+      20,
+      100 - severeCount * 28 - elevatedCount * 10 - lpAlertTickers.length * 18
+    );
+
+    const score = Math.round(
+      hhiScore * 0.35 + liqScore * 0.3 + driftScore * 0.2 + stabilityScore * 0.15
+    );
+    const grade: WalletRiskScorecard["grade"] =
+      score >= 85 ? "A" : score >= 72 ? "B" : score >= 58 ? "C" : score >= 42 ? "D" : "F";
+
+    const statusFor = (s: number): WalletRiskPillar["status"] =>
+      s >= 75 ? "GOOD" : s >= 50 ? "WATCH" : "RISK";
+
+    const pillars: WalletRiskPillar[] = [
+      {
+        id: "issuer_concentration",
+        label: "Issuer Concentration",
+        score: hhiScore,
+        status: statusFor(hhiScore),
+        detail:
+          issuerConcentration.length > 0
+            ? `HHI ${hhi.toLocaleString()} · Top issuer ${issuerConcentration[0]!.issuer} (${topShare}%)`
+            : "No issuer exposure",
+      },
+      {
+        id: "exit_liquidity",
+        label: "Exit Liquidity Depth",
+        score: liqScore,
+        status: statusFor(liqScore),
+        detail: `Weighted exit impact ~${weightedImpactBps} bps (max ${maxImpactBps} bps)`,
+      },
+      {
+        id: "off_hours_drift",
+        label: "Off-Hours Basis Drift",
+        score: driftScore,
+        status: statusFor(driftScore),
+        detail: `Dollar-weighted drift ${weightedDriftBps} bps vs U.S. close`,
+      },
+      {
+        id: "parity_lp_stability",
+        label: "Parity & LP Stability",
+        score: stabilityScore,
+        status: statusFor(stabilityScore),
+        detail:
+          severeCount === 0 && lpAlertTickers.length === 0
+            ? "No severe depegs or LP drain alerts"
+            : `${severeCount} severe depeg(s), ${lpAlertTickers.length} LP drain alert(s)`,
+      },
+    ];
+
+    const flags: string[] = [];
+    if (topShare >= 70 && issuerConcentration[0]) {
+      flags.push(
+        `Single-issuer custodial risk: ${topShare}% concentrated in ${issuerConcentration[0].issuer} (HHI ${hhi.toLocaleString()}).`
+      );
+    }
+    if (maxImpactBps >= 100) {
+      flags.push(
+        `High instant-exit slippage detected (up to ${(maxImpactBps / 100).toFixed(2)}% pool impact on largest position).`
+      );
+    }
+    if (lpAlertTickers.length > 0) {
+      flags.push(`Active Friday pre-close / LP drain alert on ${lpAlertTickers.join(", ")}.`);
+    }
+    if (severeCount > 0) {
+      flags.push(`${severeCount} held wrapper(s) currently showing SEVERE cross-issuer depeg.`);
+    }
+
+    return { grade, score, hhi, pillars, flags };
+  }
+
+  /**
+   * Stage 1 (Fast): Matches ALL ~100 CoinGecko RWAs against wallet balances + per-token PnL/cost basis.
+   */
+  async auditWalletCore(
+    walletAddress: string,
+    resolvedDomain?: string | null
+  ): Promise<WalletAuditCoreStage> {
+    const markets = await this.listRwaStocks();
+    const rwaBySymbol = new Map<string, RwaAssetSummary>();
+    for (const m of markets) {
+      rwaBySymbol.set(m.symbol.toUpperCase(), m);
+    }
+
+    if (!this.baseClient || !this.stockClient) {
+      const nvda = await this.evaluateStock("NVDA");
+      const tsla = await this.evaluateStock("TSLA");
+      const spy = await this.evaluateStock("SPY");
+      const holdings: WalletEquityHoldingAudit[] = [
+        {
+          mint: nvda.wrappers[0]!.mint,
+          tokenSymbol: nvda.wrappers[0]!.tokenSymbol,
+          underlyingSymbol: "NVDA",
+          issuer: nvda.wrappers[0]!.issuer,
+          valueUsd: 57_200,
+          wrapperSpreadBps: nvda.lens3.parity.maxSpreadBps,
+          offHoursDriftBps: nvda.lens3.parity.offHoursDriftBps,
+          totalPoolReserveUsd: nvda.lens3.totalSolanaReserveUsd || 9_450_000,
+          depegSeverity: nvda.lens3.depegSeverity,
+          warning: null,
+          livePriceUsd: nvda.wrappers[0]!.priceUsd,
+          averageBuyPriceUsd: Number((nvda.wrappers[0]!.priceUsd * 0.89).toFixed(2)),
+          realizedPnlUsd: 9_420,
+          unrealizedPnlUsd: 6_290,
+          totalBuyCount: 5,
+          totalSellCount: 2,
+        },
+        {
+          mint: (nvda.wrappers[1] ?? nvda.wrappers[0])!.mint,
+          tokenSymbol: (nvda.wrappers[1] ?? nvda.wrappers[0])!.tokenSymbol,
+          underlyingSymbol: "NVDA",
+          issuer: (nvda.wrappers[1] ?? nvda.wrappers[0])!.issuer,
+          valueUsd: 24_800,
+          wrapperSpreadBps: nvda.lens3.parity.maxSpreadBps,
+          offHoursDriftBps: nvda.lens3.parity.offHoursDriftBps,
+          totalPoolReserveUsd: nvda.lens3.totalSolanaReserveUsd || 9_450_000,
+          depegSeverity: nvda.lens3.depegSeverity,
+          warning: null,
+          livePriceUsd: (nvda.wrappers[1] ?? nvda.wrappers[0])!.priceUsd,
+          averageBuyPriceUsd: Number(((nvda.wrappers[1] ?? nvda.wrappers[0])!.priceUsd * 0.94).toFixed(2)),
+          realizedPnlUsd: 1_850,
+          unrealizedPnlUsd: 1_480,
+          totalBuyCount: 2,
+          totalSellCount: 0,
+        },
+        {
+          mint: tsla.wrappers[0]!.mint,
+          tokenSymbol: tsla.wrappers[0]!.tokenSymbol,
+          underlyingSymbol: "TSLA",
+          issuer: tsla.wrappers[0]!.issuer,
+          valueUsd: 79_900,
+          wrapperSpreadBps: tsla.lens3.parity.maxSpreadBps,
+          offHoursDriftBps: tsla.lens3.parity.offHoursDriftBps,
+          totalPoolReserveUsd: tsla.lens3.totalSolanaReserveUsd || 8_120_000,
+          depegSeverity: tsla.lens3.depegSeverity,
+          warning: null,
+          livePriceUsd: tsla.wrappers[0]!.priceUsd,
+          averageBuyPriceUsd: Number((tsla.wrappers[0]!.priceUsd * 0.91).toFixed(2)),
+          realizedPnlUsd: 14_200,
+          unrealizedPnlUsd: 7_190,
+          totalBuyCount: 6,
+          totalSellCount: 3,
+        },
+        {
+          mint: spy.wrappers[0]!.mint,
+          tokenSymbol: spy.wrappers[0]!.tokenSymbol,
+          underlyingSymbol: "SPY",
+          issuer: spy.wrappers[0]!.issuer,
+          valueUsd: 19_000,
+          wrapperSpreadBps: spy.lens3.parity.maxSpreadBps,
+          offHoursDriftBps: spy.lens3.parity.offHoursDriftBps,
+          totalPoolReserveUsd: spy.lens3.totalSolanaReserveUsd || 3_400_000,
+          depegSeverity: spy.lens3.depegSeverity,
+          warning: null,
+          livePriceUsd: spy.wrappers[0]!.priceUsd,
+          averageBuyPriceUsd: Number((spy.wrappers[0]!.priceUsd * 0.96).toFixed(2)),
+          realizedPnlUsd: 840,
+          unrealizedPnlUsd: 760,
+          totalBuyCount: 2,
+          totalSellCount: 1,
+        },
+      ];
+      const issuerConcentration = this.computeIssuerConcentration(holdings);
+      const totalEquityValueUsd = holdings.reduce((s, h) => s + h.valueUsd, 0);
+      return {
+        attribution: "Data by CoinGecko API",
+        stage: "core",
+        generatedAt: new Date().toISOString(),
+        walletAddress,
+        resolvedDomain: resolvedDomain ?? null,
+        walletPnl: {
+          walletAddress,
+          network: "solana",
+          totalRealizedPnlUsd: 68_420,
+          totalUnrealizedPnlUsd: 15_720,
+          totalTokensTraded: 14,
+          tier: "SMART_MONEY",
+        },
+        equityRealizedPnlUsd: 26_310,
+        equityUnrealizedPnlUsd: 15_720,
+        equityTotalPnlUsd: 42_030,
+        totalEquityValueUsd,
+        matchedRwaUniverseCount: markets.length,
+        detectedTickers: ["TSLA", "NVDA", "SPY"],
+        holdings,
+        issuerConcentration,
+        summaryHeadline: `Audited $${totalEquityValueUsd.toLocaleString()} across ${holdings.length} tokenized equity position(s); top issuer is ${issuerConcentration[0]?.issuer} (${issuerConcentration[0]?.sharePct}%).`,
+      };
+    }
+
+    const [balances, pnlDetailed] = await Promise.all([
+      this.walletBalancesCache.getOrSet(`bal:${walletAddress}`, () =>
+        this.baseClient!.getWalletBalances(walletAddress)
+      ),
+      this.pnlDetailedCache
+        .getOrSet(`pnl_det:${walletAddress}`, () =>
+          this.stockClient!.getWalletPnlDetailed(walletAddress)
+        )
+        .catch(() => null),
+    ]);
+
+    const statsByMint = new Map<string, WalletPnlTokenStat>();
+    for (const st of pnlDetailed?.tokenStats ?? []) {
+      if (st.address) statsByMint.set(st.address, st);
+    }
+
+    const knownByMint = this.buildKnownWrapperMap();
+    const holdings: WalletEquityHoldingAudit[] = [];
+    let equityRealizedPnlUsd = 0;
+    let equityUnrealizedPnlUsd = 0;
+    const seenMints = new Set<string>();
+
+    for (const bal of balances) {
+      if (bal.valueUsd < 1) continue;
+      const match = this.matchTokenToRwaEquity(
+        { address: bal.tokenAddress, symbol: bal.symbol, name: bal.name },
+        knownByMint,
+        rwaBySymbol
+      );
+      if (!match) continue;
+      seenMints.add(bal.tokenAddress);
+
+      const stat = statsByMint.get(bal.tokenAddress);
+      const realized = Math.round(stat?.realizedPnlUsd ?? 0);
+      const unrealized = Math.round(stat?.unrealizedPnlUsd ?? 0);
+      equityRealizedPnlUsd += realized;
+      equityUnrealizedPnlUsd += unrealized;
+
+      holdings.push({
+        mint: bal.tokenAddress,
+        tokenSymbol: match.tokenSymbol,
+        underlyingSymbol: match.underlyingSymbol,
+        issuer: match.issuer,
+        valueUsd: Math.round(bal.valueUsd),
+        wrapperSpreadBps: 0,
+        offHoursDriftBps: null,
+        totalPoolReserveUsd: 0,
+        depegSeverity: "NORMAL",
+        warning: null,
+        livePriceUsd: match.livePriceUsd,
+        averageBuyPriceUsd: stat && stat.averageBuyPriceUsd > 0 ? Number(stat.averageBuyPriceUsd.toFixed(2)) : null,
+        realizedPnlUsd: realized,
+        unrealizedPnlUsd: unrealized,
+        totalBuyCount: stat?.totalBuyCount ?? 0,
+        totalSellCount: stat?.totalSellCount ?? 0,
+      });
+    }
+
+    // Include realized PnL from closed equity positions in tokenStats
+    for (const st of pnlDetailed?.tokenStats ?? []) {
+      if (!st.address || seenMints.has(st.address)) continue;
+      const match = this.matchTokenToRwaEquity(
+        { address: st.address, symbol: st.symbol, name: st.name },
+        knownByMint,
+        rwaBySymbol
+      );
+      if (!match) continue;
+      equityRealizedPnlUsd += Math.round(st.realizedPnlUsd);
+    }
+
+    holdings.sort((a, b) => b.valueUsd - a.valueUsd);
+    const totalEquityValueUsd = holdings.reduce((s, h) => s + h.valueUsd, 0);
+    const issuerConcentration = this.computeIssuerConcentration(holdings);
+    const detectedTickers = [...new Set(holdings.map((h) => h.underlyingSymbol))].slice(0, 15);
+
+    const summaryHeadline =
+      holdings.length === 0
+        ? `No Solana tokenized equities detected across ${markets.length} tracked CoinGecko RWAs in this wallet.`
+        : `Audited $${Math.round(totalEquityValueUsd).toLocaleString()} across ${holdings.length} tokenized equity position(s); top issuer is ${issuerConcentration[0]?.issuer} (${issuerConcentration[0]?.sharePct}%).`;
+
+    return {
+      attribution: "Data by CoinGecko API",
+      stage: "core",
+      generatedAt: new Date().toISOString(),
+      walletAddress,
+      resolvedDomain: resolvedDomain ?? null,
+      walletPnl: pnlDetailed?.summary ?? null,
+      equityRealizedPnlUsd: Math.round(equityRealizedPnlUsd),
+      equityUnrealizedPnlUsd: Math.round(equityUnrealizedPnlUsd),
+      equityTotalPnlUsd: Math.round(equityRealizedPnlUsd + equityUnrealizedPnlUsd),
+      totalEquityValueUsd: Math.round(totalEquityValueUsd),
+      matchedRwaUniverseCount: markets.length,
+      detectedTickers,
+      holdings,
+      issuerConcentration,
+      summaryHeadline,
+    };
+  }
+
+  /**
+   * Stage 2 (Deep Risk & Execution): Evaluates only the held tickers to enrich spreads, exit slippage,
+   * cross-issuer rotation/duplicate suggestions, and the A-F Portfolio Risk Scorecard.
+   */
+  async auditWalletRisk(
+    walletAddress: string,
+    tickers?: string[]
+  ): Promise<WalletAuditRiskStage> {
+    const core = await this.auditWalletCore(walletAddress);
+    const targetTickers = (tickers && tickers.length > 0 ? tickers : core.detectedTickers).slice(0, 15);
+
+    const evals = await Promise.all(
+      targetTickers.map((t) => this.evaluateStock(t).catch(() => null))
+    );
+    const evalBySymbol = new Map<string, StockEvaluation>();
+    const wrapperByMint = new Map<string, { ev: StockEvaluation; wrapper: StockWrapperToken }>();
+    for (const ev of evals) {
+      if (!ev) continue;
+      evalBySymbol.set(ev.underlyingSymbol.toUpperCase(), ev);
+      for (const w of ev.wrappers) {
+        wrapperByMint.set(w.mint, { ev, wrapper: w });
+      }
+    }
+
+    const lpAlertTickers: string[] = [];
+    const enrichedHoldings: WalletEquityHoldingAudit[] = core.holdings.map((h) => {
+      const exactMatch = wrapperByMint.get(h.mint);
+      const ev = exactMatch?.ev ?? evalBySymbol.get(h.underlyingSymbol.toUpperCase());
+      if (!ev) return h;
+
+      const wrapper =
+        exactMatch?.wrapper ??
+        ev.wrappers.find((w) => w.tokenSymbol.toUpperCase() === h.tokenSymbol.toUpperCase()) ??
+        ev.wrappers[0];
+
+      const primaryReserve =
+        wrapper?.topPools[0]?.reserveUsd ||
+        wrapper?.topPools.reduce((s, p) => s + p.reserveUsd, 0) ||
+        ev.lens3.totalSolanaReserveUsd ||
+        h.totalPoolReserveUsd;
+      const totalReserve =
+        wrapper && wrapper.topPools.length > 0
+          ? wrapper.topPools.reduce((s, p) => s + p.reserveUsd, 0)
+          : ev.lens3.totalSolanaReserveUsd;
+
+      const poolDepthSharePct =
+        primaryReserve > 0 ? Number(((h.valueUsd / primaryReserve) * 100).toFixed(2)) : null;
+      const estimatedExitImpactBps =
+        primaryReserve > 0
+          ? Math.min(5000, Math.round(((2 * h.valueUsd) / (primaryReserve + 2 * h.valueUsd)) * 10_000))
+          : null;
+
+      if ((ev.lens3.lpDrainAlert?.level === "LP_DRAIN_WARNING" || ev.lens3.lpDrainAlert?.level === "CRITICAL_PRE_CLOSE_DRAIN") && !lpAlertTickers.includes(ev.underlyingSymbol)) {
+        lpAlertTickers.push(ev.underlyingSymbol);
+      }
+
+      const warnings: string[] = [];
+      if (ev.lens3.depegSeverity === "SEVERE") {
+        warnings.push(
+          `Severe spread/drift (${Math.max(ev.lens3.parity.maxSpreadBps, Math.abs(ev.lens3.parity.offHoursDriftBps ?? 0))} bps)`
+        );
+      }
+      if (estimatedExitImpactBps !== null && estimatedExitImpactBps >= 100) {
+        warnings.push(`High exit slippage (~${(estimatedExitImpactBps / 100).toFixed(2)}%)`);
+      } else if (totalReserve > 0 && totalReserve < 250_000) {
+        warnings.push("Thin DEX liquidity (<$250K)");
+      }
+      if ((ev.lens3.lpDrainAlert?.level === "LP_DRAIN_WARNING" || ev.lens3.lpDrainAlert?.level === "CRITICAL_PRE_CLOSE_DRAIN")) {
+        warnings.push("Active LP Drain Alert");
+      }
+
+      return {
+        ...h,
+        issuer: exactMatch?.wrapper.issuer || h.issuer,
+        livePriceUsd: wrapper?.priceUsd || h.livePriceUsd || ev.lens3.parity.medianPriceUsd || null,
+        wrapperSpreadBps: ev.lens3.parity.maxSpreadBps,
+        offHoursDriftBps: ev.lens3.parity.offHoursDriftBps,
+        totalPoolReserveUsd: Math.round(totalReserve),
+        primaryPoolReserveUsd: Math.round(primaryReserve),
+        poolDepthSharePct,
+        estimatedExitImpactBps,
+        depegSeverity: ev.lens3.depegSeverity,
+        warning: warnings.length > 0 ? warnings.join(" · ") : null,
+      };
+    });
+
+    const issuerConcentration = this.computeIssuerConcentration(enrichedHoldings);
+    const totalVal = Math.max(1, enrichedHoldings.reduce((s, h) => s + h.valueUsd, 0));
+    const topIssuer = issuerConcentration[0];
+
+    // Rotation & Duplicate-Exposure Advisor
+    const rotationSuggestions: WalletRotationSuggestion[] = [];
+    const byUnderlying = new Map<string, WalletEquityHoldingAudit[]>();
+    for (const h of enrichedHoldings) {
+      const list = byUnderlying.get(h.underlyingSymbol) ?? [];
+      list.push(h);
+      byUnderlying.set(h.underlyingSymbol, list);
+    }
+
+    for (const [underlying, group] of byUnderlying) {
+      if (group.length >= 2) {
+        const combinedVal = group.reduce((s, x) => s + x.valueUsd, 0);
+        const desc = group.map((x) => `${x.tokenSymbol} (${x.issuer})`).join(" + ");
+        rotationSuggestions.push({
+          underlyingSymbol: underlying,
+          type: "duplicate_exposure",
+          fromSymbol: group[0]!.tokenSymbol,
+          fromIssuer: group[0]!.issuer,
+          toSymbol: group[1]!.tokenSymbol,
+          toIssuer: group[1]!.issuer,
+          positionValueUsd: Math.round(combinedVal),
+          spreadSavingsBps: group[0]!.wrapperSpreadBps,
+          estimatedSavingsUsd: 0,
+          message: `Duplicate ${underlying} exposure ($${Math.round(combinedVal).toLocaleString()}) split across ${desc}. Consolidating into the deepest/cheapest wrapper simplifies execution and reduces basis drag.`,
+        });
+      }
+
+      const ev = evalBySymbol.get(underlying);
+      const cheapest = ev?.lens3.parity.cheapestWrapper;
+      if (!ev || !cheapest || ev.wrappers.length < 2 || cheapest.priceUsd <= 0) continue;
+
+      for (const h of group) {
+        const currentWrapper = ev.wrappers.find(
+          (w) => w.mint === h.mint || w.tokenSymbol.toUpperCase() === h.tokenSymbol.toUpperCase()
+        );
+        if (!currentWrapper || currentWrapper.mint === cheapest.mint) continue;
+        const diffBps = Math.round(((currentWrapper.priceUsd - cheapest.priceUsd) / cheapest.priceUsd) * 10_000);
+        if (diffBps >= 8) {
+          const savingsUsd = Math.round((h.valueUsd * diffBps) / 10_000);
+          const reducesTopIssuer = topIssuer && h.issuer === topIssuer.issuer && cheapest.issuer !== topIssuer.issuer;
+          const afterPct = reducesTopIssuer
+            ? Number((((topIssuer.valueUsd - h.valueUsd) / totalVal) * 100).toFixed(1))
+            : undefined;
+          const concText =
+            reducesTopIssuer && afterPct !== undefined
+              ? ` and cuts ${topIssuer.issuer} concentration from ${topIssuer.sharePct}% → ${Math.max(0, afterPct)}%`
+              : "";
+          rotationSuggestions.push({
+            underlyingSymbol: underlying,
+            type: "cheaper_wrapper",
+            fromSymbol: h.tokenSymbol,
+            fromIssuer: h.issuer,
+            toSymbol: cheapest.symbol,
+            toIssuer: cheapest.issuer,
+            positionValueUsd: h.valueUsd,
+            spreadSavingsBps: diffBps,
+            estimatedSavingsUsd: savingsUsd,
+            concentrationBeforePct: reducesTopIssuer ? topIssuer.sharePct : undefined,
+            concentrationAfterPct: afterPct,
+            message: `Rotating $${h.valueUsd.toLocaleString()} from ${h.tokenSymbol} (${h.issuer}) to ${cheapest.symbol} (${cheapest.issuer}) captures ~${diffBps} bps ($${savingsUsd.toLocaleString()}) in basis${concText}.`,
+          });
+        }
+      }
+    }
+
+    const riskScorecard = this.computeRiskScorecard(enrichedHoldings, issuerConcentration, lpAlertTickers);
+    const activeWarningCount = enrichedHoldings.filter((h) => Boolean(h.warning)).length;
+
+    return {
+      attribution: "Data by CoinGecko API",
+      stage: "risk",
+      generatedAt: new Date().toISOString(),
+      walletAddress,
+      enrichedHoldings,
+      issuerConcentration,
+      riskScorecard,
+      rotationSuggestions: rotationSuggestions.slice(0, 6),
+      activeWarningCount,
+    };
+  }
+
+  /**
+   * Stage 3 (24/7 Trading Session DNA & Recent Equity Swaps):
+   * Fetches recent wallet trades, isolates tokenized stock swaps across all ~100 RWAs,
+   * and classifies them by U.S. RTH / After-Hours / Asia Overnight / Europe Pre-Market / Weekend.
+   */
+  async auditWalletActivity(walletAddress: string): Promise<WalletAuditActivityStage> {
+    const ALL_SESSIONS: TradingSession[] = [
+      "US_RTH",
+      "US_AFTER_HOURS",
+      "ASIA_OVERNIGHT",
+      "EUROPE_PREMARKET",
+      "WEEKEND",
+    ];
+
+    if (!this.baseClient || !this.stockClient) {
+      const now = Date.now();
+      const demoSwaps: WalletRecentEquitySwap[] = [
+        { timestamp: new Date(now - 2 * 3600_000).toISOString(), session: "US_RTH", kind: "buy", symbol: "TSLAX", underlyingSymbol: "TSLA", volumeUsd: 24_500, dex: "raydium-clmm", txHash: "5xDemoSwap11111111111111111111111111111111111" },
+        { timestamp: new Date(now - 9 * 3600_000).toISOString(), session: "ASIA_OVERNIGHT", kind: "buy", symbol: "NVDAX", underlyingSymbol: "NVDA", volumeUsd: 18_200, dex: "meteora", txHash: "5xDemoSwap22222222222222222222222222222222222" },
+        { timestamp: new Date(now - 22 * 3600_000).toISOString(), session: "US_AFTER_HOURS", kind: "sell", symbol: "NVDA", underlyingSymbol: "NVDA", volumeUsd: 11_400, dex: "orca", txHash: "5xDemoSwap33333333333333333333333333333333333" },
+        { timestamp: new Date(now - 48 * 3600_000).toISOString(), session: "WEEKEND", kind: "buy", symbol: "SPYX", underlyingSymbol: "SPY", volumeUsd: 9_600, dex: "raydium-clmm", txHash: "5xDemoSwap44444444444444444444444444444444444" },
+      ];
+      const totalVol = demoSwaps.reduce((s, x) => s + x.volumeUsd, 0);
+      return {
+        attribution: "Data by CoinGecko API",
+        stage: "activity",
+        generatedAt: new Date().toISOString(),
+        walletAddress,
+        totalEquityTrades: demoSwaps.length,
+        totalEquityVolumeUsd: totalVol,
+        buySharePct: 82.1,
+        offHoursSharePct: 61.5,
+        dominantSession: "US_RTH",
+        sessions: [
+          { session: "US_RTH", tradeCount: 1, volumeUsd: 24_500, buyVolumeUsd: 24_500, sellVolumeUsd: 0, sharePct: 38.5 },
+          { session: "ASIA_OVERNIGHT", tradeCount: 1, volumeUsd: 18_200, buyVolumeUsd: 18_200, sellVolumeUsd: 0, sharePct: 28.6 },
+          { session: "US_AFTER_HOURS", tradeCount: 1, volumeUsd: 11_400, buyVolumeUsd: 0, sellVolumeUsd: 11_400, sharePct: 17.9 },
+          { session: "WEEKEND", tradeCount: 1, volumeUsd: 9_600, buyVolumeUsd: 9_600, sellVolumeUsd: 0, sharePct: 15.1 },
+          { session: "EUROPE_PREMARKET", tradeCount: 0, volumeUsd: 0, buyVolumeUsd: 0, sellVolumeUsd: 0, sharePct: 0 },
+        ],
+        preferredDexes: [
+          { dex: "raydium-clmm", tradeCount: 2, volumeUsd: 34_100, sharePct: 53.5 },
+          { dex: "meteora", tradeCount: 1, volumeUsd: 18_200, sharePct: 28.6 },
+          { dex: "orca", tradeCount: 1, volumeUsd: 11_400, sharePct: 17.9 },
+        ],
+        recentSwaps: demoSwaps,
+      };
+    }
+
+    const [trades, core] = await Promise.all([
+      this.walletTradesCache
+        .getOrSet(`trades:${walletAddress}`, () =>
+          this.stockClient!.getWalletTrades(walletAddress, { perPage: 200 })
+        )
+        .catch(() => []),
+      this.auditWalletCore(walletAddress),
+    ]);
+
+    const equityMintLookup = new Map<string, { symbol: string; underlyingSymbol: string }>();
+    for (const h of core.holdings) {
+      equityMintLookup.set(h.mint, { symbol: h.tokenSymbol, underlyingSymbol: h.underlyingSymbol });
+    }
+    for (const [mint, info] of this.buildKnownWrapperMap()) {
+      if (!equityMintLookup.has(mint)) {
+        equityMintLookup.set(mint, { symbol: info.tokenSymbol, underlyingSymbol: info.underlyingSymbol });
+      }
+    }
+
+    const sessionMap = new Map<TradingSession, WalletSessionDnaBucket>();
+    for (const s of ALL_SESSIONS) {
+      sessionMap.set(s, { session: s, tradeCount: 0, volumeUsd: 0, buyVolumeUsd: 0, sellVolumeUsd: 0, sharePct: 0 });
+    }
+    const dexMap = new Map<string, { tradeCount: number; volumeUsd: number }>();
+    const recentSwaps: WalletRecentEquitySwap[] = [];
+    let totalVol = 0;
+    let totalBuyVol = 0;
+    let offHoursVol = 0;
+
+    for (const tr of trades) {
+      const toEq = equityMintLookup.get(tr.toTokenAddress);
+      const fromEq = equityMintLookup.get(tr.fromTokenAddress);
+      const eq = toEq || fromEq;
+      if (!eq) continue;
+
+      const kind: "buy" | "sell" = toEq ? "buy" : "sell";
+      const vol = Math.max(0, tr.volumeUsd);
+      const session = classifyTradingSession(tr.timestamp || new Date().toISOString());
+      const bucket = sessionMap.get(session)!;
+      bucket.tradeCount += 1;
+      bucket.volumeUsd += vol;
+      if (kind === "buy") {
+        bucket.buyVolumeUsd += vol;
+        totalBuyVol += vol;
+      } else {
+        bucket.sellVolumeUsd += vol;
+      }
+      if (session !== "US_RTH") offHoursVol += vol;
+      totalVol += vol;
+
+      const dex = (tr.dex || "solana").toLowerCase();
+      const dEntry = dexMap.get(dex) ?? { tradeCount: 0, volumeUsd: 0 };
+      dEntry.tradeCount += 1;
+      dEntry.volumeUsd += vol;
+      dexMap.set(dex, dEntry);
+
+      recentSwaps.push({
+        timestamp: tr.timestamp,
+        session,
+        kind,
+        symbol: eq.symbol,
+        underlyingSymbol: eq.underlyingSymbol,
+        volumeUsd: Math.round(vol),
+        dex,
+        txHash: tr.txHash,
+      });
+    }
+
+    const sessions = ALL_SESSIONS.map((s) => {
+      const b = sessionMap.get(s)!;
+      return {
+        ...b,
+        volumeUsd: Math.round(b.volumeUsd),
+        buyVolumeUsd: Math.round(b.buyVolumeUsd),
+        sellVolumeUsd: Math.round(b.sellVolumeUsd),
+        sharePct: totalVol > 0 ? Number(((b.volumeUsd / totalVol) * 100).toFixed(1)) : 0,
+      };
+    });
+
+    const sortedSessions = [...sessions].sort((a, b) => b.volumeUsd - a.volumeUsd);
+    const dominantSession = sortedSessions[0] && sortedSessions[0].volumeUsd > 0 ? sortedSessions[0].session : null;
+
+    const preferredDexes = [...dexMap.entries()]
+      .map(([dex, d]) => ({
+        dex,
+        tradeCount: d.tradeCount,
+        volumeUsd: Math.round(d.volumeUsd),
+        sharePct: totalVol > 0 ? Number(((d.volumeUsd / totalVol) * 100).toFixed(1)) : 0,
+      }))
+      .sort((a, b) => b.volumeUsd - a.volumeUsd)
+      .slice(0, 6);
+
+    return {
+      attribution: "Data by CoinGecko API",
+      stage: "activity",
+      generatedAt: new Date().toISOString(),
+      walletAddress,
+      totalEquityTrades: recentSwaps.length,
+      totalEquityVolumeUsd: Math.round(totalVol),
+      buySharePct: totalVol > 0 ? Number(((totalBuyVol / totalVol) * 100).toFixed(1)) : 0,
+      offHoursSharePct: totalVol > 0 ? Number(((offHoursVol / totalVol) * 100).toFixed(1)) : 0,
+      dominantSession,
+      sessions,
+      preferredDexes,
+      recentSwaps: recentSwaps.slice(0, 30),
     };
   }
 

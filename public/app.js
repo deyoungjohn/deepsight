@@ -1,7 +1,7 @@
 import { fmtPct, fmtUsd, GraphCanvasController } from "./graph-engine.js";
 import { computeSquarifiedTreemap, renderSparklineSvg } from "./treemap.js";
 import { getConnectedSolanaWallet, openSolanaWalletModal } from "./solana-wallet-adapter.js";
-import { downloadStockShareCardPng, downloadTreemapShareCardPng } from "./share-card.js";
+import { downloadStockShareCardPng, downloadTreemapShareCardPng, downloadWalletAuditShareCardPng } from "./share-card.js";
 import { createWrappedVideoPlayer } from "./wrapped-video.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
@@ -2263,6 +2263,286 @@ async function renderWalletAuditPage() {
 
   renderAppShell("/app/wallet-audit", html);
 
+  let activeAuditRunId = 0;
+
+  const renderStageStripHtml = (s1, s2, s3) => {
+    const pill = (num, label, state) => {
+      const cls = state === "done" ? "is-done" : state === "loading" ? "is-loading" : state === "error" ? "is-error" : "";
+      const icon = state === "done" ? "✓" : state === "error" ? "!" : `${num}.`;
+      return `<span class="audit-stage-pill ${cls}"><span class="audit-stage-dot"></span>${icon} ${label}</span>`;
+    };
+    return `
+      <div class="audit-progress-strip" id="audit-progress-strip">
+        ${pill(1, "Balances & Cost Basis (100 RWAs)", s1)}
+        ${pill(2, "Liquidity, Parity & Risk Grade", s2)}
+        ${pill(3, "24/7 Session DNA & Swaps", s3)}
+      </div>
+    `;
+  };
+
+  const renderHoldingsTableHtml = (holdings, riskLoaded) =>
+    renderExpandableTableHtml({
+      tableId: "wallet-holdings",
+      emptyText: "No Solana tokenized stocks detected across 100 tracked CoinGecko RWAs.",
+      columns: [
+        { label: "Wrapper" },
+        { label: "Issuer", hideMobile: true },
+        { label: "Value" },
+        { label: "Avg Entry → Live", hideMobile: true },
+        { label: "Equity PnL" },
+        { label: "Exit Impact", hideMobile: true },
+        { label: "Spread / Drift", hideMobile: true },
+        { label: "Status", hideMobile: true },
+        { label: "", detailLabel: "Terminal", hideMobile: true },
+      ],
+      rows: holdings.map((h) => {
+        const eqPnl = Number(h.realizedPnlUsd || 0) + Number(h.unrealizedPnlUsd || 0);
+        const hasPnl = Number(h.totalBuyCount || 0) > 0 || eqPnl !== 0;
+        const pnlColor = eqPnl >= 0 ? "var(--positive)" : "var(--danger)";
+        const pnlCell = hasPnl
+          ? `<span style="color:${pnlColor};font-weight:700;">${eqPnl >= 0 ? "+" : "-"}${fmtUsd(Math.abs(eqPnl))}</span>`
+          : `<span class="muted">—</span>`;
+        const entryStr = h.averageBuyPriceUsd ? fmtPrice(h.averageBuyPriceUsd) : "—";
+        const liveStr = h.livePriceUsd ? fmtPrice(h.livePriceUsd) : "—";
+        const impactCell = !riskLoaded
+          ? `<span class="muted">Scoring…</span>`
+          : h.estimatedExitImpactBps != null
+            ? `<span style="color:${h.estimatedExitImpactBps >= 100 ? "var(--danger)" : h.estimatedExitImpactBps >= 40 ? "var(--accent-text)" : "var(--positive)"};font-weight:600;">~${Number(h.estimatedExitImpactBps)} bps</span> <span class="muted" style="font-size:0.74rem;">(${Number(h.poolDepthSharePct || 0)}%)</span>`
+            : `<span class="muted">N/A</span>`;
+        const spreadDriftCell = !riskLoaded
+          ? `<span class="muted">Loading…</span>`
+          : `${Number(h.wrapperSpreadBps) || 0} bps · ${fmtBps(h.offHoursDriftBps)}`;
+        const statusCell = !riskLoaded
+          ? `<span class="kpi-chip chip-shadow">Checking…</span>`
+          : h.warning
+            ? `<span style="color:var(--danger);font-weight:600;">${escapeHtml(h.warning)}</span>`
+            : `<span class="kpi-chip chip-positive">NORMAL</span>`;
+
+        return {
+          cells: [
+            `<strong>${escapeHtml(h.tokenSymbol)}</strong> (${escapeHtml(h.underlyingSymbol)})`,
+            escapeHtml(h.issuer),
+            fmtUsd(h.valueUsd),
+            `${entryStr} → ${liveStr}`,
+            pnlCell,
+            impactCell,
+            spreadDriftCell,
+            statusCell,
+            `<a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
+          ],
+        };
+      }),
+    });
+
+  const renderRiskAndRotationHtml = (risk) => {
+    if (!risk) {
+      return `
+        <div class="audit-v2-grid">
+          <section class="section-card">
+            <h2 class="section-title" style="margin-bottom:10px;">Portfolio Risk Scorecard</h2>
+            <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">Evaluating pool reserves, exit slippage, off-hours drift &amp; HHI concentration…</p>
+            <span class="ds-sk" style="display:block;width:100%;height:72px;border-radius:12px;"></span>
+          </section>
+          <section class="section-card">
+            <h2 class="section-title" style="margin-bottom:10px;">Cross-Issuer Rotation Advisor</h2>
+            <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">Scanning competing Solana issuers for basis savings &amp; duplicate exposure…</p>
+            <span class="ds-sk" style="display:block;width:100%;height:72px;border-radius:12px;"></span>
+          </section>
+        </div>
+      `;
+    }
+
+    const sc = risk.riskScorecard;
+    const gradeCls =
+      sc.grade === "A" || sc.grade === "B"
+        ? "audit-grade-good"
+        : sc.grade === "C"
+          ? "audit-grade-watch"
+          : "audit-grade-risk";
+
+    const pillarsHtml = (sc.pillars || [])
+      .map((pl) => {
+        const barColor =
+          pl.status === "GOOD" ? "var(--positive)" : pl.status === "WATCH" ? "var(--accent)" : "var(--danger)";
+        const chipCls =
+          pl.status === "GOOD" ? "chip-positive" : pl.status === "WATCH" ? "chip-amber" : "chip-danger";
+        return `
+          <div class="audit-pillar-row">
+            <div class="audit-pillar-head">
+              <span><strong>${escapeHtml(pl.label)}</strong> · <span class="muted">${escapeHtml(pl.detail)}</span></span>
+              <span class="kpi-chip ${chipCls}">${escapeHtml(pl.status)} ${Number(pl.score) || 0}</span>
+            </div>
+            <div class="audit-pillar-track">
+              <div class="audit-pillar-fill" style="width:${Math.max(4, Math.min(100, Number(pl.score) || 0))}%;background:${barColor};"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const flagsHtml =
+      (sc.flags || []).length > 0
+        ? `<div class="audit-flags-list">${sc.flags.map((f) => `<div class="audit-flag-item">⚠ ${escapeHtml(f)}</div>`).join("")}</div>`
+        : `<p class="muted" style="font-size:0.8rem;margin-top:10px;">No critical custodial, slippage, or LP drain flags detected.</p>`;
+
+    const rotations = risk.rotationSuggestions || [];
+    const rotationHtml =
+      rotations.length > 0
+        ? `<div class="audit-rotation-list">${rotations
+            .map((r) => {
+              const isDup = r.type === "duplicate_exposure";
+              const badge = isDup
+                ? `<span class="kpi-chip chip-shadow">Duplicate Underlying</span>`
+                : `<span class="kpi-chip chip-positive">Save ~${Number(r.spreadSavingsBps) || 0} bps (${fmtUsd(r.estimatedSavingsUsd)})</span>`;
+              return `
+                <div class="audit-rotation-card">
+                  <div class="audit-rotation-top">
+                    <strong>${escapeHtml(r.underlyingSymbol)} · ${escapeHtml(r.fromSymbol)}</strong>
+                    ${badge}
+                  </div>
+                  <div>${escapeHtml(r.message)}</div>
+                </div>
+              `;
+            })
+            .join("")}</div>`
+        : `<p class="muted" style="font-size:0.84rem;line-height:1.5;">All held wrappers are already near optimal Solana parity with no duplicate-issuer fragmentation detected.</p>`;
+
+    return `
+      <div class="audit-v2-grid">
+        <section class="section-card">
+          <div class="audit-grade-header">
+            <div class="audit-grade-badge ${gradeCls}">${escapeHtml(sc.grade)}</div>
+            <div>
+              <h2 class="section-title" style="margin-bottom:2px;">Portfolio Risk Scorecard (${Number(sc.score) || 0}/100)</h2>
+              <p class="muted" style="font-size:0.8rem;margin:0;">HHI ${Number(sc.hhi || 0).toLocaleString()} · Weighted across issuer custody, exit depth, drift &amp; LP health.</p>
+            </div>
+          </div>
+          <div class="audit-pillars-list">${pillarsHtml}</div>
+          ${flagsHtml}
+        </section>
+
+        <section class="section-card">
+          <div class="section-head" style="margin-bottom:10px;">
+            <div>
+              <h2 class="section-title">Cross-Issuer Rotation Advisor (${rotations.length})</h2>
+              <p class="section-desc">Live wrapper basis arbitrage &amp; duplicate-underlying exposure checks.</p>
+            </div>
+          </div>
+          ${rotationHtml}
+        </section>
+      </div>
+    `;
+  };
+
+  const renderActivityHtml = (activity, swapsPage) => {
+    if (!activity) {
+      return `
+        <section class="section-card" style="margin-top:16px;">
+          <h2 class="section-title" style="margin-bottom:8px;">24/7 Trading Session DNA &amp; Recent Stock Swaps</h2>
+          <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">Classifying recent Solana equity swaps across U.S. RTH, After-Hours, Asia Overnight &amp; Weekend…</p>
+          <span class="ds-sk" style="display:block;width:100%;height:84px;border-radius:12px;"></span>
+        </section>
+      `;
+    }
+
+    const maxSessionVol = Math.max(1, ...(activity.sessions || []).map((s) => s.volumeUsd || 0));
+    const sessionsHtml = (activity.sessions || [])
+      .map((s) => {
+        const w = s.volumeUsd > 0 ? Math.max(4, Math.round((s.volumeUsd / maxSessionVol) * 100)) : 0;
+        const buyPct = s.volumeUsd > 0 ? Math.round((s.buyVolumeUsd / s.volumeUsd) * 100) : 50;
+        return `
+          <div class="session-row">
+            <span class="session-row-label">${escapeHtml(SESSION_LABELS[s.session] || s.session)}</span>
+            <div class="session-bar-track">
+              <div style="width:${w}%;display:flex;height:100%;">
+                <div class="session-bar-buy" style="width:${buyPct}%"></div>
+                <div class="session-bar-sell" style="width:${100 - buyPct}%"></div>
+              </div>
+            </div>
+            <span class="session-row-val">${Number(s.sharePct) || 0}% <span class="muted" style="font-size:0.74rem;">(${fmtUsd(s.volumeUsd)})</span></span>
+          </div>
+        `;
+      })
+      .join("");
+
+    const dexHtml =
+      (activity.preferredDexes || []).length > 0
+        ? `<div class="audit-dex-pills">${activity.preferredDexes
+            .map(
+              (d) =>
+                `<span class="audit-dex-pill"><strong>${escapeHtml(d.dex)}</strong> ${Number(d.sharePct) || 0}% (${Number(d.tradeCount) || 0} tx)</span>`
+            )
+            .join("")}</div>`
+        : "";
+
+    const swaps = activity.recentSwaps || [];
+    const totalPages = Math.max(1, Math.ceil(swaps.length / TABLE_PAGE_SIZE));
+    const safePage = Math.min(totalPages, Math.max(1, swapsPage));
+    const slice = swaps.slice((safePage - 1) * TABLE_PAGE_SIZE, safePage * TABLE_PAGE_SIZE);
+
+    return `
+      <section class="section-card" style="margin-top:16px;">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">24/7 Trading Session DNA (${Number(activity.totalEquityTrades) || 0} Equity Swaps)</h2>
+            <p class="section-desc">
+              ${Number(activity.offHoursSharePct) || 0}% off-hours volume · ${Number(activity.buySharePct) || 0}% buy-side ·
+              Dominant window: <strong>${escapeHtml(activity.dominantSession ? SESSION_LABELS[activity.dominantSession] || activity.dominantSession : "N/A")}</strong>
+            </p>
+          </div>
+          <span class="muted" style="font-size:0.76rem;">Total: ${fmtUsd(activity.totalEquityVolumeUsd || 0)}</span>
+        </div>
+        <div class="session-bars-stack" style="margin-bottom:8px;">${sessionsHtml}</div>
+        ${dexHtml}
+
+        <div style="margin-top:18px;">
+          <h3 class="section-title" style="font-size:0.96rem;margin-bottom:10px;">Recent Tokenized Stock Swaps (${swaps.length})</h3>
+          ${renderExpandableTableHtml({
+            tableId: `wallet-swaps-p${safePage}`,
+            emptyText: "No recent Solana tokenized stock swaps found in the last trade window.",
+            columns: [
+              { label: "Stock" },
+              { label: "Side" },
+              { label: "Size" },
+              { label: "Session", hideMobile: true },
+              { label: "DEX", hideMobile: true },
+              { label: "Time", hideMobile: true },
+              { label: "", detailLabel: "Tx", hideMobile: true },
+            ],
+            rows: slice.map((sw) => {
+              const isBuy = sw.kind === "buy";
+              const sideColor = isBuy ? "var(--positive)" : "var(--danger)";
+              const when = sw.timestamp ? new Date(sw.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+              const txUrl = sw.txHash ? `https://solscan.io/tx/${encodeURIComponent(sw.txHash)}` : "";
+              return {
+                cells: [
+                  `<strong>${escapeHtml(sw.symbol)}</strong> (${escapeHtml(sw.underlyingSymbol)})`,
+                  `<span style="color:${sideColor};font-weight:700;">${isBuy ? "BUY" : "SELL"}</span>`,
+                  fmtUsd(sw.volumeUsd),
+                  escapeHtml(SESSION_LABELS[sw.session] || sw.session),
+                  `<span class="kpi-chip chip-amber">${escapeHtml(sw.dex)}</span>`,
+                  escapeHtml(when),
+                  txUrl ? `<a href="${escapeHtml(txUrl)}" target="_blank" rel="noopener noreferrer" class="pill-btn">Solscan ↗</a>` : "—",
+                ],
+              };
+            }),
+          })}
+          ${
+            totalPages > 1
+              ? `<div style="margin-top:10px;display:flex;justify-content:center;">${renderBeuiPaginationHtml({
+                  id: "wallet-swaps-pager",
+                  page: safePage,
+                  totalPages,
+                  totalItems: swaps.length,
+                  pageSize: TABLE_PAGE_SIZE,
+                })}</div>`
+              : ""
+          }
+        </div>
+      </section>
+    `;
+  };
+
   const runAudit = async (wallet) => {
     const slot = document.getElementById("wallet-audit-results");
     if (!slot) return;
@@ -2270,59 +2550,93 @@ async function renderWalletAuditPage() {
       slot.innerHTML = `<div class="section-card"><p class="muted">Enter a valid Solana wallet address (32–44 base58 characters) or SNS domain (e.g. toly.sol).</p></div>`;
       return;
     }
+
+    const runId = ++activeAuditRunId;
     const cacheKey = wallet.trim().toLowerCase();
-    const cachedAudit = appState.walletAuditCache.get(cacheKey);
-    if (!cachedAudit) slot.innerHTML = renderWalletAuditSkeleton();
-    try {
-      let audit = cachedAudit;
-      if (!audit) {
-        const res = await fetch(`/api/stocks/wallet/${encodeURIComponent(wallet)}/audit`);
-        audit = await res.json();
-        if (!res.ok) throw new Error(audit.error || `HTTP ${res.status}`);
-        appState.walletAuditCache.set(cacheKey, audit);
+    const cached = appState.walletAuditCache.get(cacheKey);
+    const colors = ["var(--accent)", "var(--positive)", "var(--shadow-accent)", "var(--info)"];
+
+    const state = {
+      core: cached?.core || null,
+      risk: cached?.risk || null,
+      activity: cached?.activity || null,
+      swapsPage: 1,
+      stageStatus: {
+        s1: cached?.core ? "done" : "loading",
+        s2: cached?.risk ? "done" : "pending",
+        s3: cached?.activity ? "done" : "pending",
+      },
+    };
+
+    const paintFullLayout = () => {
+      if (runId !== activeAuditRunId) return;
+      const core = state.core;
+      const risk = state.risk;
+      const activity = state.activity;
+
+      if (!core) {
+        slot.innerHTML = `
+          ${renderStageStripHtml(state.stageStatus.s1, state.stageStatus.s2, state.stageStatus.s3)}
+          ${renderWalletAuditSkeleton()}
+        `;
+        return;
       }
 
-      const colors = ["var(--accent)", "var(--positive)", "var(--shadow-accent)", "var(--info)"];
+      const holdings = risk?.enrichedHoldings || core.holdings || [];
+      const issuerConc = risk?.issuerConcentration || core.issuerConcentration || [];
+      const eqPnl = Number(core.equityTotalPnlUsd || 0);
+      const eqPnlColor = eqPnl >= 0 ? "var(--positive)" : "var(--danger)";
+      const grade = risk?.riskScorecard?.grade || null;
+      const score = risk?.riskScorecard?.score ?? null;
+      const warnCount = risk ? risk.activeWarningCount : null;
+      const gradeChipCls =
+        grade === "A" || grade === "B" ? "chip-positive" : grade === "C" ? "chip-amber" : grade ? "chip-danger" : "chip-shadow";
+
       slot.innerHTML = `
+        ${renderStageStripHtml(state.stageStatus.s1, state.stageStatus.s2, state.stageStatus.s3)}
+
         <div class="insight-callout" style="margin-bottom:16px;">
-          <span><strong>Audit Summary${audit.resolvedDomain ? ` (${escapeHtml(audit.resolvedDomain)} → ${escapeHtml(String(audit.walletAddress || "").slice(0, 4))}…${escapeHtml(String(audit.walletAddress || "").slice(-4))})` : ""}:</strong> ${escapeHtml(audit.summaryHeadline)}</span>
-          <a href="/app/wrapped?wallet=${encodeURIComponent(wallet)}" data-link class="pill-btn" style="flex-shrink:0;">2026 Wrapped Video ↗</a>
+          <span><strong>Audit Summary${core.resolvedDomain ? ` (${escapeHtml(core.resolvedDomain)} → ${escapeHtml(String(core.walletAddress || "").slice(0, 4))}…${escapeHtml(String(core.walletAddress || "").slice(-4))})` : ""}:</strong> ${escapeHtml(core.summaryHeadline)}</span>
+          <div class="audit-callout-actions">
+            <button type="button" id="btn-share-audit-png" class="pill-btn" ${!risk ? "disabled" : ""}>${risk ? "Share Audit PNG" : "Scoring…"}</button>
+            <a href="/app/wrapped?wallet=${encodeURIComponent(wallet)}" data-link class="pill-btn">2026 Wrapped Video ↗</a>
+          </div>
         </div>
 
         <div class="kpi-grid" style="margin-bottom:16px;">
           <div class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Tokenized Equity Value</span><span class="kpi-chip chip-amber">Portfolio</span></div>
-            <div class="kpi-value">${fmtUsd(audit.totalEquityValueUsd)}</div>
-            <div class="kpi-sub">${audit.holdings.length} equity position(s)</div>
+            <div class="kpi-top"><span class="kpi-label">Tokenized Equity Value</span><span class="kpi-chip chip-amber">${Number(core.matchedRwaUniverseCount || 100)} RWAs</span></div>
+            <div class="kpi-value">${fmtUsd(core.totalEquityValueUsd)}</div>
+            <div class="kpi-sub">${holdings.length} equity position(s) detected</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Solana Realized PnL</span><span class="kpi-chip chip-positive">${escapeHtml(audit.walletPnl?.tier?.replace("_", " ") || "N/A")}</span></div>
-            <div class="kpi-value">${fmtUsd(audit.walletPnl?.totalRealizedPnlUsd || 0)}</div>
-            <div class="kpi-sub">${audit.walletPnl?.totalTokensTraded || 0} tokens traded</div>
+            <div class="kpi-top"><span class="kpi-label">Equity-Only PnL</span><span class="kpi-chip chip-positive">${escapeHtml(core.walletPnl?.tier?.replace("_", " ") || "N/A")}</span></div>
+            <div class="kpi-value" style="color:${eqPnlColor};">${eqPnl >= 0 ? "+" : "-"}${fmtUsd(Math.abs(eqPnl))}</div>
+            <div class="kpi-sub">All-Solana Realized: ${fmtUsd(core.walletPnl?.totalRealizedPnlUsd || 0)}</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-top"><span class="kpi-label">Top Issuer Share</span><span class="kpi-chip chip-shadow">Issuer Risk</span></div>
-            <div class="kpi-value">${audit.issuerConcentration[0] ? `${audit.issuerConcentration[0].sharePct}%` : "0%"}</div>
-            <div class="kpi-sub">${escapeHtml(audit.issuerConcentration[0]?.issuer || "None")}</div>
+            <div class="kpi-value">${issuerConc[0] ? `${issuerConc[0].sharePct}%` : "0%"}</div>
+            <div class="kpi-sub">${escapeHtml(issuerConc[0]?.issuer || "None")}${risk?.riskScorecard ? ` · HHI ${Number(risk.riskScorecard.hhi).toLocaleString()}` : ""}</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Active Warnings</span><span class="kpi-chip chip-danger">Parity</span></div>
-            <div class="kpi-value">${audit.holdings.filter((h) => h.warning).length}</div>
-            <div class="kpi-sub">Depeg or thin-pool flags</div>
+            <div class="kpi-top"><span class="kpi-label">Portfolio Risk Grade</span><span class="kpi-chip ${gradeChipCls}">${grade ? `${score}/100` : "Loading"}</span></div>
+            <div class="kpi-value">${grade ? `Grade ${escapeHtml(grade)}` : "…"}</div>
+            <div class="kpi-sub">${warnCount !== null ? `${warnCount} active warning(s)` : "Checking liquidity & parity…"}</div>
           </div>
         </div>
 
         ${
-          audit.issuerConcentration.length > 0
+          issuerConc.length > 0
             ? `<section class="section-card" style="margin-bottom:16px;">
                 <h2 class="section-title">Issuer Concentration</h2>
                 <div class="issuer-bar-track">
-                  ${audit.issuerConcentration
+                  ${issuerConc
                     .map((ic, i) => `<div style="width:${Number(ic.sharePct) || 0}%;background:${colors[i % colors.length]};height:100%;" title="${escapeHtml(ic.issuer)}: ${Number(ic.sharePct) || 0}%"></div>`)
                     .join("")}
                 </div>
                 <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:0.8rem;">
-                  ${audit.issuerConcentration
+                  ${issuerConc
                     .map((ic, i) => `<span style="display:inline-flex;align-items:center;gap:6px;"><i class="dot" style="background:${colors[i % colors.length]}"></i><strong>${escapeHtml(ic.issuer)}</strong> ${Number(ic.sharePct) || 0}% (${fmtUsd(ic.valueUsd)})</span>`)
                     .join("")}
                 </div>
@@ -2330,36 +2644,100 @@ async function renderWalletAuditPage() {
             : ""
         }
 
+        <div id="audit-risk-rotation-slot">${renderRiskAndRotationHtml(risk)}</div>
+
         <section class="section-card">
-          <h2 class="section-title">Audited Equity Holdings (${audit.holdings.length})</h2>
-          ${renderExpandableTableHtml({
-            tableId: "wallet-holdings",
-            emptyText: "No tracked Solana tokenized stocks found in this wallet.",
-            columns: [
-              { label: "Wrapper" },
-              { label: "Issuer", hideMobile: true },
-              { label: "Value" },
-              { label: "Wrapper Spread" },
-              { label: "Off-Hours Drift", hideMobile: true },
-              { label: "Status / Warning", hideMobile: true },
-              { label: "", detailLabel: "Terminal", hideMobile: true },
-            ],
-            rows: audit.holdings.map((h) => ({
-              cells: [
-                `<strong>${escapeHtml(h.tokenSymbol)}</strong> (${escapeHtml(h.underlyingSymbol)})`,
-                escapeHtml(h.issuer),
-                fmtUsd(h.valueUsd),
-                `${Number(h.wrapperSpreadBps) || 0} bps`,
-                fmtBps(h.offHoursDriftBps),
-                h.warning ? `<span style="color:var(--danger);font-weight:600;">${escapeHtml(h.warning)}</span>` : `<span class="kpi-chip chip-positive">NORMAL</span>`,
-                `<a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
-              ],
-            })),
-          })}
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">Audited Equity Holdings (${holdings.length})</h2>
+              <p class="section-desc">Cost basis, equity PnL, live pool exit impact, and cross-issuer parity across all tracked Solana RWAs.</p>
+            </div>
+          </div>
+          <div id="audit-holdings-slot">${renderHoldingsTableHtml(holdings, Boolean(risk))}</div>
         </section>
+
+        <div id="audit-activity-slot">${renderActivityHtml(activity, state.swapsPage)}</div>
       `;
+
+      document.getElementById("btn-share-audit-png")?.addEventListener("click", () => {
+        if (!state.core || !state.risk) return;
+        downloadWalletAuditShareCardPng({
+          ...state.core,
+          holdings: state.risk.enrichedHoldings,
+          issuerConcentration: state.risk.issuerConcentration,
+          riskScorecard: state.risk.riskScorecard,
+          activeWarningCount: state.risk.activeWarningCount,
+        });
+      });
+
+      const actSlot = document.getElementById("audit-activity-slot");
+      if (actSlot && state.activity && (state.activity.recentSwaps || []).length > TABLE_PAGE_SIZE) {
+        bindBeuiPagination(actSlot, "wallet-swaps-pager", (nextPage) => {
+          state.swapsPage = nextPage;
+          actSlot.innerHTML = renderActivityHtml(state.activity, state.swapsPage);
+          bindBeuiPagination(actSlot, "wallet-swaps-pager", (p2) => {
+            state.swapsPage = p2;
+            paintFullLayout();
+          });
+        });
+      }
+    };
+
+    // Instant render if fully cached from earlier tab visit
+    if (cached?.core && cached?.risk && cached?.activity) {
+      paintFullLayout();
+      return;
+    }
+
+    paintFullLayout();
+
+    try {
+      // STAGE 1: Core balances + per-token cost basis + 100-RWA matching
+      const res1 = await fetch(`/api/stocks/wallet/${encodeURIComponent(wallet)}/audit/core`);
+      const coreData = await res1.json();
+      if (runId !== activeAuditRunId) return;
+      if (!res1.ok) throw new Error(coreData.error || `HTTP ${res1.status}`);
+      state.core = coreData;
+      state.stageStatus.s1 = "done";
+      state.stageStatus.s2 = "loading";
+      paintFullLayout();
+
+      // STAGE 2: Liquidity exit stress-test, cross-issuer rotation & A-F Risk Scorecard
+      const tickersParam = (coreData.detectedTickers || []).join(",");
+      const riskUrl = tickersParam
+        ? `/api/stocks/wallet/${encodeURIComponent(wallet)}/audit/risk?tickers=${encodeURIComponent(tickersParam)}`
+        : `/api/stocks/wallet/${encodeURIComponent(wallet)}/audit/risk`;
+      const res2 = await fetch(riskUrl);
+      const riskData = await res2.json();
+      if (runId !== activeAuditRunId) return;
+      if (!res2.ok) throw new Error(riskData.error || `HTTP ${res2.status}`);
+      state.risk = riskData;
+      state.stageStatus.s2 = "done";
+      state.stageStatus.s3 = "loading";
+      paintFullLayout();
+
+      // STAGE 3: 24/7 Trading Session DNA & Recent Tokenized Stock Swaps
+      const res3 = await fetch(`/api/stocks/wallet/${encodeURIComponent(wallet)}/audit/activity`);
+      const activityData = await res3.json();
+      if (runId !== activeAuditRunId) return;
+      if (!res3.ok) throw new Error(activityData.error || `HTTP ${res3.status}`);
+      state.activity = activityData;
+      state.stageStatus.s3 = "done";
+      appState.walletAuditCache.set(cacheKey, {
+        core: state.core,
+        risk: state.risk,
+        activity: state.activity,
+      });
+      paintFullLayout();
     } catch (err) {
-      slot.innerHTML = `<div class="section-card"><p class="muted">Audit failed: ${escapeHtml(err?.message || "Unknown error")}</p></div>`;
+      if (runId !== activeAuditRunId) return;
+      if (!state.core) {
+        slot.innerHTML = `<div class="section-card"><p class="muted">Audit failed: ${escapeHtml(err?.message || "Unknown error")}</p></div>`;
+      } else {
+        if (state.stageStatus.s2 === "loading") state.stageStatus.s2 = "error";
+        if (state.stageStatus.s3 === "loading") state.stageStatus.s3 = "error";
+        paintFullLayout();
+      }
     }
   };
 
