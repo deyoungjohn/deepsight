@@ -643,11 +643,13 @@ export class GraphCanvasController {
             : hit.nodeType === "wash_actor"
               ? "Anomalous Actor"
               : "Profitable Trader";
+        const isWrapperNode = String(hit.id).startsWith("wrapper:");
+        const detailLines = isWrapperNode
+          ? `DEX Reserve: ${fmtUsd(hit.holdingUsd)}<br/>24h Volume: ${fmtUsd(hit.totalTradeVolumeUsd)}<br/>Price: ${hit.avgBuyPriceUsd ? `$${Number(hit.avgBuyPriceUsd).toFixed(2)}` : "N/A"}`
+          : `Realized PnL: ${fmtUsd(hit.realizedPnlUsd)}<br/>Unrealized PnL: ${fmtUsd(hit.unrealizedPnlUsd)}<br/>${hit.totalTokensTraded ? `Tokens Traded: ${Number(hit.totalTokensTraded).toLocaleString()}` : `Wrappers Active: ${Number(hit.sharedLongTailCount) || 1}`}`;
         this.tooltipEl.innerHTML = `
           <strong>${escapeHtml(hit.label || hit.shortAddress)}</strong> (${escapeHtml(roleLabel)})<br/>
-          Holding: ${fmtUsd(hit.holdingUsd)} (${fmtPct(hit.supplyPct)})<br/>
-          Realized PnL: ${fmtUsd(hit.realizedPnlUsd)}<br/>
-          Anomalous: ${Number(hit.anomalousTxCount) || 0} txs (${fmtPct(hit.anomalyRatio * 100)})
+          ${detailLines}
         `;
         this.tooltipEl.style.left = `${Math.min(rect.width - 240, ev.clientX - rect.left + 14)}px`;
         this.tooltipEl.style.top = `${Math.max(10, ev.clientY - rect.top - 10)}px`;

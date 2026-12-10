@@ -158,14 +158,20 @@ function fmtPrice(p) {
 
 async function fetchHeatmap() {
   if (appState.heatmapCache) return appState.heatmapCache;
-  const res = await fetch("/api/stocks/heatmap");
-  if (!res.ok) throw new Error("Failed to load equities heatmap");
-  const data = await res.json();
-  appState.heatmapCache = data;
-  for (const s of data.stocks || []) {
-    appState.stockCache.set(s.underlyingSymbol.toUpperCase(), s);
-  }
-  return data;
+  if (appState.heatmapPromise) return appState.heatmapPromise;
+  appState.heatmapPromise = (async () => {
+    const res = await fetch("/api/stocks/heatmap");
+    if (!res.ok) throw new Error("Failed to load equities heatmap");
+    const data = await res.json();
+    appState.heatmapCache = data;
+    for (const st of data.stocks || []) {
+      appState.stockCache.set(st.underlyingSymbol.toUpperCase(), st);
+    }
+    return data;
+  })().finally(() => {
+    appState.heatmapPromise = null;
+  });
+  return appState.heatmapPromise;
 }
 
 async function fetchStock(ticker, bypassCache = false) {
@@ -183,12 +189,18 @@ async function fetchKnownMarkets() {
   if (Array.isArray(appState.knownMarkets) && appState.knownMarkets.length > 0) {
     return appState.knownMarkets;
   }
-  const res = await fetch("/api/stocks/markets");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  const list = Array.isArray(data?.markets) ? data.markets : [];
-  appState.knownMarkets = list;
-  return list;
+  if (appState.knownMarketsPromise) return appState.knownMarketsPromise;
+  appState.knownMarketsPromise = (async () => {
+    const res = await fetch("/api/stocks/markets");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data?.markets) ? data.markets : [];
+    appState.knownMarkets = list;
+    return list;
+  })().finally(() => {
+    appState.knownMarketsPromise = null;
+  });
+  return appState.knownMarketsPromise;
 }
 
 function resolveKnownMarket(rawQuery, markets) {
@@ -526,12 +538,13 @@ function buildStockGraphForCanvas(ev) {
       label: isCrossArb ? `Cross-Issuer Arb (${shortAddr})` : shortAddr,
       nodeType: sw.tier === "SMART_MONEY" ? "ghost" : "holder",
       clusterId: isCrossArb ? "C1" : null,
-      supplyPct: 2.5,
-      holdingUsd: Math.max(25_000, sw.totalUnrealizedPnlUsd * 3),
+      supplyPct: 0,
+      holdingUsd: Math.max(0, sw.totalUnrealizedPnlUsd || 0),
       realizedPnlUsd: sw.totalRealizedPnlUsd,
       unrealizedPnlUsd: sw.totalUnrealizedPnlUsd,
+      totalTokensTraded: sw.totalTokensTraded || 0,
       avgBuyPriceUsd: ev.lens3.parity.medianPriceUsd || null,
-      totalTradeVolumeUsd: sw.totalRealizedPnlUsd * 2.5,
+      totalTradeVolumeUsd: 0,
       anomalousTxCount: 0,
       anomalousVolumeUsd: 0,
       anomalyRatio: 0,
@@ -933,7 +946,11 @@ function renderDocsPage() {
               { cells: ["<code>GET /api/stocks/heatmap</code>", "Equities", "Returns basis spread, off-hours drift, and smart-money bias across tracked tickers."] },
               { cells: ["<code>GET /api/stocks/:ticker</code>", "Forensics", "Full 3-lens microstructure evaluation for a canonical ticker (e.g. NVDA, TSLA, SPY)."] },
               { cells: ["<code>GET /api/stocks/rwa-quoted-pools</code>", "DeFi Radar", "Discovers Solana DEX pools quoted directly in tokenized stocks."] },
-              { cells: ["<code>GET /api/stocks/wallet/:address/audit</code>", "Audit", "Audits a Solana wallet's equity positions, issuer concentration, and depeg warnings."] },
+              { cells: ["<code>GET /api/stocks/wallet/:address/audit</code>", "Audit", "Full wallet tokenized equity audit across all tracked Solana RWAs."] },
+              { cells: ["<code>GET /api/stocks/wallet/:address/audit/core</code>", "Audit", "Stage 1 progressive audit: balances, cost basis, and per-token equity PnL."] },
+              { cells: ["<code>GET /api/stocks/wallet/:address/audit/risk</code>", "Audit", "Stage 2 progressive audit: pool exit impact, parity, risk grade, and rotation advisor."] },
+              { cells: ["<code>GET /api/stocks/wallet/:address/audit/activity</code>", "Audit", "Stage 3 progressive audit: 24/7 session DNA and recent tokenized stock swaps."] },
+              { cells: ["<code>GET /api/stocks/wallet/:address/wrapped</code>", "Wrapped", "Generates 2026 Solana Equities Wrapped telemetry, PnL curve, and top-5 convictions."] },
               { cells: ["<code>GET /api/actions/stock/:ticker</code>", "Blinks", "Returns Solana Actions / Blinks metadata card for sharing live ticker insights on X."] },
             ],
           })}
@@ -1711,14 +1728,16 @@ async function renderStockDetailPage(ticker) {
         rows: ev.wrappers.map((w) => {
           const spreadBps = cheapestPrice > 0 ? Math.round(((w.priceUsd - cheapestPrice) / cheapestPrice) * 10_000) : 0;
           const reserve = w.topPools.reduce((a, p) => a + p.reserveUsd, 0);
+          const isLiquid = reserve >= 5_000 || Number(w.volume24hUsd || 0) > 0;
           const primaryDex = w.topPools[0]?.dexId || "solana";
-          const spreadColor = spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)";
+          const spreadColor = !isLiquid ? "var(--muted)" : spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)";
+          const spreadLabel = !isLiquid ? "Illiquid" : spreadBps === 0 ? "Cheapest" : `${spreadBps > 0 ? "+" : ""}${spreadBps} bps`;
           return {
             cells: [
               `<strong>${escapeHtml(w.tokenSymbol)}</strong>`,
               escapeHtml(w.issuer),
               fmtPrice(w.priceUsd),
-              `<span style="color:${spreadColor};font-weight:700;">${spreadBps === 0 ? "Cheapest" : `+${spreadBps} bps`}</span>`,
+              `<span style="color:${spreadColor};font-weight:700;">${spreadLabel}</span>`,
               fmtUsd(w.volume24hUsd),
               fmtUsd(reserve),
               `<span class="kpi-chip chip-amber">${escapeHtml(primaryDex)}</span>`,
@@ -1880,7 +1899,7 @@ async function renderStockDetailPage(ticker) {
       <p class="inspector-takeaway">${escapeHtml(takeaway)}</p>
       <div class="kv-grid">
         <div class="kv-box"><span class="kv-label">${isWrapper ? "Wrapper Price" : "All-Time Solana PnL"}</span><span class="kv-val" style="color:var(--positive);">${isWrapper ? fmtPrice(node.avgBuyPriceUsd || 0) : fmtUsd(node.realizedPnlUsd)}</span></div>
-        <div class="kv-box"><span class="kv-label">${isWrapper ? "Solana DEX Reserve" : "Tracked Activity"}</span><span class="kv-val">${isWrapper ? fmtUsd(node.holdingUsd) : (isArb ? `${node.sharedLongTailCount} wrappers` : fmtUsd(node.holdingUsd))}</span></div>
+        <div class="kv-box"><span class="kv-label">${isWrapper ? "Solana DEX Reserve" : (isArb ? "Active Wrappers" : "Unrealized PnL")}</span><span class="kv-val">${isWrapper ? fmtUsd(node.holdingUsd) : (isArb ? `${node.sharedLongTailCount} wrappers` : fmtUsd(node.unrealizedPnlUsd || 0))}</span></div>
       </div>
     `;
   };
@@ -2346,12 +2365,21 @@ async function renderWalletAuditPage() {
   const renderStageStripHtml = (s1, s2, s3) => {
     const pill = (num, label, state) => {
       const cls = state === "done" ? "is-done" : state === "loading" ? "is-loading" : state === "error" ? "is-error" : "";
-      const icon = state === "done" ? "✓" : state === "error" ? "!" : `${num}.`;
-      return `<span class="audit-stage-pill ${cls}"><span class="audit-stage-dot"></span>${icon} ${label}</span>`;
+      const indicator =
+        state === "loading"
+          ? `<span class="ds-dots-loader is-accent" aria-hidden="true"><i></i><i></i><i></i></span>`
+          : state === "done"
+            ? "✓"
+            : state === "error"
+              ? "!"
+              : `${num}.`;
+      return `<span class="audit-stage-pill ${cls}">${indicator} ${label}</span>`;
     };
+    const rwaCount = Array.isArray(appState.knownMarkets) && appState.knownMarkets.length > 0 ? appState.knownMarkets.length : null;
+    const step1Label = rwaCount ? `Balances & Cost Basis (${rwaCount} RWAs)` : "Balances & Cost Basis";
     return `
       <div class="audit-progress-strip" id="audit-progress-strip">
-        ${pill(1, "Balances & Cost Basis (100 RWAs)", s1)}
+        ${pill(1, step1Label, s1)}
         ${pill(2, "Liquidity, Parity & Risk Grade", s2)}
         ${pill(3, "24/7 Session DNA & Swaps", s3)}
       </div>
@@ -2397,9 +2425,11 @@ async function renderWalletAuditPage() {
             : `<span class="muted">N/A</span>`;
         const statusCell = !riskLoaded
           ? `<span class="kpi-chip chip-shadow">Checking…</span>`
-          : h.warning
-            ? `<span style="color:var(--danger);font-weight:600;">${escapeHtml(h.warning)}</span>`
-            : `<span class="kpi-chip chip-positive">NORMAL</span>`;
+          : h.depegSeverity === "UNSCORED"
+            ? `<span class="kpi-chip chip-shadow">UNSCORED</span>`
+            : h.warning
+              ? `<span style="color:var(--danger);font-weight:600;">${escapeHtml(h.warning)}</span>`
+              : `<span class="kpi-chip chip-positive">NORMAL</span>`;
 
         return {
           cells: [
@@ -3240,13 +3270,23 @@ async function renderWrapped2026Page() {
       const btn = evBtn.currentTarget;
       btn.disabled = true;
       const prevHtml = btn.innerHTML;
-      btn.textContent = "Saving…";
+      const initState = player.getRecordingState?.();
+      btn.textContent = initState?.ready ? "Saving…" : `Recording ${initState?.progressPct ?? 0}%…`;
+      if (!initState?.ready && statusEl) {
+        statusEl.textContent = "Recording full 29s story with audio — download will start automatically when complete.";
+      }
+      const progTimer = setInterval(() => {
+        const st = player.getRecordingState?.();
+        if (!st) return;
+        btn.textContent = st.ready ? "Saving…" : `Recording ${st.progressPct}%…`;
+      }, 250);
       try {
         const rec = await player.downloadRecordedVideo();
-        if (statusEl) statusEl.textContent = `Saved ${rec.filename} instantly (no re-render)!`;
+        if (statusEl) statusEl.textContent = `Saved ${rec.filename}!`;
       } catch (err) {
         if (statusEl) statusEl.textContent = err?.message || "Could not save video.";
       } finally {
+        clearInterval(progTimer);
         btn.disabled = false;
         btn.innerHTML = prevHtml;
       }
@@ -3385,8 +3425,20 @@ async function renderWrapped2026Page() {
   wInput?.addEventListener("input", syncWrappedValidation);
   syncWrappedValidation();
 
-  document.getElementById("btn-wrapped-demo")?.addEventListener("click", () => loadWrapped("demo", { demo: true }));
-  document.getElementById("btn-wrapped-demo-empty")?.addEventListener("click", () => loadWrapped("demo", { demo: true }));
+  const runSampleDemo = () => {
+    if (wInput) {
+      wInput.value = "soltrader.sol";
+      syncWrappedValidation();
+    }
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete("wallet");
+      window.history.replaceState(null, "", `${u.pathname}${u.search}`);
+    } catch (_) {}
+    loadWrapped("demo", { demo: true });
+  };
+  document.getElementById("btn-wrapped-demo")?.addEventListener("click", runSampleDemo);
+  document.getElementById("btn-wrapped-demo-empty")?.addEventListener("click", runSampleDemo);
 
   const connectBtn = document.getElementById("btn-wrapped-connect");
   const syncConnect = () => {
@@ -3492,7 +3544,7 @@ async function renderEmbedStockCard(ticker) {
               <div class="kv-box"><span class="kv-label">Solana Reserve</span><span class="kv-val">${fmtUsd(ev.lens3.totalSolanaReserveUsd)}</span></div>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;gap:8px;flex-wrap:wrap;" class="muted">
-              <span style="display:inline-flex;align-items:center;gap:6px;"><i class="embed-live-dot"></i> Live · 60s (${updatedTime}) · Data by CoinGecko API</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;"><span class="ds-dots-loader is-positive" aria-hidden="true"><i></i><i></i><i></i></span> Live · 60s (${updatedTime}) · Data by CoinGecko API</span>
               <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;">Open in DeepSight ↗</a>
             </div>
           </div>
@@ -3646,6 +3698,19 @@ async function renderEmbedWidgetPage() {
     hintId: "embed-demo-hint",
     markets: knownMarkets,
     onValidSubmit: (matched) => {
+      const symUpper = String(matched.symbol || "").toUpperCase();
+      const tabGroup = rootEl.querySelector('#embed-demo-ticker-tabs');
+      if (tabGroup) {
+        let matchedPill = false;
+        tabGroup.querySelectorAll('input[type="radio"]').forEach((radio) => {
+          const isMatch = String(radio.value || "").toUpperCase() === symUpper;
+          radio.checked = isMatch;
+          if (isMatch) matchedPill = true;
+        });
+        if (!matchedPill) {
+          tabGroup.dataset.activeValue = "";
+        }
+      }
       syncWidget(matched.rwaId || matched.symbol, appState.embedDemoTheme);
     },
   });

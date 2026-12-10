@@ -178,7 +178,7 @@ export interface WalletEquityHoldingAudit {
   wrapperSpreadBps: number;
   offHoursDriftBps: number | null;
   totalPoolReserveUsd: number;
-  depegSeverity: "NORMAL" | "ELEVATED" | "SEVERE";
+  depegSeverity: "NORMAL" | "ELEVATED" | "SEVERE" | "UNSCORED";
   warning: string | null;
   livePriceUsd?: number | null;
   averageBuyPriceUsd?: number | null;
