@@ -4822,3 +4822,191 @@ body,
     max-width: calc(100% - 20px);
   }
 }
+
+/* ==========================================================================
+   Wallet Audit v2 — Progressive Stages, Risk Scorecard, Rotation & Session DNA
+   ========================================================================== */
+.audit-progress-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.audit-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.audit-stage-pill.is-loading {
+  color: var(--accent-text);
+  border-color: rgba(245, 146, 51, 0.45);
+  background: rgba(245, 146, 51, 0.1);
+}
+.audit-stage-pill.is-done {
+  color: var(--positive);
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.08);
+}
+.audit-stage-pill.is-error {
+  color: var(--danger);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.audit-stage-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.audit-stage-pill.is-loading .audit-stage-dot {
+  animation: ds-pulse 1.1s ease-in-out infinite;
+}
+@keyframes ds-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+.audit-v2-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.audit-grade-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.audit-grade-badge {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.8rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  border: 2px solid currentColor;
+  background: rgba(255, 255, 255, 0.03);
+}
+.audit-grade-good { color: var(--positive); }
+.audit-grade-watch { color: var(--accent-text); }
+.audit-grade-risk { color: var(--danger); }
+
+.audit-pillars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.audit-pillar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.audit-pillar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+.audit-pillar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+.audit-pillar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+.audit-flags-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.audit-flag-item {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.24);
+  color: var(--text);
+}
+
+.audit-rotation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.audit-rotation-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  line-height: 1.48;
+}
+.audit-rotation-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.audit-dex-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.audit-dex-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+}
+
+.audit-callout-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .audit-v2-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .audit-callout-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

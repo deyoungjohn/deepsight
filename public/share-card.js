@@ -320,3 +320,171 @@ export function downloadTreemapShareCardPng({ items, tierLabel, timeframeLabel, 
   drawBrandFooter(ctx, W, H);
   triggerDownload(canvas, `deepsight-rwa-heatmap-${timeframeLabel.toLowerCase()}.png`);
 }
+
+/**
+ * Generates & downloads a 1200x630 PNG Share Card for the audited Solana Equity Wallet.
+ */
+export function downloadWalletAuditShareCardPng(audit) {
+  const W = 1200;
+  const H = 630;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#0b0d11");
+  bg.addColorStop(1, "#12151c");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(W - 140, 80, 10, W - 140, 80, 440);
+  glow.addColorStop(0, "rgba(245, 146, 51, 0.18)");
+  glow.addColorStop(1, "rgba(245, 146, 51, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  const walletAddr = String(audit.walletAddress || "");
+  const displayWallet =
+    audit.resolvedDomain ||
+    (walletAddr.length > 10 ? `${walletAddr.slice(0, 6)}…${walletAddr.slice(-4)}` : walletAddr || "Solana Wallet");
+
+  ctx.fillStyle = "#f5f6f8";
+  ctx.font = '800 42px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.fillText("Wallet Equity Audit", 48, 38);
+
+  ctx.fillStyle = "#9aa1ad";
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText(displayWallet, 48, 88);
+
+  // Risk Grade Pill (top right)
+  const grade = audit.riskScorecard?.grade || "—";
+  const score = audit.riskScorecard?.score ?? null;
+  const gradeColor =
+    grade === "A" || grade === "B" ? "#22c55e" : grade === "C" ? "#f59233" : "#ef4444";
+
+  roundRect(ctx, W - 268, 38, 220, 74, 18);
+  ctx.fillStyle = "rgba(255,255,255,0.04)";
+  ctx.fill();
+  ctx.strokeStyle = gradeColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = gradeColor;
+  ctx.font = '800 38px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.textAlign = "left";
+  ctx.fillText(`Grade ${grade}`, W - 248, 52);
+
+  if (score !== null) {
+    ctx.fillStyle = "#9aa1ad";
+    ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText(`${score}/100`, W - 64, 68);
+  }
+  ctx.textAlign = "left";
+
+  // 4 KPI Cards
+  const eqPnl = Number(audit.equityTotalPnlUsd || 0);
+  const topIssuer = audit.issuerConcentration?.[0];
+  const kpis = [
+    {
+      label: "TOKENIZED EQUITY VALUE",
+      value: fmtUsdShort(audit.totalEquityValueUsd || 0),
+      sub: `${(audit.holdings || []).length} position(s)`,
+      color: "#f5f6f8",
+    },
+    {
+      label: "EQUITY-ONLY PNL",
+      value: `${eqPnl >= 0 ? "+" : ""}${fmtUsdShort(eqPnl)}`,
+      sub: "Realized + Unrealized",
+      color: eqPnl >= 0 ? "#22c55e" : "#ef4444",
+    },
+    {
+      label: "TOP ISSUER SHARE",
+      value: topIssuer ? `${topIssuer.sharePct}%` : "0%",
+      sub: topIssuer ? `${topIssuer.issuer} (HHI ${audit.riskScorecard?.hhi ?? "—"})` : "None",
+      color: (topIssuer?.sharePct || 0) >= 70 ? "#f59233" : "#f5f6f8",
+    },
+    {
+      label: "ACTIVE WARNINGS",
+      value: String(audit.activeWarningCount ?? (audit.holdings || []).filter((h) => h.warning).length),
+      sub: "Depeg / Slippage / LP flags",
+      color: (audit.activeWarningCount || 0) > 0 ? "#ef4444" : "#22c55e",
+    },
+  ];
+
+  const cardW = 262;
+  const cardGap = 18;
+  kpis.forEach((k, i) => {
+    const x = 48 + i * (cardW + cardGap);
+    const y = 136;
+    roundRect(ctx, x, y, cardW, 118, 16);
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "#8b909a";
+    ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(k.label, x + 18, y + 18);
+
+    ctx.fillStyle = k.color;
+    ctx.font = '800 30px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(k.value, x + 18, y + 44);
+
+    ctx.fillStyle = "#9aa1ad";
+    ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(k.sub.slice(0, 30), x + 18, y + 86);
+  });
+
+  // Top Audited Holdings Card
+  roundRect(ctx, 48, 274, W - 96, 256, 18);
+  ctx.fillStyle = "rgba(255,255,255,0.025)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = "#f5f6f8";
+  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("Top Audited Tokenized Equities", 72, 294);
+
+  const topHoldings = (audit.holdings || []).slice(0, 4);
+  if (topHoldings.length === 0) {
+    ctx.fillStyle = "#8b909a";
+    ctx.font = '500 16px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText("No Solana tokenized equities detected in this wallet.", 72, 344);
+  } else {
+    topHoldings.forEach((h, idx) => {
+      const ry = 334 + idx * 46;
+      ctx.fillStyle = "#f5f6f8";
+      ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+      ctx.fillText(`${h.tokenSymbol} (${h.underlyingSymbol})`, 72, ry);
+
+      ctx.fillStyle = "#9aa1ad";
+      ctx.font = '500 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+      ctx.fillText(String(h.issuer || "").slice(0, 24), 310, ry + 2);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '700 17px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText(fmtUsdShort(h.valueUsd || 0), 690, ry);
+
+      const hPnl = Number(h.realizedPnlUsd || 0) + Number(h.unrealizedPnlUsd || 0);
+      ctx.fillStyle = hPnl >= 0 ? "#22c55e" : "#ef4444";
+      ctx.fillText(`${hPnl >= 0 ? "+" : ""}${fmtUsdShort(hPnl)} PnL`, 910, ry);
+
+      const impact = h.estimatedExitImpactBps != null ? `~${h.estimatedExitImpactBps} bps exit` : `${h.wrapperSpreadBps || 0} bps spread`;
+      ctx.fillStyle = (h.estimatedExitImpactBps || 0) >= 100 ? "#ef4444" : "#9aa1ad";
+      ctx.font = '600 14px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+      ctx.fillText(impact, W - 72, ry + 2);
+      ctx.textAlign = "left";
+    });
+  }
+
+  drawBrandFooter(ctx, W, H);
+  triggerDownload(canvas, `deepsight-wallet-audit-${displayWallet.replace(/[^a-z0-9._-]/gi, "_")}.png`);
+}
