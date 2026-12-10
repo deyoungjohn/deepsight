@@ -950,43 +950,51 @@ function renderDocsPage() {
    ========================================================================== */
 const EXPAND_CHEVRON_SVG = `<svg class="expand-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="m6 9 6 6 6-6"/></svg>`;
 
-function renderExpandableTableHtml({ tableId, columns, rows, emptyText = "No records found." }) {
-  const totalCols = columns.length + 1;
-  const thead = `<thead><tr>${columns
+function renderExpandableTableHtml({ tableId, columns, rows, emptyText = "No records found.", alwaysExpandable = false }) {
+  const visibleCols = columns.map((c, ci) => ({ ...c, ci })).filter((c) => !c.foldAlways);
+  const totalCols = visibleCols.length + 1;
+  const expandColCls = alwaysExpandable ? "col-expand-always" : "col-expand-mobile";
+  const tableCls = alwaysExpandable ? "data-table data-table-expandable data-table-always-expandable" : "data-table data-table-expandable";
+
+  const thead = `<thead><tr>${visibleCols
     .map((c) => `<th scope="col" class="${c.hideMobile ? "col-hide-mobile" : ""}">${c.label}</th>`)
-    .join("")}<th scope="col" class="col-expand-mobile" aria-label="Details"></th></tr></thead>`;
+    .join("")}<th scope="col" class="${expandColCls}" aria-label="Details"></th></tr></thead>`;
 
   if (!rows || rows.length === 0) {
-    return `<div class="data-table-wrap"><table class="data-table data-table-expandable" data-expand-table="${tableId}">${thead}<tbody><tr><td colspan="${totalCols}" class="muted">${emptyText}</td></tr></tbody></table></div>`;
+    return `<div class="data-table-wrap"><table class="${tableCls}" data-expand-table="${tableId}" data-always-expandable="${alwaysExpandable ? "true" : "false"}">${thead}<tbody><tr><td colspan="${totalCols}" class="muted">${emptyText}</td></tr></tbody></table></div>`;
   }
 
   const tbody = rows
     .map((r, idx) => {
       const rowKey = `${tableId}-r${idx}`;
-      const mainCells = columns
-        .map((c, ci) => `<td class="${c.hideMobile ? "col-hide-mobile" : ""}">${r.cells[ci] ?? ""}</td>`)
+      const mainCells = visibleCols
+        .map((c) => `<td class="${c.hideMobile ? "col-hide-mobile" : ""}">${r.cells[c.ci] ?? ""}</td>`)
         .join("");
 
       const hiddenDetails = columns
-        .map((c, ci) => (c.hideMobile ? { label: c.detailLabel || c.label || "Action", value: r.cells[ci] ?? "" } : null))
+        .map((c, ci) =>
+          c.foldAlways || c.hideMobile
+            ? { label: c.detailLabel || c.label || "Action", value: r.cells[ci] ?? "", mobileOnly: !c.foldAlways && Boolean(c.hideMobile) }
+            : null
+        )
         .filter(Boolean);
 
       const detailHtml = hiddenDetails
         .map(
-          (d) => `<div class="expand-kv-item"><dt class="expand-kv-dt">${d.label}</dt><dd class="expand-kv-dd">${d.value}</dd></div>`
+          (d) => `<div class="expand-kv-item${d.mobileOnly ? " expand-kv-mobile-only" : ""}"><dt class="expand-kv-dt">${d.label}</dt><dd class="expand-kv-dd">${d.value}</dd></div>`
         )
         .join("");
 
       return `
         <tr class="expand-main-row" data-expand-row="${rowKey}">
           ${mainCells}
-          <td class="col-expand-mobile">
+          <td class="${expandColCls}">
             <button type="button" class="expand-toggle-btn" data-expand-btn="${rowKey}" aria-expanded="false" aria-label="Show details">
               ${EXPAND_CHEVRON_SVG}
             </button>
           </td>
         </tr>
-        <tr class="expand-detail-row" data-expand-detail="${rowKey}" data-open="false">
+        <tr class="expand-detail-row${alwaysExpandable ? " expand-detail-always" : ""}" data-expand-detail="${rowKey}" data-open="false">
           <td colspan="${totalCols}" class="expand-td">
             <div class="expand-shell" data-open="false">
               <div class="expand-clip">
@@ -1001,7 +1009,7 @@ function renderExpandableTableHtml({ tableId, columns, rows, emptyText = "No rec
     })
     .join("");
 
-  return `<div class="data-table-wrap"><table class="data-table data-table-expandable" data-expand-table="${tableId}">${thead}<tbody>${tbody}</tbody></table></div>`;
+  return `<div class="data-table-wrap"><table class="${tableCls}" data-expand-table="${tableId}" data-always-expandable="${alwaysExpandable ? "true" : "false"}">${thead}<tbody>${tbody}</tbody></table></div>`;
 }
 
 (function bindGlobalExpandableTables() {
@@ -1044,9 +1052,13 @@ function renderExpandableTableHtml({ tableId, columns, rows, emptyText = "No rec
       return;
     }
     const tr = ev.target?.closest?.("tr[data-expand-row]");
-    if (tr && window.innerWidth <= 768) {
-      if (ev.target.closest("a,button,input,select,textarea,[role=button]")) return;
-      toggleExpandRow(tr.getAttribute("data-expand-row"));
+    if (tr) {
+      const tbl = tr.closest("table[data-expand-table]");
+      const allowDesktop = tbl?.getAttribute("data-always-expandable") === "true";
+      if (allowDesktop || window.innerWidth <= 768) {
+        if (ev.target.closest("a,button,input,select,textarea,[role=button]")) return;
+        toggleExpandRow(tr.getAttribute("data-expand-row"));
+      }
     }
   });
 })();
@@ -2346,9 +2358,14 @@ async function renderWalletAuditPage() {
     `;
   };
 
-  const renderHoldingsTableHtml = (holdings, riskLoaded) =>
-    renderExpandableTableHtml({
-      tableId: "wallet-holdings",
+  const renderHoldingsTableHtml = (holdings, riskLoaded, page = 1) => {
+    const totalPages = Math.max(1, Math.ceil(holdings.length / TABLE_PAGE_SIZE));
+    const safePage = Math.min(totalPages, Math.max(1, page));
+    const slice = holdings.slice((safePage - 1) * TABLE_PAGE_SIZE, safePage * TABLE_PAGE_SIZE);
+
+    const tableHtml = renderExpandableTableHtml({
+      tableId: `wallet-holdings-p${safePage}`,
+      alwaysExpandable: true,
       emptyText: "No Solana tokenized stocks detected across 100 tracked CoinGecko RWAs.",
       columns: [
         { label: "Wrapper" },
@@ -2356,12 +2373,12 @@ async function renderWalletAuditPage() {
         { label: "Value" },
         { label: "Avg Entry → Live", hideMobile: true },
         { label: "Equity PnL" },
-        { label: "Exit Impact", hideMobile: true },
-        { label: "Spread / Drift", hideMobile: true },
-        { label: "Status", hideMobile: true },
+        { label: "Drift", foldAlways: true },
+        { label: "Exit Impact", foldAlways: true },
+        { label: "Status", foldAlways: true },
         { label: "", detailLabel: "Terminal", hideMobile: true },
       ],
-      rows: holdings.map((h) => {
+      rows: slice.map((h) => {
         const eqPnl = Number(h.realizedPnlUsd || 0) + Number(h.unrealizedPnlUsd || 0);
         const hasPnl = Number(h.totalBuyCount || 0) > 0 || eqPnl !== 0;
         const pnlColor = eqPnl >= 0 ? "var(--positive)" : "var(--danger)";
@@ -2370,14 +2387,14 @@ async function renderWalletAuditPage() {
           : `<span class="muted">—</span>`;
         const entryStr = h.averageBuyPriceUsd ? fmtPrice(h.averageBuyPriceUsd) : "—";
         const liveStr = h.livePriceUsd ? fmtPrice(h.livePriceUsd) : "—";
+        const driftCell = !riskLoaded
+          ? `<span class="muted">Loading…</span>`
+          : `${Number(h.wrapperSpreadBps) || 0} bps · ${fmtBps(h.offHoursDriftBps)}`;
         const impactCell = !riskLoaded
           ? `<span class="muted">Scoring…</span>`
           : h.estimatedExitImpactBps != null
             ? `<span style="color:${h.estimatedExitImpactBps >= 100 ? "var(--danger)" : h.estimatedExitImpactBps >= 40 ? "var(--accent-text)" : "var(--positive)"};font-weight:600;">~${Number(h.estimatedExitImpactBps)} bps</span> <span class="muted" style="font-size:0.74rem;">(${Number(h.poolDepthSharePct || 0)}%)</span>`
             : `<span class="muted">N/A</span>`;
-        const spreadDriftCell = !riskLoaded
-          ? `<span class="muted">Loading…</span>`
-          : `${Number(h.wrapperSpreadBps) || 0} bps · ${fmtBps(h.offHoursDriftBps)}`;
         const statusCell = !riskLoaded
           ? `<span class="kpi-chip chip-shadow">Checking…</span>`
           : h.warning
@@ -2391,14 +2408,28 @@ async function renderWalletAuditPage() {
             fmtUsd(h.valueUsd),
             `${entryStr} → ${liveStr}`,
             pnlCell,
+            driftCell,
             impactCell,
-            spreadDriftCell,
             statusCell,
             `<a href="/app/stocks/${encodeURIComponent(h.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
           ],
         };
       }),
     });
+
+    const pagerHtml =
+      totalPages > 1
+        ? `<div style="margin-top:12px;display:flex;justify-content:center;">${renderBeuiPaginationHtml({
+            id: "wallet-holdings-pager",
+            page: safePage,
+            totalPages,
+            totalItems: holdings.length,
+            pageSize: TABLE_PAGE_SIZE,
+          })}</div>`
+        : "";
+
+    return `${tableHtml}${pagerHtml}`;
+  };
 
   const renderRiskAndRotationHtml = (risk) => {
     if (!risk) {
@@ -2626,6 +2657,8 @@ async function renderWalletAuditPage() {
       core: cached?.core || null,
       risk: cached?.risk || null,
       activity: cached?.activity || null,
+      activeTab: "issuer",
+      holdingsPage: 1,
       swapsPage: 1,
       stageStatus: {
         s1: cached?.core ? "done" : "loading",
@@ -2692,38 +2725,84 @@ async function renderWalletAuditPage() {
           </div>
         </div>
 
-        ${
-          issuerConc.length > 0
-            ? `<section class="section-card" style="margin-bottom:16px;">
-                <h2 class="section-title">Issuer Concentration</h2>
-                <div class="issuer-bar-track">
-                  ${issuerConc
-                    .map((ic, i) => `<div style="width:${Number(ic.sharePct) || 0}%;background:${colors[i % colors.length]};height:100%;" title="${escapeHtml(ic.issuer)}: ${Number(ic.sharePct) || 0}%"></div>`)
-                    .join("")}
-                </div>
-                <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:0.8rem;">
-                  ${issuerConc
-                    .map((ic, i) => `<span style="display:inline-flex;align-items:center;gap:6px;"><i class="dot" style="background:${colors[i % colors.length]}"></i><strong>${escapeHtml(ic.issuer)}</strong> ${Number(ic.sharePct) || 0}% (${fmtUsd(ic.valueUsd)})</span>`)
-                    .join("")}
-                </div>
-              </section>`
-            : ""
-        }
+        <div class="audit-tabs-bar">
+          ${renderGlassTabsHtml({
+            id: "wallet-audit-tabs",
+            ariaLabel: "Wallet audit sections",
+            value: state.activeTab,
+            overflow: true,
+            options: [
+              { value: "issuer", label: "Issuer Concentration" },
+              { value: "holdings", label: `Audited Equity Holdings (${holdings.length})` },
+              { value: "session", label: "Session DNA" },
+            ],
+          })}
+        </div>
 
-        <div id="audit-risk-rotation-slot">${renderRiskAndRotationHtml(risk)}</div>
-
-        <section class="section-card">
-          <div class="section-head">
-            <div>
-              <h2 class="section-title">Audited Equity Holdings (${holdings.length})</h2>
-              <p class="section-desc">Cost basis, equity PnL, live pool exit impact, and cross-issuer parity across all tracked Solana RWAs.</p>
-            </div>
-          </div>
-          <div id="audit-holdings-slot">${renderHoldingsTableHtml(holdings, Boolean(risk))}</div>
-        </section>
-
-        <div id="audit-activity-slot">${renderActivityHtml(activity, state.swapsPage)}</div>
+        <div id="wallet-audit-tab-panel"></div>
       `;
+
+      const renderActiveTabPanel = () => {
+        const panel = document.getElementById("wallet-audit-tab-panel");
+        if (!panel) return;
+        if (state.activeTab === "issuer") {
+          panel.innerHTML = `
+            ${
+              issuerConc.length > 0
+                ? `<section class="section-card" style="margin-bottom:16px;">
+                    <h2 class="section-title">Issuer Concentration</h2>
+                    <div class="issuer-bar-track">
+                      ${issuerConc
+                        .map((ic, i) => `<div style="width:${Number(ic.sharePct) || 0}%;background:${colors[i % colors.length]};height:100%;" title="${escapeHtml(ic.issuer)}: ${Number(ic.sharePct) || 0}%"></div>`)
+                        .join("")}
+                    </div>
+                    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:0.8rem;">
+                      ${issuerConc
+                        .map((ic, i) => `<span style="display:inline-flex;align-items:center;gap:6px;"><i class="dot" style="background:${colors[i % colors.length]}"></i><strong>${escapeHtml(ic.issuer)}</strong> ${Number(ic.sharePct) || 0}% (${fmtUsd(ic.valueUsd)})</span>`)
+                        .join("")}
+                    </div>
+                  </section>`
+                : `<section class="section-card" style="margin-bottom:16px;"><p class="muted">No issuer concentration detected for this wallet.</p></section>`
+            }
+            <div id="audit-risk-rotation-slot">${renderRiskAndRotationHtml(risk)}</div>
+          `;
+        } else if (state.activeTab === "holdings") {
+          panel.innerHTML = `
+            <section class="section-card">
+              <div class="section-head">
+                <div>
+                  <h2 class="section-title">Audited Equity Holdings (${holdings.length})</h2>
+                  <p class="section-desc">Cost basis and equity PnL across tracked Solana RWAs. Expand any row chevron for Drift, Exit Impact, and Status.</p>
+                </div>
+              </div>
+              <div id="audit-holdings-slot">${renderHoldingsTableHtml(holdings, Boolean(risk), state.holdingsPage)}</div>
+            </section>
+          `;
+          const holdSlot = document.getElementById("audit-holdings-slot");
+          if (holdSlot && holdings.length > TABLE_PAGE_SIZE) {
+            bindBeuiPagination(holdSlot, "wallet-holdings-pager", (nextPage) => {
+              state.holdingsPage = nextPage;
+              renderActiveTabPanel();
+            });
+          }
+        } else {
+          panel.innerHTML = `<div id="audit-activity-slot">${renderActivityHtml(activity, state.swapsPage)}</div>`;
+          const actSlot = document.getElementById("audit-activity-slot");
+          if (actSlot && state.activity && (state.activity.recentSwaps || []).length > TABLE_PAGE_SIZE) {
+            bindBeuiPagination(actSlot, "wallet-swaps-pager", (nextPage) => {
+              state.swapsPage = nextPage;
+              renderActiveTabPanel();
+            });
+          }
+        }
+      };
+
+      renderActiveTabPanel();
+
+      bindGlassTabs(slot, "wallet-audit-tabs", (nextTab) => {
+        state.activeTab = nextTab;
+        renderActiveTabPanel();
+      });
 
       document.getElementById("btn-share-audit-png")?.addEventListener("click", () => {
         if (!state.core || !state.risk) return;
@@ -2735,18 +2814,6 @@ async function renderWalletAuditPage() {
           activeWarningCount: state.risk.activeWarningCount,
         });
       });
-
-      const actSlot = document.getElementById("audit-activity-slot");
-      if (actSlot && state.activity && (state.activity.recentSwaps || []).length > TABLE_PAGE_SIZE) {
-        bindBeuiPagination(actSlot, "wallet-swaps-pager", (nextPage) => {
-          state.swapsPage = nextPage;
-          actSlot.innerHTML = renderActivityHtml(state.activity, state.swapsPage);
-          bindBeuiPagination(actSlot, "wallet-swaps-pager", (p2) => {
-            state.swapsPage = p2;
-            paintFullLayout();
-          });
-        });
-      }
     };
 
     // Instant render if fully cached from earlier tab visit

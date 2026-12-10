@@ -1412,13 +1412,26 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
     rafId = requestAnimationFrame(step);
   };
 
-  const seekToSlide = (idx) => {
+  const seekToSlide = (idx, { endOfSlide = false } = {}) => {
     const safeIdx = Math.max(0, Math.min(SLIDE_STARTS_MS.length - 1, idx));
+    if (endOfSlide) {
+      // Show the completed last frame of the slide and pause so it doesn't immediately auto-advance
+      stopLoop();
+      elapsed = SLIDE_STARTS_MS[safeIdx] + SLIDE_DURATIONS_MS[safeIdx] - 40;
+      startTs = performance.now() - elapsed;
+      renderWrappedFrame(ctx, data, elapsed);
+      onProgress?.(elapsed / DURATION_MS);
+      onSlideChange?.(safeIdx, SLIDE_DURATIONS_MS.length);
+      return;
+    }
     elapsed = SLIDE_STARTS_MS[safeIdx] + 40;
     startTs = performance.now() - elapsed;
     renderWrappedFrame(ctx, data, elapsed);
     onProgress?.(elapsed / DURATION_MS);
     onSlideChange?.(safeIdx, SLIDE_DURATIONS_MS.length);
+    if (!rafId) {
+      play(false);
+    }
   };
 
   const getCurrentSlideIndex = () => {
@@ -1474,8 +1487,8 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
     stop: stopLoop,
     setMuted,
     isMuted: () => isMuted,
-    nextSlide: () => seekToSlide(getCurrentSlideIndex() + 1),
-    prevSlide: () => seekToSlide(getCurrentSlideIndex() - 1),
+    nextSlide: () => seekToSlide(getCurrentSlideIndex() + 1, { endOfSlide: false }),
+    prevSlide: () => seekToSlide(getCurrentSlideIndex() - 1, { endOfSlide: true }),
     seekToSlide,
     getSlideCount: () => SLIDE_DURATIONS_MS.length,
     getRecordedVideo,

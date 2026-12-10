@@ -105,3 +105,18 @@ test("Wrapped v3 backend analytics and 4x5 poster templates are wired", async ()
   const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
   assert.ok(appJs.includes("Data by CoinGecko API, curated by DeepSight.") && !appJs.includes("#Solana #DeepSight"), "Share to X copy must omit hashtags and credit CoinGecko API + DeepSight");
 });
+
+test("Wallet Audit uses horizontal tabs, chevron-folded Drift/Exit Impact/Status, pagination, and Wrapped poster uses square blocks + green/red PnL line", () => {
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes('id: "wallet-audit-tabs"'), "Wallet audit must render horizontal tabs");
+  assert.ok(appJs.includes('{ label: "Drift", foldAlways: true }'), "Spread/Drift must be renamed to Drift and folded into chevron");
+  assert.ok(appJs.includes('{ label: "Exit Impact", foldAlways: true }'), "Exit Impact must be folded into chevron");
+  assert.ok(appJs.includes('{ label: "Status", foldAlways: true }'), "Status must be folded into chevron");
+  assert.ok(appJs.includes('id: "wallet-holdings-pager"'), "Audited Equity Holdings table must be paginated");
+
+  const videoJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-video.js"), "utf8");
+  assert.ok(videoJs.includes("endOfSlide: true") && videoJs.includes("endOfSlide: false"), "Prev must target slide end and Next must target slide start");
+
+  const posterJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-poster.js"), "utf8");
+  assert.ok(posterJs.includes("cellSize, cellSize") && posterJs.includes('isUp ? "#22C55E" : "#EF4444"'), "Poster matrix must draw square blocks and green/red gradient PnL segments");
+});

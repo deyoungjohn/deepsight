@@ -2229,9 +2229,10 @@ html[data-theme="light"] {
 /* --- GlassSearch (Unified Expanding Liquid Glass + Budding Droplets) --- */
 .lg-search-wrap {
   position: relative;
+  isolation: isolate;
   flex: 0 0 auto;
   width: 100%;
-  height: 44px;
+  min-height: 44px;
   min-width: 0;
   z-index: 25;
 }
@@ -2259,15 +2260,11 @@ html[data-theme="light"] {
 }
 
 .lg-search-host {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  position: relative;
+  width: 100%;
   border-radius: 22px;
   border: 1px solid var(--lg-border);
-  background: var(--lg-surface-bg);
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  background: var(--surface-2);
   box-shadow: var(--lg-specular);
   overflow: hidden;
   transition:
@@ -2275,6 +2272,16 @@ html[data-theme="light"] {
     border-color 180ms var(--ease-out),
     box-shadow 220ms var(--ease-out),
     background-color 180ms var(--ease-out);
+}
+
+.lg-search-wrap.is-open .lg-search-host,
+.lg-search-wrap.is-apart .lg-search-host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
 }
 
 .lg-search-wrap.lg-search-compact .lg-search-host {
@@ -2368,6 +2375,15 @@ html[data-theme="light"] {
 .lg-search-input::placeholder {
   color: var(--text-subtle);
   font-weight: 400;
+}
+
+.lg-search-input:-webkit-autofill,
+.lg-search-input:-webkit-autofill:hover,
+.lg-search-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-2) inset;
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 .lg-search-ghost {
@@ -5354,4 +5370,34 @@ body,
   border-color: #09090b;
   box-shadow: 0 0 0 3px #f5f3ee, 0 0 0 5px #09090b;
   transform: scale(1.08);
+}
+
+/* Desktop + Mobile Always-Expandable Chevron Table & Wallet Audit Horizontal Tabs */
+.col-expand-always {
+  display: table-cell;
+  width: 40px;
+  text-align: right;
+  padding-right: 10px !important;
+}
+
+.data-table-always-expandable .expand-main-row {
+  cursor: pointer;
+}
+
+.expand-detail-always {
+  display: table-row;
+}
+
+@media (min-width: 769px) {
+  .expand-kv-mobile-only {
+    display: none;
+  }
+
+  .data-table-always-expandable .expand-kv-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.audit-tabs-bar {
+  margin-bottom: 16px;
 }
