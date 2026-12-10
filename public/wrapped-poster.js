@@ -612,18 +612,20 @@ function drawTicketTemplate(ctx, data, owlImg, cardX, cardY, cardW, cardH, theme
     ctx.fillText(`${idx + 1}  ${item.symbol}`, innerX, y + 24 * s + idx * 32 * s);
   });
 
+  const rightMaxW = innerX + innerW - colSplit;
   const rightMeta = [
     ["BEST MONTH", String(data.peakMonthLabel || "November")],
     ["BEST DAY", String(data.peakDayOfWeek || "Monday")],
-    ["TOP ISSUER", String(data.topIssuer || "xStocks").slice(0, 14)],
-    ["LEVEL", archetype.level.slice(0, 16)],
+    ["TOP ISSUER", String(data.topIssuer || "xStocks")],
+    ["LEVEL", archetype.level],
   ];
   rightMeta.forEach(([k, v], idx) => {
     ctx.fillStyle = theme.cardMuted;
     ctx.font = `700 ${10.5 * s}px ${FONT_MONO}`;
     ctx.fillText(k, colSplit, y + idx * 46 * s);
     ctx.fillStyle = theme.cardText;
-    ctx.font = `800 ${17 * s}px ${FONT_SANS}`;
+    const fitted = fitTextFont(ctx, v, rightMaxW, 17 * s, 11 * s, "800", FONT_SANS);
+    ctx.font = `800 ${fitted}px ${FONT_SANS}`;
     ctx.fillText(v, colSplit, y + 14 * s + idx * 46 * s);
   });
   ctx.restore();
@@ -951,7 +953,7 @@ export function openWrappedSaveImageModal(data) {
     <div class="wrapped-save-sheet">
       <div class="wrapped-save-head">
         <h2 class="wrapped-save-title">Save image</h2>
-        <button type="button" class="wrapped-save-close" id="wrapped-save-close" aria-label="Close save image dialog">×</button>
+        <button type="button" class="wrapped-save-close" id="wrapped-save-close" aria-label="Close save image dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
       <div class="wrapped-template-tabs" role="tablist" aria-label="Card templates">
