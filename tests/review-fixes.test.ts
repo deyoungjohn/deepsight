@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { computeCrossIssuerParity, findLastRegularClosePrice, scoreStockLens3 } from "../src/stockScoring.js";
-import { isExcludedInfraWallet } from "../src/stockService.js";
+import { formatTickerSymbol, isExcludedInfraWallet } from "../src/stockService.js";
 
 test("findLastRegularClosePrice skips same-day ET ticks during active US_RTH to prevent 0 bps self-comparison", () => {
   // Wednesday Dec 9, 2026 15:30 ET (20:30 UTC) — prior day regular close
@@ -179,4 +179,40 @@ test("Review #2: 3-dots wave loader replaces all blinking dots, tabs are centere
 
   const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
   assert.ok(!stockSvc.includes("Math.sin(i * 0.95)"), "Wrapped weeklyCurve must not inject synthetic sine wave");
+});
+
+test("Session 48: Wrapped PNG title, graph line legend + Lens 2 baseline edges, and RWA venue address resolution", () => {
+  const posterJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-poster.js"), "utf8");
+  assert.ok(posterJs.includes('"2026 Stocks Wrapped"') && !posterJs.includes('"My 2026"'), "Wrapped PNG title must be 2026 Stocks Wrapped");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes("Active Wrapper Flow") && appJs.includes("Cross-Issuer Arb Link") && appJs.includes("Flagged Wash Loop"), "Graph legend must explain every line type");
+
+  const geJs = fs.readFileSync(path.resolve(process.cwd(), "public", "graph-engine.js"), "utf8");
+  assert.ok(geJs.includes("isWashBaseline"), "Lens 2 must preserve dim baseline flow edges when 0 wash loops exist");
+
+  const mintMap = new Map<string, string>([["xsc9qvgr1efvdfglrvsmkzv3qi45ltbjeukspmx9qeh", "NVDAx"]]);
+  assert.equal(
+    formatTickerSymbol("0x2d1f7226bd1f780af6b9a49dcc0ae00e8df4bdee", mintMap, {
+      coinId: "nvidia-ondo-tokenized-stock",
+      underlyingSymbol: "NVDA",
+      isBase: true,
+    }),
+    "NVDAon"
+  );
+  assert.equal(
+    formatTickerSymbol("0x9999999999999999999999999999999999999999", mintMap, {
+      coinId: "global-dollar",
+      underlyingSymbol: "NVDA",
+      isBase: false,
+    }),
+    "USDG"
+  );
+  assert.equal(
+    formatTickerSymbol("0x8888888888888888888888888888888888888888", mintMap, {
+      underlyingSymbol: "NVDA",
+      isBase: true,
+    }),
+    "NVDA"
+  );
 });

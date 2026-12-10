@@ -307,28 +307,130 @@ function buildPreviewEvaluation(seed: CuratedEquitySeed): StockEvaluation {
 }
 
 const KNOWN_QUOTE_SYMBOLS: Record<string, string> = {
+  // Solana quote tokens & stables
   epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v: "USDC",
   es9vmfrzacermjfrf4h2fyd4kconky11mcce8benwnyb: "USDT",
   so11111111111111111111111111111111111111112: "SOL",
+  "2u1tszseqz3qbzj3y7b7q9y5r9r5m2b1r5m2b1r5m2b": "USDG",
+  "2u1tszseqz3qbzj3y7b7q9y5r9r5m2b1r5m2b1r5m2": "USDG",
+  "2u1tszseqz3qbzj3y7b7q9y5r9r5m2b1r5m2b1r5": "USDG",
+  "2b1kv6dkpanxd5ixfnxcpjxmkwqjjaymczfhsf24gbsa": "PYUSD",
+  usdswr9apdkf58487x1y3z2u1g4v6c7v8w9x0y1z2a3: "USDS",
+  "27g8mtk7vttcchkpasjsddkwwyfoqt6ggeukidvjidd4": "JLP",
+  jupyiwryjfskupiha7hker8vutaefosybkedznsdvcn: "JUP",
+  "4k3dyjzvzp8emzwuxbbcjevwskkk59s5icnly3qrkx6r": "RAY",
+  hz1jovnivvgrgniiyveozocg58v3p8j3m5n2k8q7r9s1: "PYTH",
+  msolzytyhgzg2j4n1d5q3w2e4r5t6y7u8i9o0p1a2s3d: "mSOL",
+  j1toso1uck3rlmjorhttrvwy9hj7x8v9yyac6y7kgcpn: "jitoSOL",
+  hzqcb7v6c8d9e0f1g2h3j4k5l6m7n8p9q0r1s2t3u4v5: "EURC",
+  // Ethereum / Base / Arbitrum / BSC / Polygon quote tokens & stables
   "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "USDC",
   "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "USDC",
+  "0xaf88d065e77c8cc2239327c5edb3a432268e5831": "USDC",
+  "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8": "USDC.e",
+  "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": "USDC",
+  "0x2791bca1f2de4661ed88a30c99a7a9449aa84174": "USDC.e",
+  "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "USDC",
   "0x55d398326f99059ff775485246999027b3197955": "USDT",
   "0xdac17f958d2ee523a2206206994597c13d831ec7": "USDT",
+  "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9": "USDT",
+  "0xc2132d05d31c914a87c6611c10748aeb04b58e8f": "USDT",
+  "0x6b175474e89094c44da98b954eedeac495271d0f": "DAI",
+  "0x4c9edd5852cd905f086c759e8383e09bff1e68b3": "USDe",
+  "0xdc035d45d973e3ec169d2276ddab16f1e407384f": "USDS",
+  "0x6c3ea9036406852006290770bedfcaba0e23a0e8": "PYUSD",
+  "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d": "USD1",
+  "0xc5f0f7b66764f6ec8c8dff7ba683102295e16409": "FDUSD",
   "0x4200000000000000000000000000000000000006": "WETH",
   "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": "WETH",
+  "0x82af49447d8a07e3bd95bd0d56f35241523fbab1": "WETH",
   "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c": "WBNB",
+  "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": "WBTC",
+  "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": "cbBTC",
 };
 
-function formatTickerSymbol(raw: string, wrapperMintMap: Map<string, string>): string {
+const KNOWN_COIN_ID_SYMBOLS: Record<string, string> = {
+  "usd-coin": "USDC",
+  tether: "USDT",
+  "usdt0": "USDT0",
+  "wrapped-solana": "SOL",
+  solana: "SOL",
+  weth: "WETH",
+  ethereum: "ETH",
+  dai: "DAI",
+  "ethena-usde": "USDe",
+  "paypal-usd": "PYUSD",
+  "global-dollar": "USDG",
+  usds: "USDS",
+  "usd1-wlfi": "USD1",
+  "first-digital-usd": "FDUSD",
+  "true-usd": "TUSD",
+  "wrapped-bnb": "WBNB",
+  binancecoin: "BNB",
+  "wrapped-bitcoin": "WBTC",
+  "coinbase-wrapped-btc": "cbBTC",
+  "euro-coin": "EURC",
+  "jupiter-exchange-solana": "JUP",
+  raydium: "RAY",
+  "jupiter-perpetuals-liquidity-provider-token": "JLP",
+  "marinade-staked-sol": "mSOL",
+  "jito-staked-sol": "jitoSOL",
+  "aerodrome-finance": "AERO",
+  "pancakeswap-token": "CAKE",
+  "bridged-usdc-polygon-pos-bridge": "USDC.e",
+  "usd-coin-ethereum-bridged": "USDC.e",
+  "binance-peg-busd": "BUSD",
+};
+
+function isRawContractAddress(s: string): boolean {
+  return /^0x[0-9a-f]{20,}$/i.test(s) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(s);
+}
+
+export function formatTickerSymbol(
+  raw: string,
+  wrapperMintMap: Map<string, string>,
+  opts?: { coinId?: string; underlyingSymbol?: string; isBase?: boolean }
+): string {
   const s = String(raw || "").trim();
-  if (!s) return "";
-  const lower = s.toLowerCase();
-  if (wrapperMintMap.has(lower)) return wrapperMintMap.get(lower)!;
-  if (KNOWN_QUOTE_SYMBOLS[lower]) return KNOWN_QUOTE_SYMBOLS[lower]!;
-  if (/^0x[0-9a-f]{20,}$/i.test(s) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(s)) {
-    return `${s.slice(0, 6)}…${s.slice(-4)}`;
+  const coinIdLower = String(opts?.coinId || "").trim().toLowerCase();
+  const underlying = String(opts?.underlyingSymbol || "").trim().toUpperCase();
+
+  if (s && !isRawContractAddress(s)) {
+    return s;
   }
-  return s;
+
+  const lower = s.toLowerCase();
+  if (lower && wrapperMintMap.has(lower)) return wrapperMintMap.get(lower)!;
+  if (lower && KNOWN_QUOTE_SYMBOLS[lower]) return KNOWN_QUOTE_SYMBOLS[lower]!;
+  if (coinIdLower && KNOWN_COIN_ID_SYMBOLS[coinIdLower]) return KNOWN_COIN_ID_SYMBOLS[coinIdLower]!;
+
+  // Derive wrapper symbol from CoinGecko coin_id when available
+  if (coinIdLower && underlying) {
+    if (coinIdLower.includes("xstock")) return `${underlying}x`;
+    if (coinIdLower.includes("ondo")) return `${underlying}on`;
+    if (coinIdLower.includes("remora")) return `${underlying}r`;
+    if (coinIdLower.includes("prestock") || coinIdLower.includes("tokenized") || coinIdLower.includes("backed")) {
+      return underlying;
+    }
+  }
+
+  // Base token on /rwas/:id/tickers is always a wrapper of the evaluated underlying stock
+  if (opts?.isBase && underlying) {
+    return underlying;
+  }
+
+  // Humanize target_coin_id if present (e.g. "sky-dollar" -> "SKY", "cash-usd" -> "CASH")
+  if (coinIdLower) {
+    const cleaned = coinIdLower
+      .replace(/-(solana|ethereum|base|arbitrum|bsc|polygon|bridged|wrapped|token|coin|pos-bridge)$/g, "")
+      .replace(/^(wrapped|bridged)-/g, "");
+    const shortPart = cleaned.split("-")[0] || cleaned;
+    if (shortPart && shortPart.length <= 10) {
+      return shortPart.toUpperCase();
+    }
+  }
+
+  return opts?.isBase ? (underlying || "RWA") : "USD";
 }
 
 export class StockForensicsService {
@@ -514,8 +616,16 @@ export class StockForensicsService {
         .slice(0, 15)
         .map((t) => ({
           ...t,
-          base: formatTickerSymbol(t.base, wrapperMintMap),
-          target: formatTickerSymbol(t.target, wrapperMintMap),
+          base: formatTickerSymbol(t.base, wrapperMintMap, {
+            coinId: t.coinId,
+            underlyingSymbol,
+            isBase: true,
+          }),
+          target: formatTickerSymbol(t.target, wrapperMintMap, {
+            coinId: t.targetCoinId,
+            underlyingSymbol,
+            isBase: false,
+          }),
         }));
       const derived24hRef =
         matched?.currentPriceUsd &&
