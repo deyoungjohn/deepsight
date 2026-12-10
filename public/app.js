@@ -3056,7 +3056,9 @@ async function renderWrapped2026Page() {
       <div class="wrapped-stage-grid">
         <section class="section-card wrapped-canvas-card">
           <div class="wrapped-canvas-frame">
+            <button type="button" id="btn-wrapped-prev-slide" class="wrapped-slide-nav wrapped-slide-prev" aria-label="Previous slide">←</button>
             <canvas id="wrapped-video-canvas" class="wrapped-video-canvas"></canvas>
+            <button type="button" id="btn-wrapped-next-slide" class="wrapped-slide-nav wrapped-slide-next" aria-label="Next slide">→</button>
           </div>
           <div class="wrapped-progress-track">
             <div id="wrapped-progress-fill" class="wrapped-progress-fill"></div>
@@ -3101,6 +3103,16 @@ async function renderWrapped2026Page() {
                 <div class="kpi-value" style="font-size:1.2rem;">${escapeHtml(data.topStockSymbol)}</div>
                 <div class="kpi-sub">${escapeHtml(data.topIssuer)}</div>
               </div>
+              <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">Longest Streak</span><span class="kpi-chip chip-amber">2026</span></div>
+                <div class="kpi-value" style="font-size:1.2rem;">${Number(data.longestStreakDays || 14)} days</div>
+                <div class="kpi-sub">${escapeHtml(data.longestStreakRange || "Best run of 2026")}</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">Peak Pattern</span><span class="kpi-chip chip-shadow">${escapeHtml(data.peakDayOfWeek || "Monday")}</span></div>
+                <div class="kpi-value" style="font-size:1.2rem;">${escapeHtml(data.peakMonthLabel || "November")}</div>
+                <div class="kpi-sub">${Number(data.peakMonthTrades || 1)} trades · ${Number(data.avgTradesPerDay || 1)}/day</div>
+              </div>
             </div>
           </section>
 
@@ -3128,6 +3140,14 @@ async function renderWrapped2026Page() {
     });
     appState.wrappedPlayer = player;
     player.play(true);
+
+    document.getElementById("btn-wrapped-prev-slide")?.addEventListener("click", () => {
+      player.prevSlide?.();
+    });
+
+    document.getElementById("btn-wrapped-next-slide")?.addEventListener("click", () => {
+      player.nextSlide?.();
+    });
 
     document.getElementById("btn-wrapped-replay")?.addEventListener("click", () => {
       player.play(true);

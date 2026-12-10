@@ -85,3 +85,20 @@ test("StockForensicsService preview markets include 7d sparklines and Wrapped Be
   assert.ok(appJs.includes("wrapped-controls-top") && appJs.includes("wrapped-controls-bottom"), "Wrapped controls must use 1/3 top + 1/2 bottom grid");
   assert.ok(appJs.includes("openWrappedSaveImageModal(data)"), "Wrapped PNG button must open Bento Save Image modal");
 });
+
+test("Wrapped v3 backend analytics and 4x5 poster templates are wired", async () => {
+  const { StockForensicsService } = await import("../src/stockService.js");
+  const svc = new StockForensicsService(null);
+  const demo = await svc.getWalletWrapped2026("demo", { demo: true });
+  assert.ok((demo.longestStreakDays ?? 0) > 0, "Demo wrapped must include longestStreakDays");
+  assert.ok(Boolean(demo.peakMonthLabel), "Demo wrapped must include peakMonthLabel");
+  assert.ok(Boolean(demo.peakDayOfWeek), "Demo wrapped must include peakDayOfWeek");
+  assert.ok(Array.isArray(demo.topFiveStocks) && demo.topFiveStocks.length === 5, "Demo wrapped must include topFiveStocks");
+
+  const posterJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-poster.js"), "utf8");
+  for (const tpl of ["bento", "ticket", "headline", "profile"]) {
+    assert.ok(posterJs.includes(`id: "${tpl}"`), `Poster studio must include ${tpl} template`);
+  }
+  const videoJs = fs.readFileSync(path.resolve(process.cwd(), "public", "wrapped-video.js"), "utf8");
+  assert.ok(videoJs.includes("These five spoke back.") && videoJs.includes("Consistency is key."), "Wrapped video must include kinetic storytelling copy");
+});
