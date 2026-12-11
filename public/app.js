@@ -123,6 +123,10 @@ const appState = {
   sessionTicker: "NVDA",
   sessionTapePage: 1,
   parityTab: "parity",
+  parityPage: 1,
+  parityFilter: "all",
+  paritySearch: "",
+  parityExtraStocks: [],
   parityPoolsPage: 1,
   auditWallet: "",
   wrappedWallet: "",
@@ -662,7 +666,7 @@ function renderPublicNav(pathname) {
         </nav>
         <div class="public-nav-actions">
           ${beuiThemeToggleHtml()}
-          <a href="/app/stocks" data-link class="btn-primary">Launch Terminal ↗</a>
+          <a href="/app/stocks" data-link class="btn-primary">Launch Terminal</a>
         </div>
       </header>
     </div>
@@ -701,7 +705,7 @@ function renderLandingPage() {
               Built for Solana arb traders, equity holders, and market writers. DeepSight compares competing SPL stock wrappers (xStocks, Ondo, Remora), tracks 24/7 off-hours drift vs. 16:00 ET close, and audits wallet issuer risk in one terminal.
             </p>
             <div class="hero-cta-row">
-              <a href="/app/stocks" data-link class="btn-primary">Open Equities Heatmap ↗</a>
+              <a href="/app/stocks" data-link class="btn-primary">Open Equities Heatmap</a>
               <a href="/app/wallet-audit" data-link class="btn-secondary">Audit a Solana Wallet</a>
             </div>
             <div class="hero-stats">
@@ -768,7 +772,7 @@ function renderLandingPage() {
             <p class="feature-body">
               NVDA, TSLA, SPY, and AAPL trade simultaneously across multiple Solana issuers and DEX pools. DeepSight calculates live cross-issuer basis spreads in basis points and identifies the cheapest wrapper and deepest pool instantaneously.
             </p>
-            <a href="/app/stocks/NVDA" data-link class="btn-primary">Inspect NVDA Terminal ↗</a>
+            <a href="/app/stocks/NVDA" data-link class="btn-primary">Inspect NVDA Terminal</a>
           </div>
           <div class="feature-visual hero-preview-frame">
             <div class="preview-subcard">
@@ -785,7 +789,7 @@ function renderLandingPage() {
             <p class="feature-body">
               Tokenized stocks never close. DeepSight buckets every Solana equity swap into U.S. Regular Trading Hours, After-Hours, Asia Overnight, Europe Pre-Market, and Weekend regimes—revealing who moves prices before the NYSE opening bell.
             </p>
-            <a href="/app/session-xray" data-link class="btn-primary">Open 24/7 Session X-Ray ↗</a>
+            <a href="/app/session-xray" data-link class="btn-primary">Open 24/7 Session X-Ray</a>
           </div>
           <div class="feature-visual hero-preview-frame">
             <div class="preview-subcard">
@@ -801,7 +805,7 @@ function renderLandingPage() {
             <h2>Audit any Solana wallet's tokenized equity exposure in seconds.</h2>
             <p style="opacity:0.92;font-size:0.95rem;margin-top:4px;">Check issuer concentration, live depeg severity, and thin-pool warnings across all holdings.</p>
           </div>
-          <a href="/app/wallet-audit" data-link class="btn-light">Run Wallet Audit ↗</a>
+          <a href="/app/wallet-audit" data-link class="btn-light">Run Wallet Audit</a>
         </section>
 
         <section>
@@ -887,7 +891,7 @@ function renderHowItWorksPage() {
             <h1 class="page-header-title">How DeepSight Equities Works</h1>
             <p class="page-header-desc">Three institutional microstructure lenses computed from CoinGecko RWA and Solana on-chain telemetry.</p>
           </div>
-          <a href="/app/stocks" data-link class="btn-primary">Open Equities Heatmap ↗</a>
+          <a href="/app/stocks" data-link class="btn-primary">Open Equities Heatmap</a>
         </div>
 
         <div class="steps-grid">
@@ -929,7 +933,7 @@ function renderDocsPage() {
             <h1 class="page-header-title">Equities API &amp; Solana Blinks</h1>
             <p class="page-header-desc">Server-proxied REST endpoints and Solana Actions/Blinks metadata. Data by CoinGecko API.</p>
           </div>
-          <a href="/app/stocks" data-link class="btn-primary">Open Terminal ↗</a>
+          <a href="/app/stocks" data-link class="btn-primary">Open Terminal</a>
         </div>
 
         <section class="section-card">
@@ -1600,7 +1604,7 @@ async function renderStockDetailPage(ticker) {
   } catch (err) {
     renderAppShell(
       "/app/stocks",
-      `<div class="page-header-card"><div><a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Equities Heatmap</a><h1 class="page-header-title">Could not load ${escapeHtml(sym)}</h1><p class="page-header-desc">${escapeHtml(err?.message || "Unknown error")}</p></div><a href="/app/stocks" data-link class="btn-primary">Return to Heatmap</a></div>`
+      `<div class="page-header-card"><div><a href="/app/stocks" data-link class="bubble-breadcrumb">Back to Equities Heatmap</a><h1 class="page-header-title">Could not load ${escapeHtml(sym)}</h1><p class="page-header-desc">${escapeHtml(err?.message || "Unknown error")}</p></div><a href="/app/stocks" data-link class="btn-primary">Return to Heatmap</a></div>`
     );
     return;
   }
@@ -1611,7 +1615,7 @@ async function renderStockDetailPage(ticker) {
   const html = `
     <div class="page-header-card">
       <div style="min-width:0;">
-        <a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Equities Heatmap</a>
+        <a href="/app/stocks" data-link class="bubble-breadcrumb">Back to Equities Heatmap</a>
         <h1 class="page-header-title">${escapeHtml(ev.underlyingSymbol)} <span class="muted" style="font-weight:500;font-size:1rem;">${escapeHtml(ev.underlyingName)}</span></h1>
         <div class="bubble-meta-pills">
           <span class="kpi-chip ${ev.lens3.depegSeverity === "SEVERE" ? "chip-danger" : ev.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${escapeHtml(ev.lens3.depegSeverity)} PARITY</span>
@@ -1622,6 +1626,7 @@ async function renderStockDetailPage(ticker) {
       </div>
       <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="pill-btn" id="btn-share-stock-png">Share Card (PNG)</button>
+        <a href="/blink/stock/${encodeURIComponent(ev.underlyingSymbol)}" data-link class="pill-btn">Open Blink</a>
         <button type="button" class="pill-btn" id="btn-copy-blink">Copy Blink URL</button>
         <button type="button" class="pill-btn" id="btn-copy-embed">Copy Embed</button>
       </div>
@@ -1793,7 +1798,7 @@ async function renderStockDetailPage(ticker) {
             const cleanSide = (sym, isBase) => {
               const v = String(sym || "").trim();
               if (!v) return isBase ? ev.underlyingSymbol : "USD";
-              if (/^0x[0-9a-f]{20,}$/i.test(v) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(v)) {
+              if (/^0x[0-9a-f]{20,}$/i.test(v) || /^[A-Za-z0-9]{26,}$/.test(v)) {
                 return isBase ? ev.underlyingSymbol : "USD";
               }
               return v;
@@ -1898,7 +1903,7 @@ async function renderStockDetailPage(ticker) {
     const safeSolscan = safeHttpUrl(node.solscanUrl) || "#";
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
-        <a href="${escapeHtml(safeSolscan)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;font-size:0.86rem;">${escapeHtml(node.label || node.shortAddress)} ↗</a>
+        <a href="${escapeHtml(safeSolscan)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;font-size:0.86rem;">${escapeHtml(node.label || node.shortAddress)}</a>
       </div>
       <p class="inspector-takeaway">${escapeHtml(takeaway)}</p>
       <div class="kv-grid">
@@ -1940,8 +1945,7 @@ async function renderStockDetailPage(ticker) {
   });
 
   document.getElementById("btn-copy-blink")?.addEventListener("click", async (evBtn) => {
-    const actionApiUrl = `${window.location.origin}/api/actions/stock/${encodeURIComponent(ev.underlyingSymbol)}`;
-    const blinkUrl = `https://dial.to/?action=solana-action:${encodeURIComponent(actionApiUrl)}`;
+    const blinkUrl = `${window.location.origin}/blink/stock/${encodeURIComponent(ev.underlyingSymbol)}`;
     try {
       await navigator.clipboard.writeText(blinkUrl);
       evBtn.target.textContent = "Blink URL Copied!";
@@ -2170,7 +2174,7 @@ async function renderParityRadarPage() {
   if (!appState.heatmapCache || !appState.quotedPoolsCache) {
     renderAppShell("/app/parity-radar", renderParityRadarSkeleton());
   }
-  const [heatmap, quotedRes] = await Promise.all([
+  const [heatmap, quotedRes, knownMarkets] = await Promise.all([
     fetchHeatmap(),
     appState.quotedPoolsCache
       ? Promise.resolve(appState.quotedPoolsCache)
@@ -2181,16 +2185,43 @@ async function renderParityRadarPage() {
             return d;
           })
           .catch(() => ({ pools: [] })),
+    fetchKnownMarkets().catch(() => []),
   ]);
-  const stocks = heatmap.stocks || [];
+  const baseStocks = heatmap.stocks || [];
   const pools = quotedRes.pools || [];
+  const catalogList = Array.isArray(knownMarkets) ? knownMarkets : [];
   const activeTab = appState.parityTab === "pools" ? "pools" : "parity";
 
+  const getMergedParityStocks = () => {
+    const bySym = new Map();
+    for (const s of [...baseStocks, ...(appState.parityExtraStocks || [])]) {
+      const sym = String(s?.underlyingSymbol || "").toUpperCase();
+      if (sym && !bySym.has(sym)) bySym.set(sym, s);
+    }
+    return [...bySym.values()].sort((a, b) => {
+      const sa = Number(a?.lens3?.parity?.maxSpreadBps || 0);
+      const sb = Number(b?.lens3?.parity?.maxSpreadBps || 0);
+      if (sb !== sa) return sb - sa;
+      return Number(b?.lens3?.totalLiquidityUsd || 0) - Number(a?.lens3?.totalLiquidityUsd || 0);
+    });
+  };
+
+  const getUnscannedCatalogSymbols = () => {
+    const loaded = new Set(getMergedParityStocks().map((s) => String(s.underlyingSymbol || "").toUpperCase()));
+    const out = [];
+    for (const m of catalogList) {
+      const sym = String(m?.underlyingSymbol || "").toUpperCase();
+      if (sym && !loaded.has(sym) && !out.includes(sym)) out.push(sym);
+    }
+    return out;
+  };
+
+  const initialCount = getMergedParityStocks().length;
   const html = `
     <div class="page-header-card">
       <div>
         <h1 class="page-header-title">Cross-Issuer Parity &amp; Stock-Quoted DeFi Radar</h1>
-        <p class="page-header-desc">Monitors wrapper arbitrage spreads alongside Solana DEX pools quoted directly in tokenized equities.</p>
+        <p class="page-header-desc">Monitors wrapper arbitrage spreads across all tracked Solana RWAs alongside Solana DEX pools quoted directly in tokenized equities.</p>
       </div>
     </div>
 
@@ -2202,7 +2233,7 @@ async function renderParityRadarPage() {
         overflow: true,
         value: activeTab,
         options: [
-          { value: "parity", label: `Cross-Issuer Parity Monitor (${stocks.length})` },
+          { value: "parity", label: `Cross-Issuer Parity Monitor (${initialCount})` },
           { value: "pools", label: `Stock-Quoted Solana DeFi Pools (${pools.length})` },
         ],
       })}
@@ -2212,6 +2243,11 @@ async function renderParityRadarPage() {
   `;
 
   renderAppShell("/app/parity-radar", html);
+
+  const updateParityTabBadge = () => {
+    const tabBtn = document.querySelector('#parity-radar-view-tabs [data-tab-value="parity"]');
+    if (tabBtn) tabBtn.textContent = `Cross-Issuer Parity Monitor (${getMergedParityStocks().length})`;
+  };
 
   const renderPoolsPage = () => {
     const slot = document.getElementById("parity-pools-slot");
@@ -2261,6 +2297,154 @@ async function renderParityRadarPage() {
     });
   };
 
+  let scanningBatch = false;
+
+  const renderParityMonitorTable = () => {
+    const slot = document.getElementById("parity-monitor-slot");
+    const countHeading = document.getElementById("parity-monitor-heading");
+    const scanBtn = document.getElementById("btn-parity-scan-more");
+    if (!slot) return;
+
+    const allStocks = getMergedParityStocks();
+    const unscanned = getUnscannedCatalogSymbols();
+    const totalCatalog = Math.max(allStocks.length, catalogList.length);
+    if (countHeading) {
+      countHeading.textContent = `Cross-Issuer Parity Monitor (${allStocks.length} of ${totalCatalog} tracked RWAs)`;
+    }
+    updateParityTabBadge();
+
+    if (scanBtn) {
+      if (unscanned.length === 0) {
+        scanBtn.disabled = true;
+        scanBtn.textContent = `All ${allStocks.length} RWAs Scanned`;
+      } else if (!scanningBatch) {
+        scanBtn.disabled = false;
+        const nextBatch = Math.min(10, unscanned.length);
+        scanBtn.textContent = `Scan +${nextBatch} More RWAs (${unscanned.length} left)`;
+      }
+    }
+
+    const q = String(appState.paritySearch || "").trim().toLowerCase();
+    const multiCount = allStocks.filter((s) => (s.wrappers?.length || 0) >= 2).length;
+    const alertCount = allStocks.filter(
+      (s) => s.lens3?.depegSeverity === "SEVERE" || s.lens3?.depegSeverity === "ELEVATED"
+    ).length;
+
+    const filterBtns = document.querySelectorAll("[data-parity-filter]");
+    filterBtns.forEach((btn) => {
+      const f = btn.getAttribute("data-parity-filter");
+      btn.classList.toggle("active", f === appState.parityFilter);
+      if (f === "all") btn.textContent = `All (${allStocks.length})`;
+      if (f === "multi") btn.textContent = `Multi-Wrapper (${multiCount})`;
+      if (f === "alert") btn.textContent = `Elevated / Severe (${alertCount})`;
+    });
+
+    const filtered = allStocks.filter((s) => {
+      if (appState.parityFilter === "multi" && (s.wrappers?.length || 0) < 2) return false;
+      if (
+        appState.parityFilter === "alert" &&
+        s.lens3?.depegSeverity !== "SEVERE" &&
+        s.lens3?.depegSeverity !== "ELEVATED"
+      ) {
+        return false;
+      }
+      if (q) {
+        const sym = String(s.underlyingSymbol || "").toLowerCase();
+        const name = String(s.underlyingName || "").toLowerCase();
+        if (!sym.includes(q) && !name.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
+    appState.parityPage = Math.min(totalPages, Math.max(1, appState.parityPage));
+    const start = (appState.parityPage - 1) * TABLE_PAGE_SIZE;
+    const pageRows = filtered.slice(start, start + TABLE_PAGE_SIZE);
+
+    if (filtered.length === 0) {
+      const exactCatalogMatch = q
+        ? catalogList.find(
+            (m) =>
+              String(m.underlyingSymbol || "").toLowerCase() === q ||
+              String(m.underlyingName || "").toLowerCase().includes(q)
+          )
+        : null;
+      slot.innerHTML = exactCatalogMatch
+        ? `<div style="padding:18px 8px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <span class="muted" style="font-size:0.88rem;"><strong>${escapeHtml(exactCatalogMatch.underlyingSymbol)}</strong> (${escapeHtml(exactCatalogMatch.underlyingName)}) is in the verified Solana RWA catalog but hasn't been scanned yet.</span>
+            <button type="button" class="btn-primary" id="btn-parity-scan-single" data-sym="${escapeHtml(exactCatalogMatch.underlyingSymbol)}">Scan ${escapeHtml(exactCatalogMatch.underlyingSymbol)} Now</button>
+          </div>`
+        : `<p class="muted" style="font-size:0.88rem;padding:16px 4px;">No scanned RWAs match your current filter. Click "Scan More RWAs" above or clear your filter.</p>`;
+
+      document.getElementById("btn-parity-scan-single")?.addEventListener("click", async (evBtn) => {
+        const sym = evBtn.currentTarget.getAttribute("data-sym");
+        if (!sym) return;
+        evBtn.currentTarget.disabled = true;
+        evBtn.currentTarget.textContent = `Scanning ${sym}...`;
+        try {
+          const res = await fetch(`/api/stocks/heatmap?tickers=${encodeURIComponent(sym)}`);
+          if (res.ok) {
+            const data = await res.json();
+            for (const st of data.stocks || []) {
+              appState.parityExtraStocks.push(st);
+              appState.stockCache.set(st.underlyingSymbol.toUpperCase(), st);
+            }
+          }
+        } catch (_) {}
+        renderParityMonitorTable();
+      });
+      return;
+    }
+
+    slot.innerHTML = `
+      ${renderExpandableTableHtml({
+        tableId: `parity-monitor-p${appState.parityPage}`,
+        columns: [
+          { label: "Ticker" },
+          { label: "Wrappers", hideMobile: true },
+          { label: "Cheapest Wrapper", hideMobile: true },
+          { label: "Richest Wrapper", hideMobile: true },
+          { label: "Spread" },
+          { label: "Off-Hours Drift", hideMobile: true },
+          { label: "Status" },
+          { label: "", detailLabel: "Terminal", hideMobile: true },
+        ],
+        rows: pageRows.map((s) => {
+          const wCount = s.wrappers?.length || 0;
+          return {
+            cells: [
+              `<strong>${escapeHtml(s.underlyingSymbol)}</strong>`,
+              `<span class="muted" style="font-size:0.82rem;">${wCount} ${wCount === 1 ? "wrapper" : "wrappers"}</span>`,
+              s.lens3.parity.cheapestWrapper ? `${escapeHtml(s.lens3.parity.cheapestWrapper.symbol)} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A",
+              s.lens3.parity.richestWrapper ? `${escapeHtml(s.lens3.parity.richestWrapper.symbol)} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A",
+              `<span style="font-weight:700;color:var(--accent-text);">${Number(s.lens3.parity.maxSpreadBps) || 0} bps</span>`,
+              fmtBps(s.lens3.parity.offHoursDriftBps),
+              `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${escapeHtml(s.lens3.depegSeverity)}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</span>`,
+              `<a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
+            ],
+          };
+        }),
+      })}
+      ${
+        totalPages > 1
+          ? `<div style="margin-top:12px;">${renderBeuiPaginationHtml({
+              id: "parity-monitor-pagination",
+              page: appState.parityPage,
+              totalPages,
+              totalItems: filtered.length,
+              pageSize: TABLE_PAGE_SIZE,
+            })}</div>`
+          : ""
+      }
+    `;
+    if (totalPages > 1) {
+      bindBeuiPagination(slot, "parity-monitor-pagination", (p) => {
+        appState.parityPage = p;
+        renderParityMonitorTable();
+      });
+    }
+  };
+
   const renderActiveRadarTab = () => {
     const body = document.getElementById("parity-radar-tab-body");
     if (!body) return;
@@ -2278,39 +2462,77 @@ async function renderParityRadarPage() {
       `;
       renderPoolsPage();
     } else {
+      const unscanned = getUnscannedCatalogSymbols();
+      const nextBatch = Math.min(10, unscanned.length);
       body.innerHTML = `
         <section class="section-card">
-          <div class="section-head">
+          <div class="section-head" style="align-items:flex-start;gap:12px;flex-wrap:wrap;">
             <div>
-              <h2 class="section-title">Cross-Issuer Parity Monitor (${stocks.length})</h2>
-              <p class="section-desc">Live basis spreads and pre-close LP-drain status across competing Solana wrappers.</p>
+              <h2 class="section-title" id="parity-monitor-heading">Cross-Issuer Parity Monitor (${getMergedParityStocks().length})</h2>
+              <p class="section-desc">Live basis spreads and pre-close LP-drain status across competing Solana wrappers, sorted by widest spread.</p>
             </div>
+            <button type="button" class="pill-btn" id="btn-parity-scan-more" ${unscanned.length === 0 ? "disabled" : ""}>
+              ${unscanned.length === 0 ? `All ${getMergedParityStocks().length} RWAs Scanned` : `Scan +${nextBatch} More RWAs (${unscanned.length} left)`}
+            </button>
           </div>
-          ${renderExpandableTableHtml({
-            tableId: "parity-monitor",
-            columns: [
-              { label: "Ticker" },
-              { label: "Cheapest Wrapper", hideMobile: true },
-              { label: "Richest Wrapper", hideMobile: true },
-              { label: "Spread" },
-              { label: "Off-Hours Drift", hideMobile: true },
-              { label: "Status" },
-              { label: "", detailLabel: "Terminal", hideMobile: true },
-            ],
-            rows: stocks.slice(0, 10).map((s) => ({
-              cells: [
-                `<strong>${escapeHtml(s.underlyingSymbol)}</strong>`,
-                s.lens3.parity.cheapestWrapper ? `${escapeHtml(s.lens3.parity.cheapestWrapper.symbol)} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A",
-                s.lens3.parity.richestWrapper ? `${escapeHtml(s.lens3.parity.richestWrapper.symbol)} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A",
-                `<span style="font-weight:700;color:var(--accent-text);">${Number(s.lens3.parity.maxSpreadBps) || 0} bps</span>`,
-                fmtBps(s.lens3.parity.offHoursDriftBps),
-                `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${escapeHtml(s.lens3.depegSeverity)}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</span>`,
-                `<a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
-              ],
-            })),
-          })}
+          <div class="parity-toolbar">
+            <div class="parity-filter-pills">
+              <button type="button" class="pill-btn ${appState.parityFilter === "all" ? "active" : ""}" data-parity-filter="all">All</button>
+              <button type="button" class="pill-btn ${appState.parityFilter === "multi" ? "active" : ""}" data-parity-filter="multi">Multi-Wrapper</button>
+              <button type="button" class="pill-btn ${appState.parityFilter === "alert" ? "active" : ""}" data-parity-filter="alert">Elevated / Severe</button>
+            </div>
+            <input
+              type="search"
+              id="parity-search-input"
+              class="search-input"
+              style="max-width:260px;"
+              placeholder="Filter or scan ticker (e.g. AAPL, COIN)..."
+              value="${escapeHtml(appState.paritySearch || "")}"
+            />
+          </div>
+          <div id="parity-monitor-slot"></div>
         </section>
       `;
+
+      body.querySelectorAll("[data-parity-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          appState.parityFilter = btn.getAttribute("data-parity-filter") || "all";
+          appState.parityPage = 1;
+          renderParityMonitorTable();
+        });
+      });
+
+      document.getElementById("parity-search-input")?.addEventListener("input", (evInput) => {
+        appState.paritySearch = evInput.target.value || "";
+        appState.parityPage = 1;
+        renderParityMonitorTable();
+      });
+
+      document.getElementById("btn-parity-scan-more")?.addEventListener("click", async () => {
+        if (scanningBatch) return;
+        const batch = getUnscannedCatalogSymbols().slice(0, 10);
+        if (batch.length === 0) return;
+        scanningBatch = true;
+        const btn = document.getElementById("btn-parity-scan-more");
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = `Scanning ${batch.length} RWAs...`;
+        }
+        try {
+          const res = await fetch(`/api/stocks/heatmap?tickers=${encodeURIComponent(batch.join(","))}`);
+          if (res.ok) {
+            const data = await res.json();
+            for (const st of data.stocks || []) {
+              appState.parityExtraStocks.push(st);
+              appState.stockCache.set(st.underlyingSymbol.toUpperCase(), st);
+            }
+          }
+        } catch (_) {}
+        scanningBatch = false;
+        renderParityMonitorTable();
+      });
+
+      renderParityMonitorTable();
     }
   };
 
@@ -2658,7 +2880,7 @@ async function renderWalletAuditPage() {
                   escapeHtml(SESSION_LABELS[sw.session] || sw.session),
                   `<span class="kpi-chip chip-amber">${escapeHtml(sw.dex)}</span>`,
                   escapeHtml(when),
-                  txUrl ? `<a href="${escapeHtml(txUrl)}" target="_blank" rel="noopener noreferrer" class="pill-btn">Solscan ↗</a>` : "—",
+                  txUrl ? `<a href="${escapeHtml(txUrl)}" target="_blank" rel="noopener noreferrer" class="pill-btn">Solscan</a>` : "—",
                 ],
               };
             }),
@@ -2737,7 +2959,7 @@ async function renderWalletAuditPage() {
           <span><strong>Audit Summary${core.resolvedDomain ? ` (${escapeHtml(core.resolvedDomain)} → ${escapeHtml(String(core.walletAddress || "").slice(0, 4))}…${escapeHtml(String(core.walletAddress || "").slice(-4))})` : ""}:</strong> ${escapeHtml(core.summaryHeadline)}</span>
           <div class="audit-callout-actions">
             <button type="button" id="btn-share-audit-png" class="pill-btn" ${!risk ? "disabled" : ""}>${risk ? "Share Audit PNG" : "Scoring…"}</button>
-            <a href="/app/wrapped?wallet=${encodeURIComponent(core.resolvedDomain || core.walletAddress || wallet)}" data-link class="pill-btn">2026 Wrapped Video ↗</a>
+            <a href="/app/wrapped?wallet=${encodeURIComponent(core.resolvedDomain || core.walletAddress || wallet)}" data-link class="pill-btn">2026 Wrapped Video</a>
           </div>
         </div>
 
@@ -3174,7 +3396,7 @@ async function renderWrapped2026Page() {
           </div>
           <div class="wrapped-controls-grid">
             <div class="wrapped-controls-top">
-              <button type="button" id="btn-wrapped-replay" class="btn-secondary">↺ Replay</button>
+              <button type="button" id="btn-wrapped-replay" class="btn-secondary">Replay</button>
               <button type="button" id="btn-wrapped-mute" class="btn-secondary" title="Toggle soundtrack">🔊 Sound</button>
               <button type="button" id="btn-wrapped-download-png" class="btn-secondary" title="Save 2026 Wrapped Bento PNG"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>PNG</span></button>
             </div>
@@ -3554,7 +3776,7 @@ async function renderEmbedStockCard(ticker) {
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;gap:8px;flex-wrap:wrap;" class="muted">
               <span style="display:inline-flex;align-items:center;gap:6px;"><span class="ds-dots-loader is-positive" aria-hidden="true"><i></i><i></i><i></i></span> Live · 60s (${updatedTime}) · Data by CoinGecko API</span>
-              <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;">Open in DeepSight ↗</a>
+              <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;">Open in DeepSight</a>
             </div>
           </div>
         </div>
@@ -3814,27 +4036,257 @@ async function renderEmbedWidgetPage() {
 }
 
 /* ==========================================================================
+   FIRST-PARTY SOLANA BLINK PAGE (/blink/stock/:ticker)
+   ========================================================================== */
+
+async function renderBlinkPage(ticker) {
+  const sym = String(ticker || "NVDA").trim().toUpperCase();
+  const actionUrl = `${window.location.origin}/api/actions/stock/${encodeURIComponent(sym)}`;
+  const blinkShareUrl = `${window.location.origin}/blink/stock/${encodeURIComponent(sym)}`;
+  const SAMPLE_PUBKEY = "4aWgsH4M8vK1P9rQ2xN7bT5cV6yZ8dF3gH1jK2mN3pQr";
+
+  renderAppShell(
+    "/app/stocks",
+    `<div class="page-header-card"><div><h1 class="page-header-title">Loading ${escapeHtml(sym)} Solana Blink...</h1><p class="page-header-desc">Fetching live Solana Actions v2.2 metadata from ${escapeHtml(actionUrl)}</p></div></div>`
+  );
+
+  let action;
+  let specHeaders = { version: "2.2", blockchain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" };
+  try {
+    const res = await fetch(actionUrl, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`Actions endpoint returned ${res.status}`);
+    specHeaders = {
+      version: res.headers.get("X-Action-Version") || "2.2",
+      blockchain: res.headers.get("X-Blockchain-Ids") || "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    };
+    action = await res.json();
+  } catch (err) {
+    renderAppShell(
+      "/app/stocks",
+      `<div class="page-header-card"><div><a href="/app/stocks" data-link class="bubble-breadcrumb">Back to Equities Heatmap</a><h1 class="page-header-title">Could not load ${escapeHtml(sym)} Blink</h1><p class="page-header-desc">${escapeHtml(err?.message || "Unknown error")}</p></div><a href="/app/stocks" data-link class="btn-primary">Return to Heatmap</a></div>`
+    );
+    return;
+  }
+
+  const actionsList = Array.isArray(action?.links?.actions) ? action.links.actions : [];
+  const memoAction = actionsList.find((a) => String(a.href || "").includes("action=memo")) || actionsList[0];
+
+  const html = `
+    <div class="page-header-card">
+      <div>
+        <a href="/app/stocks/${encodeURIComponent(sym)}" data-link class="bubble-breadcrumb">Back to ${escapeHtml(sym)} Terminal</a>
+        <h1 class="page-header-title">${escapeHtml(sym)} Solana Blink</h1>
+        <p class="page-header-desc">First-party Solana Actions v${escapeHtml(specHeaders.version)} card backed directly by <code>/actions.json</code> and <code>/api/actions/stock/${escapeHtml(sym)}</code>.</p>
+      </div>
+      <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="pill-btn" id="btn-blink-copy-url">Copy Blink URL</button>
+        <a href="/app/stocks/${encodeURIComponent(sym)}" data-link class="pill-btn">Open ${escapeHtml(sym)} Terminal</a>
+      </div>
+    </div>
+
+    <div class="blink-page-grid">
+      <section class="blink-card">
+        <div class="blink-card-head">
+          <img src="${escapeHtml(action.icon || "/blink-icon.png")}" alt="${escapeHtml(sym)} Blink Icon" class="blink-card-icon" />
+          <div style="min-width:0;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="kpi-chip chip-positive">Solana Actions v${escapeHtml(specHeaders.version)}</span>
+              <span class="kpi-chip chip-amber">Mainnet-Beta</span>
+            </div>
+            <h2 class="blink-card-title">${escapeHtml(action.title || `DeepSight Equities | ${sym}`)}</h2>
+            <p class="muted" style="font-size:0.78rem;margin:2px 0 0;">${escapeHtml(window.location.host)} · Data by CoinGecko API</p>
+          </div>
+        </div>
+
+        <p class="blink-card-desc">${escapeHtml(action.description || "")}</p>
+
+        <div class="blink-wallet-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <label for="blink-account-input" style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Signer Solana Public Key</label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="pill-btn" id="btn-blink-connect-wallet">Connect Wallet</button>
+              <button type="button" class="pill-btn" id="btn-blink-sample-pubkey">Use Sample Pubkey</button>
+            </div>
+          </div>
+          <input
+            type="text"
+            id="blink-account-input"
+            class="search-input"
+            placeholder="Paste a Solana Base58 public key or connect Phantom / Backpack / Solflare..."
+            value=""
+          />
+        </div>
+
+        <div class="blink-actions-stack">
+          <button type="button" class="btn-primary" id="btn-blink-execute-memo" style="width:100%;justify-content:center;">
+            ${escapeHtml(memoAction?.label || action.label || `Pin ${sym} Microstructure On-Chain (Memo)`)}
+          </button>
+        </div>
+
+        <div id="blink-tx-result" class="blink-tx-result" hidden></div>
+      </section>
+
+      <section class="section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Actions Spec &amp; Wallet Discovery</h2>
+            <p class="section-desc">How Phantom, Backpack, Solflare, and Blink-compatible clients verify this endpoint without third-party relays.</p>
+          </div>
+        </div>
+        <div class="kv-grid" style="margin-bottom:14px;">
+          <div class="kv-box">
+            <span class="kv-label">Blink Share URL</span>
+            <span class="kv-val" style="font-size:0.8rem;word-break:break-all;"><code>${escapeHtml(blinkShareUrl)}</code></span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-label">Actions API Endpoint</span>
+            <span class="kv-val" style="font-size:0.8rem;word-break:break-all;"><code>${escapeHtml(actionUrl)}</code></span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-label">Discovery Manifest</span>
+            <span class="kv-val" style="font-size:0.8rem;"><a href="/actions.json" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);">/actions.json</a></span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-label">CAIP-2 Blockchain ID</span>
+            <span class="kv-val" style="font-size:0.78rem;word-break:break-all;"><code>${escapeHtml(specHeaders.blockchain)}</code></span>
+          </div>
+        </div>
+        <details class="blink-spec-details">
+          <summary style="cursor:pointer;font-weight:700;font-size:0.84rem;color:var(--text);">Inspect Live GET Action JSON Payload</summary>
+          <pre class="blink-json-pre">${escapeHtml(JSON.stringify(action, null, 2))}</pre>
+        </details>
+      </section>
+    </div>
+  `;
+
+  renderAppShell("/app/stocks", html);
+
+  const accountInput = document.getElementById("blink-account-input");
+  const resultBox = document.getElementById("blink-tx-result");
+
+  document.getElementById("btn-blink-copy-url")?.addEventListener("click", async (evBtn) => {
+    try {
+      await navigator.clipboard.writeText(blinkShareUrl);
+      evBtn.currentTarget.textContent = "Blink URL Copied!";
+      setTimeout(() => { evBtn.currentTarget.textContent = "Copy Blink URL"; }, 1400);
+    } catch (_) {}
+  });
+
+  document.getElementById("btn-blink-sample-pubkey")?.addEventListener("click", () => {
+    if (accountInput) accountInput.value = SAMPLE_PUBKEY;
+  });
+
+  document.getElementById("btn-blink-connect-wallet")?.addEventListener("click", async (evBtn) => {
+    const provider = window.solana || window.phantom?.solana || window.backpack?.solana;
+    if (!provider || typeof provider.connect !== "function") {
+      if (resultBox) {
+        resultBox.hidden = false;
+        resultBox.innerHTML = `<p class="muted" style="margin:0;font-size:0.84rem;">No browser Solana wallet extension detected (Phantom, Backpack, or Solflare). Click "Use Sample Pubkey" or paste any Solana public key to build and inspect the real unsigned Memo transaction.</p>`;
+      }
+      return;
+    }
+    try {
+      const resp = await provider.connect();
+      const pubkey = resp?.publicKey?.toString?.() || provider.publicKey?.toString?.() || "";
+      if (pubkey && accountInput) {
+        accountInput.value = pubkey;
+        evBtn.currentTarget.textContent = `Connected ${pubkey.slice(0, 4)}…${pubkey.slice(-4)}`;
+      }
+    } catch (err) {
+      if (resultBox) {
+        resultBox.hidden = false;
+        resultBox.innerHTML = `<p style="margin:0;font-size:0.84rem;color:var(--danger);">Wallet connection cancelled: ${escapeHtml(err?.message || "User rejected")}</p>`;
+      }
+    }
+  });
+
+  document.getElementById("btn-blink-execute-memo")?.addEventListener("click", async (evBtn) => {
+    const account = String(accountInput?.value || "").trim() || SAMPLE_PUBKEY;
+    if (accountInput && !accountInput.value.trim()) accountInput.value = account;
+    const btn = evBtn.currentTarget;
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Building Solana Memo Transaction...";
+
+    try {
+      const postHref = memoAction?.href || `${actionUrl}?action=memo`;
+      const res = await fetch(postHref, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ account }),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload?.message || payload?.error || `HTTP ${res.status}`);
+
+      const txB64 = String(payload.transaction || "");
+      const hasWallet = Boolean((window.solana || window.phantom?.solana || window.backpack?.solana)?.isConnected);
+      if (resultBox) {
+        resultBox.hidden = false;
+        resultBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <span class="kpi-chip chip-positive">Unsigned Solana Memo Tx Built</span>
+            <button type="button" class="pill-btn" id="btn-blink-copy-tx">Copy Base64 Tx</button>
+          </div>
+          <p style="margin:0 0 8px;font-size:0.84rem;">${escapeHtml(payload.message || "Ready to sign in any Solana wallet.")}</p>
+          <div class="kv-grid" style="margin-bottom:8px;">
+            <div class="kv-box"><span class="kv-label">Program</span><span class="kv-val" style="font-size:0.76rem;"><code>MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr</code></span></div>
+            <div class="kv-box"><span class="kv-label">Serialized Size</span><span class="kv-val" style="font-size:0.82rem;">${txB64.length} Base64 chars</span></div>
+          </div>
+          <pre class="blink-json-pre" style="max-height:110px;">${escapeHtml(txB64)}</pre>
+          ${hasWallet ? `<p class="muted" style="margin:8px 0 0;font-size:0.78rem;">Wallet connected (${escapeHtml(account.slice(0, 4))}…${escapeHtml(account.slice(-4))}). Paste this Blink URL into Phantom/Backpack or any Blink-enabled feed to sign directly in-feed.</p>` : ""}
+        `;
+        document.getElementById("btn-blink-copy-tx")?.addEventListener("click", async (copyEv) => {
+          try {
+            await navigator.clipboard.writeText(txB64);
+            copyEv.currentTarget.textContent = "Copied!";
+            setTimeout(() => { copyEv.currentTarget.textContent = "Copy Base64 Tx"; }, 1400);
+          } catch (_) {}
+        });
+      }
+    } catch (err) {
+      if (resultBox) {
+        resultBox.hidden = false;
+        resultBox.innerHTML = `<p style="margin:0;font-size:0.84rem;color:var(--danger);">${escapeHtml(err?.message || "Failed to build Blink transaction")}</p>`;
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  });
+}
+
+/* ==========================================================================
    ROUTER & GLOBAL EVENT DELEGATION
    ========================================================================== */
+
+function setPageTitle(pageTitle) {
+  document.title = pageTitle
+    ? `${pageTitle} | DeepSight Equities`
+    : "DeepSight Equities | Solana Tokenized Stocks Microstructure Terminal";
+}
 
 function renderRoute() {
   clearEmbedRefreshTimer();
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
-  if (pathname === "/") return renderLandingPage();
-  if (pathname === "/how-it-works") return renderHowItWorksPage();
-  if (pathname === "/docs") return renderDocsPage();
+  if (pathname === "/") { setPageTitle(""); return renderLandingPage(); }
+  if (pathname === "/how-it-works") { setPageTitle("How It Works"); return renderHowItWorksPage(); }
+  if (pathname === "/docs") { setPageTitle("API & Spec Docs"); return renderDocsPage(); }
   if (pathname === "/embed-widget" || pathname === "/embed-demo" || pathname === "/app/embed-demo") {
+    setPageTitle("Embeddable Live Widget");
     return renderEmbedWidgetPage();
   }
-  if (pathname === "/app" || pathname === "/app/stocks") return renderBasisHeatmapPage();
+  if (pathname === "/app" || pathname === "/app/stocks") { setPageTitle("Solana Equities Heatmap"); return renderBasisHeatmapPage(); }
   const stockMatch = pathname.match(/^\/app\/stocks\/([A-Za-z0-9._-]{1,80})$/);
-  if (stockMatch) return renderStockDetailPage(stockMatch[1]);
+  if (stockMatch) { setPageTitle(`${stockMatch[1].toUpperCase()} Microstructure`); return renderStockDetailPage(stockMatch[1]); }
+  const blinkMatch = pathname.match(/^\/blink\/stock\/([A-Za-z0-9._-]{1,80})$/);
+  if (blinkMatch) { setPageTitle(`${blinkMatch[1].toUpperCase()} Solana Blink`); return renderBlinkPage(blinkMatch[1]); }
   const embedMatch = pathname.match(/^\/embed\/stock\/([A-Za-z0-9._-]{1,80})$/);
-  if (embedMatch) return renderEmbedStockCard(embedMatch[1]);
-  if (pathname === "/app/session-xray") return renderSessionXrayPage();
-  if (pathname === "/app/parity-radar") return renderParityRadarPage();
-  if (pathname === "/app/wallet-audit") return renderWalletAuditPage();
-  if (pathname === "/app/wrapped") return renderWrapped2026Page();
+  if (embedMatch) { setPageTitle(`${embedMatch[1].toUpperCase()} Live Embed`); return renderEmbedStockCard(embedMatch[1]); }
+  if (pathname === "/app/session-xray") { setPageTitle("24/7 Session X-Ray"); return renderSessionXrayPage(); }
+  if (pathname === "/app/parity-radar") { setPageTitle("Cross-Issuer Parity Radar"); return renderParityRadarPage(); }
+  if (pathname === "/app/wallet-audit") { setPageTitle("Wallet Equity Audit"); return renderWalletAuditPage(); }
+  if (pathname === "/app/wrapped") { setPageTitle("2026 Solana Stocks Wrapped"); return renderWrapped2026Page(); }
+  setPageTitle("Solana Equities Heatmap");
   return renderBasisHeatmapPage();
 }
 

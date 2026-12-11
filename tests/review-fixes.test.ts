@@ -236,7 +236,40 @@ test("Session 49: True Solana Blink v2.2 POST Memo tx, PNG word-wrap + no orange
   assert.ok(geJs.includes('ctx.strokeStyle = "#22c55e"'), "Lens 2 must draw green lines for healthy liquidity flow");
 
   const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
-  assert.ok(appJs.includes("https://dial.to/?action=solana-action:"), "Copy Blink URL must copy real Dialect Blink URL");
+  assert.ok(appJs.includes("/blink/stock/"), "Copy Blink URL must copy first-party Solana Blink URL");
   assert.ok(appJs.includes('id="embed-paste-input"') && appJs.includes('id="embed-paste-preview"'), "/embed-widget must include iframe paste & live preview sandbox");
   assert.ok(fs.existsSync(path.resolve(process.cwd(), "public", "blink-icon.png")), "Raster PNG blink-icon.png must exist for Solana Blink unfurlers");
+});
+
+test("Session 50: Zero button arrows, pipe-delimited page metadata, non-blank Heatmap PNG, first-party Blink route, and extended Parity Monitor", () => {
+  const indexHtml = fs.readFileSync(path.resolve(process.cwd(), "public", "index.html"), "utf8");
+  const titleMatch = indexHtml.match(/<title>([^<]+)<\/title>/);
+  assert.ok(titleMatch && titleMatch[1]!.includes(" | ") && !titleMatch[1]!.includes("—"), "index.html <title> must use | instead of em dashes");
+
+  const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
+  assert.ok(stockSvc.includes("DeepSight Equities | ${ev.underlyingSymbol} (${price})"), "Blink title must use | instead of em dashes");
+
+  const serverTs = fs.readFileSync(path.resolve(process.cwd(), "src", "server.ts"), "utf8");
+  assert.ok(serverTs.includes("BLINK_STOCK_ROUTE_RE") && serverTs.includes('"/blink/stock/*"'), "Server must route /blink/stock/:ticker and map it in /actions.json");
+
+  const shareCardJs = fs.readFileSync(path.resolve(process.cwd(), "public", "share-card.js"), "utf8");
+  assert.ok(
+    shareCardJs.includes("r.leftPct") && shareCardJs.includes("r.widthPct") && shareCardJs.includes("r.heightPct"),
+    "downloadTreemapShareCardPng must project percentage rects from computeSquarifiedTreemap to pixel coordinates"
+  );
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  const buttonArrowLeaks = appJs.match(/<(?:button|a)[^>]*class="[^"]*(?:btn-|pill-btn|bubble-breadcrumb)[^"]*"[^>]*>[^<]*[↗→←↓↑↺↻]/g) || [];
+  assert.deepEqual(buttonArrowLeaks, [], `Buttons must not contain arrows: ${buttonArrowLeaks.join(", ")}`);
+
+  assert.ok(!appJs.includes("https://dial.to/"), "Dead dial.to links must be removed");
+  assert.ok(appJs.includes("async function renderBlinkPage("), "First-party renderBlinkPage must exist");
+  assert.ok(appJs.includes("function setPageTitle(") && !appJs.includes("— DeepSight"), "Dynamic page titles must use |");
+  assert.ok(
+    appJs.includes('id="btn-parity-scan-more"') &&
+      appJs.includes('id: "parity-monitor-pagination"') &&
+      appJs.includes("data-parity-filter") &&
+      !appJs.includes("rows: stocks.slice(0, 10)"),
+    "Cross-Issuer Parity Monitor must support pagination, +10 RWA scanning, and filters without a 10-row cap"
+  );
 });
