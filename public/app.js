@@ -6,6 +6,7 @@ import { createWrappedVideoPlayer } from "./wrapped-video.js";
 import { openWrappedSaveImageModal, renderWrappedPosterCanvas } from "./wrapped-poster.js";
 import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./theme.js";
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
+import { renderStockQuotedGraph } from "./stock-quoted-chart.js";
 import {
   bindGlassSearch,
   escapeHtml,
@@ -1654,6 +1655,8 @@ async function renderStockDetailPage(ticker) {
       <span class="muted" style="font-size:0.76rem;white-space:nowrap;">Risk Score ${ev.compositeRiskScore}/100 · Data by CoinGecko API</span>
     </div>
 
+    <div id="ticker-news-strip" class="ticker-news-strip" hidden></div>
+
     <div class="bubble-kpi-strip">
       <div class="bubble-kpi-item">
         <span class="bubble-kpi-lbl">Cross-Issuer Spread</span>
@@ -1978,6 +1981,40 @@ async function renderStockDetailPage(ticker) {
       setTimeout(() => { evBtn.target.textContent = "Copy Embed"; }, 1400);
     } catch (_) {}
   });
+
+  // Non-blocking CoinGecko /news Related Headlines strip
+  const newsSlot = document.getElementById("ticker-news-strip");
+  if (newsSlot) {
+    fetch(`/api/stocks/${encodeURIComponent(ev.underlyingSymbol)}/news`)
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((data) => {
+        const items = Array.isArray(data?.items) ? data.items : [];
+        if (items.length === 0) {
+          newsSlot.hidden = true;
+          newsSlot.replaceChildren();
+          return;
+        }
+        newsSlot.hidden = false;
+        newsSlot.innerHTML = `
+          <div class="news-strip-label">Related Headlines · Data by CoinGecko API</div>
+          <div class="news-strip-list">
+            ${items
+              .slice(0, 4)
+              .map((n) => {
+                const href = safeHttpUrl(n.url);
+                if (!href) return "";
+                return `<a class="news-pill" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">
+                  <span class="news-src">${escapeHtml(n.sourceName || "CoinGecko News")}</span>
+                  <span class="news-title">${escapeHtml(n.title)}</span>
+                </a>`;
+              })
+              .join("")}
+          </div>`;
+      })
+      .catch(() => {
+        newsSlot.hidden = true;
+      });
+  }
 }
 
 /* ==========================================================================
@@ -2467,6 +2504,7 @@ async function renderParityRadarPage() {
     if (!body) return;
     if (appState.parityTab === "pools") {
       body.innerHTML = `
+        <section class="section-card" id="parity-quoted-graph-slot" style="margin-bottom:16px;"></section>
         <section class="section-card">
           <div class="section-head">
             <div>
@@ -2477,6 +2515,7 @@ async function renderParityRadarPage() {
           <div id="parity-pools-slot"></div>
         </section>
       `;
+      renderStockQuotedGraph(document.getElementById("parity-quoted-graph-slot"), pools);
       renderPoolsPage();
     } else {
       const unscanned = getUnscannedCatalogSymbols();

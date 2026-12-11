@@ -348,6 +348,13 @@ export function createApiServer(
         return;
       }
 
+      const stockNewsMatch = pathname.match(/^\/api\/stocks\/([A-Za-z0-9._-]{1,24})\/news$/);
+      if (stockNewsMatch) {
+        const items = await stockService.getTickerNews(stockNewsMatch[1]!);
+        sendJson(res, 200, { attribution: "Data by CoinGecko API", items }, req, { allowedOrigins });
+        return;
+      }
+
       if (pathname === "/api/stocks/rwa-quoted-pools") {
         const pools = await stockService.getRwaStockQuotedPools();
         sendJson(res, 200, { attribution: "Data by CoinGecko API", pools }, req, { allowedOrigins });

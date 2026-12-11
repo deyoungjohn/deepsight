@@ -5851,15 +5851,12 @@ body,
 .ds-churn-canvas {
   position: relative;
   overflow: hidden;
-  padding: 14px;
-  display: flex;
-  align-items: stretch;
-  justify-content: stretch;
+  min-height: 460px;
 }
 
 .ds-churn-grid {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 12px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
   grid-auto-rows: 22px;
@@ -5904,4 +5901,140 @@ body,
   50% {
     opacity: 0.52;
   }
+}
+
+/* Session 56: Stock-Quoted DeFi Graph & Related Headlines Strip */
+.sq-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.sq-toggle {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sq-toggle .pill-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.sq-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .sq-stage {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sq-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.sq-inspector {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sq-insp-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.sq-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.sq-row strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sq-foot {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.ticker-news-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.news-strip-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.news-strip-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.news-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.news-pill:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.news-src {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.news-title {
+  font-size: 0.82rem;
+  line-height: 1.38;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

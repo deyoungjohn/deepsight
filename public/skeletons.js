@@ -116,10 +116,10 @@ export function renderStockDetailSkeleton(ticker = "") {
           </div>
           <div class="canvas-viewport bubble-canvas-viewport ds-churn-canvas" role="status" aria-label="Loading ${sym} graph">
             <div class="ds-churn-grid" aria-hidden="true">
-              ${Array.from({ length: 240 })
+              ${Array.from({ length: 900 })
                 .map((_, idx) => {
-                  const col = idx % 20;
-                  const row = Math.floor(idx / 20);
+                  const col = idx % 30;
+                  const row = Math.floor(idx / 30);
                   const delay = (((col * 7 + row * 13 + ((col ^ row) % 5) * 3) % 19) * 0.082).toFixed(3);
                   return `<span class="ds-churn-cell" style="animation-delay:-${delay}s;"></span>`;
                 })
