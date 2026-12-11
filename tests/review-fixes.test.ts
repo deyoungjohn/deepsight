@@ -362,3 +362,12 @@ test("Session 54: Embed footer removes 60s timestamp clutter (Live pill + attrib
     "Embed card footer must show Live pill and Data by CoinGecko API cleanly"
   );
 });
+
+test("Session 55: Stock graph canvas uses full-canvas BEUI Churning square-block loader with zero text/timer", () => {
+  const skJs = fs.readFileSync(path.resolve(process.cwd(), "public", "skeletons.js"), "utf8");
+  assert.ok(skJs.includes("ds-churn-canvas") && skJs.includes("ds-churn-grid") && skJs.includes("ds-churn-cell"), "Canvas skeleton must use BEUI Churning square-block grid");
+  assert.ok(!skJs.includes("ds-sk-scan-pill") && !skJs.includes("← Back"), "Canvas skeleton must omit text/timer pill and breadcrumb arrow");
+
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  assert.ok(css.includes("@keyframes ds-churn-pulse") && css.includes("1.55s ease-in-out infinite"), "styles.css must define BEUI Churning 1.55s ease-in-out keyframes");
+});

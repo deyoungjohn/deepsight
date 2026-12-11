@@ -5846,3 +5846,62 @@ body,
   flex-shrink: 0;
   animation: none;
 }
+
+/* Session 55: BEUI Churning full-canvas square-block loader (no word, no timer) */
+.ds-churn-canvas {
+  position: relative;
+  overflow: hidden;
+  padding: 14px;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.ds-churn-grid {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
+  grid-auto-rows: 22px;
+  gap: 8px;
+  align-content: start;
+  overflow: hidden;
+}
+
+.ds-churn-cell {
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--muted);
+  opacity: 0.28;
+  transform: scale(0.72);
+  will-change: opacity, transform;
+  animation: ds-churn-pulse 1.55s ease-in-out infinite;
+}
+
+@keyframes ds-churn-pulse {
+  0%, 100% {
+    opacity: 0.14;
+    transform: scale(0.72);
+  }
+  50% {
+    opacity: 0.62;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-churn-cell {
+    transform: none;
+    animation: ds-churn-pulse-reduced 1.55s ease-in-out infinite;
+  }
+}
+
+@keyframes ds-churn-pulse-reduced {
+  0%, 100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.52;
+  }
+}
