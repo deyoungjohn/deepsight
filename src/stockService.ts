@@ -2384,17 +2384,27 @@ export class StockForensicsService {
    * Solana Actions / Blinks GET metadata payload for shareable ticker cards on X.
    */
   buildActionBlink(ev: StockEvaluation, baseUrl: string) {
+    const sym = encodeURIComponent(ev.underlyingSymbol);
+    const price = ev.lens3.parity.medianPriceUsd > 0 ? `$${ev.lens3.parity.medianPriceUsd.toFixed(2)}` : "Live";
+    const spread = `${ev.lens3.parity.maxSpreadBps} bps spread`;
+    const reserve = `$${Math.round(ev.lens3.totalSolanaReserveUsd).toLocaleString()} Solana DEX reserve`;
     return {
       type: "action",
-      icon: `${baseUrl}/favicon.svg`,
-      title: `DeepSight Equities — ${ev.underlyingSymbol} Microstructure`,
-      description: ev.insightHeadline,
-      label: `Inspect ${ev.underlyingSymbol} Tape`,
+      icon: `${baseUrl}/blink-icon.png`,
+      title: `DeepSight Equities — ${ev.underlyingSymbol} (${price})`,
+      description: `${ev.insightHeadline} · ${spread} · ${reserve}. Data by CoinGecko API.`,
+      label: `Log ${ev.underlyingSymbol} Signal`,
       links: {
         actions: [
           {
+            type: "transaction",
+            label: `Log ${ev.underlyingSymbol} Signal On-Chain`,
+            href: `${baseUrl}/api/actions/stock/${sym}?action=memo`,
+          },
+          {
+            type: "external-link",
             label: `Open ${ev.underlyingSymbol} Live Terminal`,
-            href: `${baseUrl}/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}`,
+            href: `${baseUrl}/api/actions/stock/${sym}?action=open`,
           },
         ],
       },

@@ -1164,6 +1164,29 @@ input {
   border-top: 2px dashed var(--danger, #f87171);
 }
 
+.legend-line.is-healthy {
+  border-top: 2px solid var(--positive, #22c55e);
+}
+
+.embed-paste-textarea {
+  width: 100%;
+  min-height: 78px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  resize: vertical;
+  outline: none;
+}
+
+.embed-paste-textarea:focus {
+  border-color: var(--accent);
+}
+
 .empty-lens-cta {
   position: absolute;
   top: 14px;

@@ -1690,6 +1690,7 @@ async function renderStockDetailPage(ticker) {
             <span><i class="dot" style="border:2px dashed var(--accent)"></i> Smart Money</span>
             <span><i class="legend-line"></i> Active Wrapper Flow</span>
             <span><i class="legend-line is-arb"></i> Cross-Issuer Arb Link</span>
+            <span><i class="legend-line is-healthy"></i> Healthy Flow (Lens 2)</span>
             <span><i class="legend-line is-wash"></i> Flagged Wash Loop</span>
           </div>
           <div id="hover-tooltip" class="tooltip hidden"></div>
@@ -1915,8 +1916,8 @@ async function renderStockDetailPage(ticker) {
     ctrl.setLens(lens);
     const washCount = Number(graph?.metrics?.washActorCount || 0);
     const washDesc = washCount > 0
-      ? `Red dashed lines = ${washCount} flagged irregular/wash-arb loop(s) · Dim lines = normal baseline wrapper flow.`
-      : "No irregular or wash-arb loops flagged on this ticker · Dim lines show normal baseline wrapper flow.";
+      ? `Red dashed lines = ${washCount} flagged irregular/wash-arb loop(s) · Green solid lines = healthy organic liquidity flow.`
+      : "Green solid lines = healthy organic liquidity flow (0 irregular or wash-arb loops flagged on this ticker).";
     const meta = {
       ghost: ["Lens 1 · Ticker → Wrapper → Smart-Money Graph", "Green bubbles = stock wrappers · Amber dashed bubbles = profitable Solana whales ($25K+ PnL) · Solid cyan line = primary wrapper trading link · Dashed purple line = cross-issuer arb across multiple wrappers."],
       wash: ["Lens 2 · Arb & Anomaly X-Ray", washDesc],
@@ -1939,10 +1940,11 @@ async function renderStockDetailPage(ticker) {
   });
 
   document.getElementById("btn-copy-blink")?.addEventListener("click", async (evBtn) => {
-    const blinkUrl = `${window.location.origin}/api/actions/stock/${encodeURIComponent(ev.underlyingSymbol)}`;
+    const actionApiUrl = `${window.location.origin}/api/actions/stock/${encodeURIComponent(ev.underlyingSymbol)}`;
+    const blinkUrl = `https://dial.to/?action=solana-action:${encodeURIComponent(actionApiUrl)}`;
     try {
       await navigator.clipboard.writeText(blinkUrl);
-      evBtn.target.textContent = "Blink Copied!";
+      evBtn.target.textContent = "Blink URL Copied!";
       setTimeout(() => { evBtn.target.textContent = "Copy Blink URL"; }, 1400);
     } catch (_) {}
   });
@@ -3635,6 +3637,27 @@ async function renderEmbedWidgetPage() {
           <pre class="embed-code-box" id="embed-demo-code"></pre>
         </section>
 
+        <section class="section-card" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <h2 class="section-title" style="margin:0;">Test / Paste Your &lt;iframe&gt; Code</h2>
+              <p class="section-desc" style="margin:4px 0 0;">Paste any DeepSight <code>&lt;iframe&gt;</code> snippet copied from a stock page to preview it live right here.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="pill-btn" id="btn-demo-clear-pasted">Clear</button>
+              <button type="button" class="btn-primary" id="btn-demo-render-pasted">Render Pasted Iframe</button>
+            </div>
+          </div>
+          <textarea
+            id="embed-paste-input"
+            class="embed-paste-textarea"
+            spellcheck="false"
+            placeholder='<iframe src="https://deepsight.incepture.dev/embed/stock/NVDA" width="560" height="350" frameborder="0"></iframe>'
+          ></textarea>
+          <div id="embed-paste-hint" class="input-validation-hint muted">Paste an &lt;iframe&gt; embed tag or DeepSight /embed/stock/... URL above to preview it live.</div>
+          <div id="embed-paste-preview" class="embed-demo-frame-wrap hidden"></div>
+        </section>
+
         <article class="embed-demo-article">
           <div class="embed-demo-masthead">
             <span class="kpi-chip chip-amber">LIVE PUBLISHER DEMO</span>
@@ -3729,6 +3752,65 @@ async function renderEmbedWidgetPage() {
       setTimeout(() => { evBtn.target.textContent = "Copy <iframe> Code"; }, 1400);
     } catch (_) {}
   });
+
+  const pasteInput = document.getElementById("embed-paste-input");
+  const pasteHint = document.getElementById("embed-paste-hint");
+  const pastePreview = document.getElementById("embed-paste-preview");
+  const renderPastedEmbed = () => {
+    const raw = String(pasteInput?.value || "").trim();
+    if (!raw) {
+      if (pastePreview) {
+        pastePreview.innerHTML = "";
+        pastePreview.classList.add("hidden");
+      }
+      if (pasteHint) {
+        pasteHint.textContent = "Paste an <iframe> embed tag or DeepSight /embed/stock/... URL above to preview it live.";
+        pasteHint.className = "input-validation-hint muted";
+      }
+      return;
+    }
+    const srcMatch = raw.match(/src\s*=\s*["']([^"']+)["']/i);
+    const candidateUrl = srcMatch ? srcMatch[1].trim() : raw;
+    let parsedUrl = null;
+    try {
+      parsedUrl = new URL(candidateUrl, window.location.origin);
+    } catch {
+      parsedUrl = null;
+    }
+    const stockEmbedMatch = parsedUrl?.pathname?.match(/^\/embed\/stock\/([A-Za-z0-9._-]{1,80})$/i);
+    if (!parsedUrl || !stockEmbedMatch) {
+      if (pastePreview) {
+        pastePreview.innerHTML = "";
+        pastePreview.classList.add("hidden");
+      }
+      if (pasteHint) {
+        pasteHint.textContent = "Only DeepSight /embed/stock/<ticker> iframe snippets or URLs can be previewed here.";
+        pasteHint.className = "input-validation-hint is-invalid";
+      }
+      return;
+    }
+    const ticker = stockEmbedMatch[1];
+    const theme = parsedUrl.searchParams.get("theme") || "auto";
+    const safeSrc = buildEmbedUrl(ticker, theme);
+    const widthMatch = raw.match(/width\s*=\s*["']?(\d{2,4})["']?/i);
+    const heightMatch = raw.match(/height\s*=\s*["']?(\d{2,4})["']?/i);
+    const w = Math.min(820, Math.max(300, Number(widthMatch?.[1] || 560)));
+    const h = Math.min(540, Math.max(260, Number(heightMatch?.[1] || 350)));
+    if (pastePreview) {
+      pastePreview.innerHTML = `<iframe src="${escapeHtml(safeSrc)}" title="Pasted DeepSight Widget Preview" width="${w}" height="${h}" frameborder="0" scrolling="no" class="embed-demo-iframe" style="max-width:100%;"></iframe>`;
+      pastePreview.classList.remove("hidden");
+    }
+    if (pasteHint) {
+      pasteHint.textContent = `Rendering live ${ticker.toUpperCase()} embed widget (${w}×${h}, theme: ${theme}).`;
+      pasteHint.className = "input-validation-hint is-valid";
+    }
+  };
+  document.getElementById("btn-demo-render-pasted")?.addEventListener("click", renderPastedEmbed);
+  document.getElementById("btn-demo-clear-pasted")?.addEventListener("click", () => {
+    if (pasteInput) pasteInput.value = "";
+    renderPastedEmbed();
+  });
+  pasteInput?.addEventListener("paste", () => setTimeout(renderPastedEmbed, 0));
 }
 
 /* ==========================================================================

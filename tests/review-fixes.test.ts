@@ -216,3 +216,27 @@ test("Session 48: Wrapped PNG title, graph line legend + Lens 2 baseline edges, 
     "NVDA"
   );
 });
+
+test("Session 49: True Solana Blink v2.2 POST Memo tx, PNG word-wrap + no orange glow, Lens 2 green healthy lines, and embed paste sandbox", async () => {
+  const { buildUnsignedSolanaMemoTransaction } = await import("../src/solanaBlinkTx.js");
+  const txBase64 = buildUnsignedSolanaMemoTransaction(
+    "4aWgsH4M111111111111111111111111111111111111",
+    "11111111111111111111111111111111",
+    "DeepSight Equities | NVDA $125.07"
+  );
+  const raw = Buffer.from(txBase64, "base64");
+  assert.ok(raw.length > 100, "Must encode a valid Solana legacy Memo transaction");
+  assert.equal(raw[0], 1, "Must allocate 1 signature slot");
+
+  const shareCardJs = fs.readFileSync(path.resolve(process.cwd(), "public", "share-card.js"), "utf8");
+  assert.ok(shareCardJs.includes("wrapCanvasLines") && !shareCardJs.includes("headline.length > 98"), "Stock PNG card must wrap full signal text without truncation");
+  assert.ok(!shareCardJs.includes("rgba(245, 146, 51, 0.16)"), "Top-right orange glow must be removed from stock share card");
+
+  const geJs = fs.readFileSync(path.resolve(process.cwd(), "public", "graph-engine.js"), "utf8");
+  assert.ok(geJs.includes('ctx.strokeStyle = "#22c55e"'), "Lens 2 must draw green lines for healthy liquidity flow");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes("https://dial.to/?action=solana-action:"), "Copy Blink URL must copy real Dialect Blink URL");
+  assert.ok(appJs.includes('id="embed-paste-input"') && appJs.includes('id="embed-paste-preview"'), "/embed-widget must include iframe paste & live preview sandbox");
+  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public", "blink-icon.png")), "Raster PNG blink-icon.png must exist for Solana Blink unfurlers");
+});

@@ -4,6 +4,7 @@ import path from "node:path";
 import { loadLocalEnv } from "./env.js";
 import { DeepsightAnalyzer } from "./liveAnalyzer.js";
 import { isSnsDomain, resolveSnsDomain } from "./snsResolver.js";
+import { buildUnsignedSolanaMemoTransaction, fetchSolanaRecentBlockhash } from "./solanaBlinkTx.js";
 import { StockForensicsService } from "./stockService.js";
 
 loadLocalEnv();
@@ -127,8 +128,12 @@ function corsHeadersFor(
   if (allowPublicBlink) {
     return {
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, Content-Encoding, Accept-Encoding, X-Accept-Action-Version, X-Accept-Blockchain-Ids",
+      "Access-Control-Expose-Headers": "X-Action-Version, X-Blockchain-Ids",
+      "X-Action-Version": "2.2.1",
+      "X-Blockchain-Ids": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
     };
   }
   const origin = req.headers.origin;
@@ -244,7 +249,8 @@ export function createApiServer(
       return;
     }
 
-    if (req.method !== "GET" || !req.url) {
+    const isBlinkPost = req.method === "POST" && pathname.startsWith("/api/actions/stock/");
+    if ((req.method !== "GET" && !isBlinkPost) || !req.url) {
       sendJson(res, 405, { error: "Method not allowed" }, req, { allowPublicBlink, allowedOrigins });
       return;
     }
@@ -456,6 +462,75 @@ export function createApiServer(
       const blinkMatch = pathname.match(/^\/api\/actions\/stock\/([A-Za-z0-9._-]{1,80})$/);
       if (blinkMatch) {
         const evaluation = await stockService.evaluateStock(blinkMatch[1]!);
+        if (req.method === "POST") {
+          const actionMode = url.searchParams.get("action") || "memo";
+          if (actionMode === "open") {
+            sendJson(
+              res,
+              200,
+              {
+                type: "external-link",
+                externalLink: `${publicOrigin}/app/stocks/${encodeURIComponent(evaluation.underlyingSymbol)}`,
+              },
+              req,
+              { allowPublicBlink: true, allowedOrigins, cacheControl: "no-store" }
+            );
+            return;
+          }
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          for await (const chunk of req) {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            totalBytes += buf.length;
+            if (totalBytes > 16_384) {
+              sendJson(res, 413, { message: "Request body too large" }, req, {
+                allowPublicBlink: true,
+                allowedOrigins,
+                cacheControl: "no-store",
+              });
+              return;
+            }
+            chunks.push(buf);
+          }
+          let account = "";
+          try {
+            const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as { account?: unknown };
+            account = typeof parsed.account === "string" ? parsed.account.trim() : "";
+          } catch {
+            account = "";
+          }
+          if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(account)) {
+            sendJson(
+              res,
+              400,
+              { message: "Invalid or missing Solana wallet 'account' in Blink POST body." },
+              req,
+              { allowPublicBlink: true, allowedOrigins, cacheControl: "no-store" }
+            );
+            return;
+          }
+          const blockhash = await fetchSolanaRecentBlockhash().catch(
+            () => "11111111111111111111111111111111"
+          );
+          const priceStr =
+            evaluation.lens3.parity.medianPriceUsd > 0
+              ? `$${evaluation.lens3.parity.medianPriceUsd.toFixed(2)}`
+              : "N/A";
+          const memo = `DeepSight Equities | ${evaluation.underlyingSymbol} ${priceStr} | Spread ${evaluation.lens3.parity.maxSpreadBps}bps | Reserve $${Math.round(evaluation.lens3.totalSolanaReserveUsd)} | Data by CoinGecko API`;
+          const transaction = buildUnsignedSolanaMemoTransaction(account, blockhash, memo);
+          sendJson(
+            res,
+            200,
+            {
+              type: "transaction",
+              transaction,
+              message: `Verified ${evaluation.underlyingSymbol} microstructure snapshot (${priceStr}, ${evaluation.lens3.parity.maxSpreadBps} bps spread) ready to sign on Solana.`,
+            },
+            req,
+            { allowPublicBlink: true, allowedOrigins, cacheControl: "no-store" }
+          );
+          return;
+        }
         sendJson(res, 200, stockService.buildActionBlink(evaluation, publicOrigin), req, {
           allowPublicBlink: true,
           allowedOrigins,
