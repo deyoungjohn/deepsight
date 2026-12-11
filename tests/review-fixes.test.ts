@@ -522,3 +522,34 @@ test("Session 57: 30-day market_chart fetch + Derived Intelligence UI invariants
   assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(derivedJs), "derived-charts.js must contain zero UI emojis");
   assert.ok(!/text-transform\s*:\s*uppercase/i.test(stylesCss), "styles.css must keep zero text-transform: uppercase");
 });
+
+
+test("Session 58: 1920x1080 media Heatmap PNG with icon proxy, 3-tier 30d basis fallback, centered lens tabs, and 3-col equal-height cards", () => {
+  const shareCardJs = fs.readFileSync(path.join(process.cwd(), "public/share-card.js"), "utf8");
+  const serverTs = fs.readFileSync(path.join(process.cwd(), "src/server.ts"), "utf8");
+  const cgStocksTs = fs.readFileSync(path.join(process.cwd(), "src/coingeckoStocks.ts"), "utf8");
+  const stockServiceTs = fs.readFileSync(path.join(process.cwd(), "src/stockService.ts"), "utf8");
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(process.cwd(), "public/styles.css"), "utf8");
+
+  // 1. Media-grade 1920x1080 Heatmap PNG with icons, ranks, price, mcap, legend, and allowlisted /api/img-proxy
+  assert.ok(shareCardJs.includes("const W = 1920;") && shareCardJs.includes("const H = 1080;"), "Heatmap PNG must use 1920x1080 widescreen ratio");
+  assert.ok(shareCardJs.includes("/api/img-proxy?url="), "Heatmap PNG must load token icons via same-origin /api/img-proxy");
+  assert.ok(shareCardJs.includes("fmtTilePrice"), "Heatmap PNG tiles must render price + market cap");
+  assert.ok(serverTs.includes('pathname === "/api/img-proxy"') && serverTs.includes("coin-images.coingecko.com"), "server.ts must expose strict allowlisted /api/img-proxy");
+
+  // 2. 3-tier 30-day historical basis fallback (fixes live tickers like ASML where /rwas/:id/market_chart returns empty)
+  assert.ok(cgStocksTs.includes('vs_currency: "usd"'), "getRwaMarketChart must pass vs_currency: usd");
+  assert.ok(cgStocksTs.includes("async getCoinMarketChart("), "coingeckoStocks.ts must include /coins/:id/market_chart fallback");
+  assert.ok(cgStocksTs.includes("async getPoolOhlcv30d("), "coingeckoStocks.ts must include 30d Solana pool OHLCV fallback");
+  assert.ok(stockServiceTs.includes("getCoinMarketChart(") && stockServiceTs.includes("getPoolOhlcv30d("), "stockService.ts must wire 3-tier 30d basis fallback");
+
+  // 3. Center-aligned Smart-Money Graph tabs
+  assert.ok(appJs.includes("explorer-toolbar--centered"), "Stock detail lens tabs toolbar must use centered 3-column alignment");
+  assert.ok(stylesCss.includes(".explorer-toolbar--centered"), "styles.css must define .explorer-toolbar--centered");
+
+  // 4. 3-column equal hardcoded height .di-card row with Institutional Exit Slippage as Card 3 and zero inline scrollbars
+  assert.ok(stylesCss.includes("grid-template-columns: repeat(3, minmax(0, 1fr))"), ".di-grid must be a 3-column equal row");
+  assert.ok(stylesCss.includes("height: 368px;") && stylesCss.includes("overflow: hidden;"), ".di-card must hardcode equal height across all screen sizes with zero inline scrollbars");
+  assert.ok(appJs.includes("const DEX_PAGE_SIZE = 5;"), "DEX Liquidity Breakdown must paginate at 5 rows/page to match graph height");
+});

@@ -325,6 +325,58 @@ export function createApiServer(
         return;
       }
 
+      if (pathname === "/api/img-proxy") {
+        const rawUrl = url.searchParams.get("url") || "";
+        let parsedImg: URL;
+        try {
+          parsedImg = new URL(rawUrl);
+        } catch {
+          sendJson(res, 400, { error: "Invalid image URL" }, req, { allowedOrigins });
+          return;
+        }
+        const allowedHosts = new Set(["coin-images.coingecko.com", "assets.coingecko.com"]);
+        if (parsedImg.protocol !== "https:" || !allowedHosts.has(parsedImg.hostname.toLowerCase())) {
+          sendJson(res, 403, { error: "Image host not allowlisted" }, req, { allowedOrigins });
+          return;
+        }
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 4000);
+          const upstream = await fetch(parsedImg.toString(), {
+            signal: ctrl.signal,
+            headers: { Accept: "image/png,image/jpeg,image/webp,image/svg+xml,image/*;q=0.8" },
+          });
+          clearTimeout(timer);
+          if (!upstream.ok) {
+            res.writeHead(404);
+            res.end();
+            return;
+          }
+          const ct = upstream.headers.get("content-type") || "image/png";
+          if (!ct.toLowerCase().startsWith("image/")) {
+            res.writeHead(415);
+            res.end();
+            return;
+          }
+          const buf = Buffer.from(await upstream.arrayBuffer());
+          if (buf.length > 512 * 1024) {
+            res.writeHead(413);
+            res.end();
+            return;
+          }
+          res.writeHead(200, {
+            "Content-Type": ct,
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+          });
+          res.end(buf);
+        } catch {
+          res.writeHead(502);
+          res.end();
+        }
+        return;
+      }
+
       if (pathname === "/api/stocks/markets") {
         const markets = await stockService.listRwaStocks();
         sendJson(res, 200, { attribution: "Data by CoinGecko API", markets }, req, { allowedOrigins });

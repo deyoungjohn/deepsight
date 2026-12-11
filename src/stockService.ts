@@ -693,7 +693,7 @@ export class StockForensicsService {
       const canonicalRwaPriceUsd =
         wrappers.find((w) => w.priceUsd > 0)?.priceUsd ?? null;
 
-      const [priceSeries, rawRwaTickers] = await Promise.all([
+      const [rwaPriceSeries, rawRwaTickers] = await Promise.all([
         this.stockClient.getRwaMarketChart(rwaId, 30).catch((err: Error) => {
           errors.push(`market_chart: ${err.message}`);
           return [] as Array<[number, number]>;
@@ -703,6 +703,19 @@ export class StockForensicsService {
           return [];
         }),
       ]);
+      let priceSeries: Array<[number, number]> = rwaPriceSeries;
+      if (priceSeries.length < 2) {
+        const coinIds = wrappers
+          .map((w) => w.coinId)
+          .filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+        for (const cid of coinIds.slice(0, 2)) {
+          const fallback = await this.stockClient.getCoinMarketChart(cid, 30).catch(() => []);
+          if (fallback.length >= 2) {
+            priceSeries = fallback;
+            break;
+          }
+        }
+      }
       const wrapperMintMap = new Map<string, string>(
         wrappers.map((w) => [w.mint.toLowerCase(), w.tokenSymbol])
       );
@@ -777,6 +790,25 @@ export class StockForensicsService {
           trades: tradesRes.trades,
           lpEvents,
         });
+      }
+
+      if (priceSeries.length < 2) {
+        let deepestPoolAddr: string | null = null;
+        let deepestReserve = 0;
+        for (const w of wrappers) {
+          for (const p of w.topPools) {
+            if (p.reserveUsd > deepestReserve && p.poolAddress) {
+              deepestReserve = p.reserveUsd;
+              deepestPoolAddr = p.poolAddress;
+            }
+          }
+        }
+        if (deepestPoolAddr) {
+          const ohlcv = await this.stockClient.getPoolOhlcv30d(deepestPoolAddr).catch(() => []);
+          if (ohlcv.length >= 2) {
+            priceSeries = ohlcv;
+          }
+        }
       }
 
       const candidateWallets = new Set<string>();
@@ -859,7 +891,8 @@ export class StockForensicsService {
         )
       );
 
-      const parity = computeCrossIssuerParity(underlyingSymbol, wrappers, referenceCloseUsd, classifyTradingSession(new Date().toISOString()));
+      const effectiveReferenceCloseUsd = findLastRegularClosePrice(priceSeries) ?? referenceCloseUsd;
+      const parity = computeCrossIssuerParity(underlyingSymbol, wrappers, effectiveReferenceCloseUsd, classifyTradingSession(new Date().toISOString()));
       const totalReserveNow = wrappers.reduce(
         (acc, w) => acc + w.topPools.reduce((s, p) => s + p.reserveUsd, 0),
         0
