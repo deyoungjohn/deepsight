@@ -1592,7 +1592,11 @@ async function renderBasisHeatmapPage() {
     },
   });
 
-  document.getElementById("btn-share-heatmap-png")?.addEventListener("click", (evBtn) => {
+  document.getElementById("btn-share-heatmap-png")?.addEventListener("click", async (evBtn) => {
+    const btn = evBtn.currentTarget;
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Rendering PNG...";
     const slice = getTierSlice();
     const tierLabel =
       appState.treemapTier === "top20"
@@ -1600,16 +1604,33 @@ async function renderBasisHeatmapPage() {
         : appState.treemapTier === "top21_50"
           ? "Top 21–50 RWAs"
           : `Top 51–${Math.max(51, allEquities.length)} RWAs`;
-    downloadTreemapShareCardPng({
-      items: slice,
-      tierLabel,
-      timeframeLabel: appState.treemapTimeframe.toUpperCase(),
-      getChangePct,
-      getWeight,
-    });
-    const prev = evBtn.target.textContent;
-    evBtn.target.textContent = "PNG Saved!";
-    setTimeout(() => { evBtn.target.textContent = prev; }, 1400);
+    const rankOffset =
+      appState.treemapTier === "top20" ? 0 : appState.treemapTier === "top21_50" ? 20 : 50;
+    const sizeLabel = appState.treemapSizeBy === "volume" ? "24h Volume" : "Market Cap";
+    const totalMcapUsd = allEquities.reduce((acc, m) => acc + (Number(m.marketCapUsd) || 0), 0);
+    const totalVolUsd = allEquities.reduce((acc, m) => acc + (Number(m.volume24hUsd) || 0), 0);
+    const advCount = allEquities.filter((m) => (Number(m.priceChange24hPct) || 0) >= 0).length;
+    const breadthPct = allEquities.length > 0 ? (advCount / allEquities.length) * 100 : null;
+    try {
+      await downloadTreemapShareCardPng({
+        items: slice,
+        tierLabel,
+        timeframeLabel: appState.treemapTimeframe.toUpperCase(),
+        sizeLabel,
+        rankOffset,
+        totalMcapUsd,
+        totalVolUsd,
+        breadthPct,
+        getChangePct,
+        getWeight,
+      });
+      btn.textContent = "PNG Saved";
+    } catch (_) {
+      btn.textContent = "Export Failed";
+    } finally {
+      btn.disabled = false;
+      setTimeout(() => { btn.textContent = prev; }, 1400);
+    }
   });
 
   renderTreemap();
@@ -1687,7 +1708,8 @@ async function renderStockDetailPage(ticker) {
       </div>
     </div>
 
-    <div class="explorer-toolbar">
+    <div class="explorer-toolbar explorer-toolbar--centered">
+      <div class="explorer-toolbar-spacer" aria-hidden="true"></div>
       ${renderGlassTabsHtml({
         id: "stock-lens-tabs",
         ariaLabel: "Equity Microstructure Lenses",
@@ -1700,7 +1722,7 @@ async function renderStockDetailPage(ticker) {
           { value: "lp", label: "3. Multi-DEX Pool Core" },
         ],
       })}
-      <span class="muted" style="font-size:0.78rem;">Data by CoinGecko API</span>
+      <span class="muted explorer-toolbar-attr">Data by CoinGecko API</span>
     </div>
 
     <div class="explorer-grid">
@@ -1739,35 +1761,45 @@ async function renderStockDetailPage(ticker) {
           <h2 class="section-title">DEX Liquidity Breakdown (${ev.lens3.dexBreakdown.length})</h2>
           <div id="dex-breakdown-slot"></div>
         </section>
-
-        <section class="section-card" style="padding:16px;" id="exit-slippage-card">
-          <h2 class="section-title">Institutional Exit Slippage</h2>
-          <p class="di-card-sub">Standardized sell-side impact across $50K, $100K, and $250K orders.</p>
-          ${renderExitSlippageCardHtml(ev.lens3.exitSlippageTiers, ev.underlyingSymbol)}
-        </section>
       </div>
     </div>
 
     <div class="di-grid">
       <section class="section-card di-card" id="basis-history-30d-card">
-        <div class="section-head" style="margin-bottom:10px;">
+        <div class="section-head di-card-head">
           <div>
             <h2 class="section-title">30-Day Historical Basis &amp; Off-Hours Drift</h2>
             <p class="section-desc">Rolling bps divergence vs. prior U.S. regular trading hours close.</p>
           </div>
           <span class="kpi-chip chip-amber">30d</span>
         </div>
-        ${renderBasisHistory30dHtml(ev.lens3.basisHistory30d, ev.underlyingSymbol)}
+        <div class="di-card-body">
+          ${renderBasisHistory30dHtml(ev.lens3.basisHistory30d, ev.underlyingSymbol)}
+        </div>
       </section>
 
       <section class="section-card di-card" id="chain-fragmentation-card">
-        <div class="section-head" style="margin-bottom:10px;">
+        <div class="section-head di-card-head">
           <div>
             <h2 class="section-title">Multi-Chain RWA Share</h2>
             <p class="section-desc">Solana DEX vs. other chains DEX vs. CEX volume split.</p>
           </div>
         </div>
-        ${renderChainFragmentationHtml(ev.lens3.chainFragmentation, ev.underlyingSymbol)}
+        <div class="di-card-body">
+          ${renderChainFragmentationHtml(ev.lens3.chainFragmentation, ev.underlyingSymbol)}
+        </div>
+      </section>
+
+      <section class="section-card di-card" id="exit-slippage-card">
+        <div class="section-head di-card-head">
+          <div>
+            <h2 class="section-title">Institutional Exit Slippage</h2>
+            <p class="section-desc">Standardized sell-side impact across $50K, $100K, and $250K orders.</p>
+          </div>
+        </div>
+        <div class="di-card-body">
+          ${renderExitSlippageCardHtml(ev.lens3.exitSlippageTiers, ev.underlyingSymbol)}
+        </div>
       </section>
     </div>
 
@@ -1896,7 +1928,7 @@ async function renderStockDetailPage(ticker) {
     renderRwaTickersTable();
   }
 
-  const DEX_PAGE_SIZE = 7;
+  const DEX_PAGE_SIZE = 5;
   let dexPage = 1;
   const renderDexBreakdown = () => {
     const slot = document.getElementById("dex-breakdown-slot");

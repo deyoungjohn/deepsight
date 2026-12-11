@@ -249,85 +249,268 @@ export function downloadStockShareCardPng(ev) {
 }
 
 /**
- * Generates & downloads a 1200x630 PNG snapshot of the 100-RWA Squarified Treemap Heatmap.
+ * Loads a token icon via same-origin /api/img-proxy (avoiding canvas CORS taint) with fast timeout.
  */
-export function downloadTreemapShareCardPng({ items, tierLabel, timeframeLabel, getChangePct, getWeight }) {
-  const W = 1200;
-  const H = 630;
+function loadProxiedIcon(rawUrl, timeoutMs = 2400) {
+  return new Promise((resolve) => {
+    const s = String(rawUrl || "").trim();
+    if (!s || (!s.startsWith("https://") && !s.startsWith("/"))) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    img.onload = () => finish(img.naturalWidth > 0 ? img : null);
+    img.onerror = () => finish(null);
+    img.src = s.startsWith("https://") ? `/api/img-proxy?url=${encodeURIComponent(s)}` : s;
+  });
+}
+
+function fmtTilePrice(price) {
+  const n = Number(price || 0);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n >= 1000) return `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  if (n >= 1) return `$${n.toFixed(2)}`;
+  return `$${n.toFixed(4)}`;
+}
+
+/**
+ * Generates & downloads a 1920x1080 (16:9 HD) media-grade PNG snapshot of the RWA Squarified Treemap Heatmap,
+ * carrying every live detail: token icons, rank badges, price, market cap, % change, 7d sparklines, and legend.
+ */
+export async function downloadTreemapShareCardPng({
+  items,
+  tierLabel,
+  timeframeLabel,
+  sizeLabel = "Market Cap",
+  rankOffset = 0,
+  totalMcapUsd = 0,
+  totalVolUsd = 0,
+  breadthPct = null,
+  getChangePct,
+  getWeight,
+}) {
+  const W = 1920;
+  const H = 1080;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
 
+  const list = Array.isArray(items) ? items : [];
+  // Preload all icons concurrently via same-origin proxy
+  const iconImages = await Promise.all(list.map((it) => loadProxiedIcon(it?.image)));
+  const iconMap = new Map();
+  list.forEach((it, idx) => {
+    if (iconImages[idx]) iconMap.set(it, iconImages[idx]);
+  });
+
+  // Background
   ctx.fillStyle = "#0b0d11";
   ctx.fillRect(0, 0, W, H);
 
-  // Header
-  ctx.fillStyle = "#f5f6f8";
-  ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  // Header bar
+  const padX = 36;
   ctx.textBaseline = "top";
-  ctx.fillText("Solana Tokenized Equities Heatmap", 36, 22);
-
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#f7a64b";
-  ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
-  const dateStr = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  ctx.fillText(`${tierLabel} · ${timeframeLabel} · ${dateStr}`, W - 36, 30);
   ctx.textAlign = "left";
+  ctx.fillStyle = "#f5f6f8";
+  ctx.font = '700 34px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("Solana Tokenized Equities Heatmap", padX, 20);
 
-  // Treemap box
-  const mapX = 36;
-  const mapY = 74;
-  const mapW = W - 72;
-  const mapH = H - 74 - 74 - 16;
+  const dateStr = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  ctx.fillStyle = "#9aa1ad";
+  ctx.font = '500 17px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText(`${tierLabel} · ${timeframeLabel} Performance · Sized by ${sizeLabel} · ${dateStr}`, padX, 60);
 
-  const weightedItems = (Array.isArray(items) ? items : []).map((it) => ({
+  // Right-side summary KPI pills in header
+  const headerPills = [];
+  if (totalMcapUsd > 0) headerPills.push({ k: "MCap", v: fmtUsdShort(totalMcapUsd), c: "#f5f6f8" });
+  if (totalVolUsd > 0) headerPills.push({ k: "24h Vol", v: fmtUsdShort(totalVolUsd), c: "#f5f6f8" });
+  if (breadthPct !== null && Number.isFinite(breadthPct)) {
+    headerPills.push({ k: "Breadth", v: `${Math.round(breadthPct)}% Adv`, c: breadthPct >= 50 ? "#34d399" : "#fb7185" });
+  }
+  let pillRightX = W - padX;
+  for (let i = headerPills.length - 1; i >= 0; i--) {
+    const p = headerPills[i];
+    ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    const kw = ctx.measureText(p.k).width;
+    ctx.font = '700 17px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    const vw = ctx.measureText(p.v).width;
+    const pw = Math.round(kw + vw + 38);
+    const px = pillRightX - pw;
+    const py = 26;
+    roundRect(ctx, px, py, pw, 40, 10);
+    ctx.fillStyle = "#141820";
+    ctx.fill();
+    ctx.strokeStyle = "#262b35";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#8b909a";
+    ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(p.k, px + 14, py + 11);
+
+    ctx.fillStyle = p.c;
+    ctx.font = '700 17px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    ctx.fillText(p.v, px + 14 + kw + 10, py + 10);
+
+    pillRightX = px - 12;
+  }
+
+  // Treemap container
+  const mapX = padX;
+  const mapY = 96;
+  const mapW = W - padX * 2;
+  const mapH = 856;
+
+  // Container frame
+  roundRect(ctx, mapX - 2, mapY - 2, mapW + 4, mapH + 4, 14);
+  ctx.fillStyle = "#0e1117";
+  ctx.fill();
+  ctx.strokeStyle = "#1f2530";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const weightedItems = list.map((it, idx) => ({
     ...it,
+    __rank: rankOffset + idx + 1,
+    __orig: it,
     weight: typeof getWeight === "function" ? getWeight(it) : Number(it?.weight || 1),
   }));
   const rects = computeSquarifiedTreemap(weightedItems, mapW, mapH);
+
   for (const r of rects) {
     const it = r.item;
+    const rank = it.__rank || 1;
     const pct = Number(getChangePct ? getChangePct(it) : 0) || 0;
-    const x = mapX + (r.leftPct / 100) * mapW + 1;
-    const y = mapY + (r.topPct / 100) * mapH + 1;
-    const w = Math.max(2, (r.widthPct / 100) * mapW - 2);
-    const h = Math.max(2, (r.heightPct / 100) * mapH - 2);
+    const gap = 3;
+    const x = mapX + (r.leftPct / 100) * mapW + gap / 2;
+    const y = mapY + (r.topPct / 100) * mapH + gap / 2;
+    const w = Math.max(4, (r.widthPct / 100) * mapW - gap);
+    const h = Math.max(4, (r.heightPct / 100) * mapH - gap);
 
     let bg = "#1c232d";
     let stroke = "#94a3b8";
+    let pctColor = "#cbd5e1";
     if (pct > 0.15) {
-      bg = pct >= 3 ? "#0c5e3a" : "#0e432c";
+      bg = pct >= 4 ? "#0c5e3a" : pct >= 1.5 ? "#0d4d32" : "#0e3f2b";
       stroke = "#34d399";
+      pctColor = "#6ee7b7";
     } else if (pct < -0.15) {
-      bg = pct <= -3 ? "#7b1d28" : "#531922";
+      bg = pct <= -4 ? "#7b1d28" : pct <= -1.5 ? "#611b24" : "#4b1821";
       stroke = "#fb7185";
+      pctColor = "#fda4af";
     }
 
+    ctx.save();
+    roundRect(ctx, x, y, w, h, 8);
     ctx.fillStyle = bg;
-    ctx.fillRect(x, y, w, h);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.clip();
 
-    if (w > 54 && h > 40) {
+    const pad = w > 240 ? 18 : w > 140 ? 14 : 10;
+    const isLarge = w >= 260 && h >= 180;
+    const isMed = w >= 150 && h >= 110;
+    const iconSize = isLarge ? 30 : isMed ? 24 : w >= 100 ? 18 : 0;
+
+    // Top row: Icon + Symbol on left, Rank badge on right
+    if (w >= 72 && h >= 52) {
+      let textX = x + pad;
+      const topY = y + pad;
+
+      if (iconSize > 0) {
+        const loadedIcon = iconMap.get(it.__orig);
+        const cx = x + pad + iconSize / 2;
+        const cy = topY + iconSize / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, iconSize / 2, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fill();
+        ctx.clip();
+        if (loadedIcon) {
+          ctx.drawImage(loadedIcon, x + pad, topY, iconSize, iconSize);
+        } else {
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = `700 ${Math.round(iconSize * 0.46)}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(it.symbol || "?").slice(0, 2).toUpperCase(), cx, cy + 1);
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+        }
+        ctx.restore();
+        textX = x + pad + iconSize + (isLarge ? 10 : 8);
+      }
+
+      const symFont = isLarge ? 26 : isMed ? 20 : w >= 105 ? 16 : 13;
       ctx.fillStyle = "#f8fafc";
-      ctx.font = `800 ${w > 160 ? 22 : w > 95 ? 16 : 12}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
-      ctx.fillText(String(it.symbol || ""), x + 8, y + 8);
+      ctx.font = `700 ${symFont}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      const symY = iconSize > 0 ? topY + Math.max(0, Math.round((iconSize - symFont) / 2)) : topY;
+      ctx.fillText(String(it.symbol || ""), textX, symY);
 
-      const pctTxt = `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
-      ctx.fillStyle = pct >= 0 ? "#6ee7b7" : "#fda4af";
-      ctx.font = `700 ${w > 160 ? 16 : 12}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
-      ctx.fillText(pctTxt, x + 8, y + (w > 160 ? 36 : 28));
+      // Rank badge (top-right, matching live UI colors: 1 gold, 2 pink, 3 orange, #4+ slate)
+      if (w >= 110) {
+        const rankTxt = rank <= 3 ? String(rank) : `#${rank}`;
+        const rankColor =
+          rank === 1 ? "#facc15" : rank === 2 ? "#f472b6" : rank === 3 ? "#fb923c" : "rgba(226,232,240,0.68)";
+        ctx.fillStyle = rankColor;
+        ctx.font = `${rank <= 3 ? "700" : "600"} ${isLarge ? 20 : 15}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+        ctx.textAlign = "right";
+        ctx.fillText(rankTxt, x + w - pad, symY + 1);
+        ctx.textAlign = "left";
+      }
+
+      // Percentage change
+      const pctFont = isLarge ? 21 : isMed ? 17 : 13;
+      const pctY = topY + Math.max(iconSize, symFont) + (isLarge ? 10 : 6);
+      ctx.fillStyle = pctColor;
+      ctx.font = `700 ${pctFont}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+      ctx.fillText(`${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`, x + pad, pctY);
+
+      // Price · Market Cap line
+      if (h >= 96 && w >= 115) {
+        const priceStr = fmtTilePrice(it.currentPriceUsd);
+        const mcapStr = it.marketCapUsd > 0 ? fmtUsdShort(it.marketCapUsd) : "";
+        const metaStr =
+          w >= 210 && priceStr && mcapStr
+            ? `${priceStr} · ${mcapStr}`
+            : mcapStr || priceStr;
+        if (metaStr) {
+          const metaFont = isLarge ? 16 : isMed ? 14 : 12;
+          const metaY = pctY + pctFont + 6;
+          ctx.fillStyle = "rgba(226, 232, 240, 0.72)";
+          ctx.font = `500 ${metaFont}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+          ctx.fillText(metaStr, x + pad, metaY);
+        }
+      }
     }
 
-    // Mini sparkline if tile is tall enough
-    if (w > 80 && h > 78 && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2) {
+    // 7-day sparkline along the bottom of every tile
+    if (w >= 90 && h >= 100 && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2) {
       const pts = it.sparkline7d;
       const min = Math.min(...pts);
       const max = Math.max(...pts);
       const span = max - min || 1;
-      const sx = x + 8;
-      const sw = w - 16;
-      const sy = y + h - 34;
-      const sh = 24;
+      const sx = x + pad;
+      const sw = w - pad * 2;
+      const sh = Math.min(isLarge ? 68 : isMed ? 48 : 30, Math.max(20, Math.round(h * 0.24)));
+      const sy = y + h - pad - sh;
+
       ctx.beginPath();
       pts.forEach((v, idx) => {
         const px = sx + (idx / (pts.length - 1)) * sw;
@@ -336,12 +519,61 @@ export function downloadTreemapShareCardPng({ items, tierLabel, timeframeLabel, 
         else ctx.lineTo(px, py);
       });
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = isLarge ? 2.4 : 1.9;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
       ctx.stroke();
     }
+
+    ctx.restore();
   }
 
-  drawBrandFooter(ctx, W, H);
+  // Legend row below treemap
+  const legY = mapY + mapH + 16;
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#8b909a";
+  ctx.font = '500 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText(`Tile area = ${sizeLabel} · Color = ${timeframeLabel} performance · Sparkline = 7d trend`, padX, legY);
+
+  // Color scale swatches on right of legend row
+  const swatches = ["#7b1d28", "#4b1821", "#1c232d", "#0e3f2b", "#0c5e3a"];
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#8b909a";
+  ctx.fillText("+5%+", W - padX, legY);
+  let swX = W - padX - 46;
+  for (let i = swatches.length - 1; i >= 0; i--) {
+    swX -= 22;
+    roundRect(ctx, swX, legY + 2, 18, 13, 3);
+    ctx.fillStyle = swatches[i];
+    ctx.fill();
+  }
+  ctx.fillStyle = "#8b909a";
+  ctx.fillText("-5%+", swX - 8, legY);
+  ctx.textAlign = "left";
+
+  // Media-grade DeepSight footer bar
+  const footerH = 74;
+  const footerY = H - footerH;
+  ctx.fillStyle = "#f59233";
+  ctx.fillRect(0, footerY, W, footerH);
+
+  ctx.fillStyle = "#111318";
+  ctx.font = '700 28px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.fillText("DeepSight", padX, footerY + footerH / 2);
+
+  ctx.font = '600 17px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("Solana Tokenized Equities Terminal", padX + 154, footerY + footerH / 2 + 1);
+
+  ctx.textAlign = "right";
+  ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("deepsight.incepture.dev", W - padX, footerY + 26);
+
+  ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.fillText("Data by CoinGecko API", W - padX, footerY + 52);
+  ctx.textAlign = "left";
+
   triggerDownload(canvas, `deepsight-rwa-heatmap-${timeframeLabel.toLowerCase()}.png`);
 }
 

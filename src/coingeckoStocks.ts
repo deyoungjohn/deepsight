@@ -263,8 +263,9 @@ export class CoinGeckoStocksClient {
   /**
    * Fetches historical RWA price series to anchor the last 16:00 ET U.S. regular-session close.
    */
-  async getRwaMarketChart(rwaId: string, days = 7): Promise<Array<[number, number]>> {
+  async getRwaMarketChart(rwaId: string, days = 30): Promise<Array<[number, number]>> {
     const payload = await this.requestJson<any>(`/rwas/${encodeURIComponent(rwaId)}/market_chart`, {
+      vs_currency: "usd",
       days,
     });
     const rawPrices =
@@ -276,6 +277,43 @@ export class CoinGeckoStocksClient {
     return prices
       .filter((p) => Array.isArray(p) && p.length >= 2)
       .map((p) => [toNum(p[0]), toNum(p[1])] as [number, number]);
+  }
+
+  /**
+   * Fallback 30-day price history via CoinGecko /coins/{id}/market_chart for wrappers
+   * whose /rwas/{id}/market_chart returns empty or 404 (e.g. newly indexed tickers like ASML).
+   */
+  async getCoinMarketChart(coinId: string, days = 30): Promise<Array<[number, number]>> {
+    if (!coinId || !coinId.trim()) return [];
+    const payload = await this.requestJson<any>(`/coins/${encodeURIComponent(coinId.trim())}/market_chart`, {
+      vs_currency: "usd",
+      days,
+    });
+    const rawPrices = payload?.prices ?? [];
+    const prices: any[] = Array.isArray(rawPrices) ? rawPrices : [];
+    return prices
+      .filter((p) => Array.isArray(p) && p.length >= 2)
+      .map((p) => [toNum(p[0]), toNum(p[1])] as [number, number]);
+  }
+
+  /**
+   * Final onchain fallback: 30-day 4-hour OHLCV closes (180 candles) from Solana DEX pool
+   * via CoinGecko /onchain/networks/solana/pools/{address}/ohlcv/hour.
+   */
+  async getPoolOhlcv30d(poolAddress: string): Promise<Array<[number, number]>> {
+    if (!poolAddress || !poolAddress.trim()) return [];
+    const payload = await this.requestJson<any>(
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress.trim())}/ohlcv/hour`,
+      { aggregate: 4, limit: 180 }
+    );
+    const list: any[] = Array.isArray(payload?.data?.attributes?.ohlcv_list)
+      ? payload.data.attributes.ohlcv_list
+      : [];
+    return list
+      .filter((row) => Array.isArray(row) && row.length >= 5)
+      .map((row) => [toNum(row[0]) * 1000, toNum(row[4])] as [number, number])
+      .filter(([ts, price]) => ts > 0 && price > 0)
+      .sort((a, b) => a[0] - b[0]);
   }
 
   /**

@@ -131,12 +131,12 @@ export function renderBasisHistory30dHtml(basisHistory30d, underlyingSymbol, opt
   return `
     <div class="di-basis-stats">
       <div class="di-stat-pill">
-        <span class="di-stat-k">30d peak drift</span>
+        <span class="di-stat-k">Peak</span>
         <strong class="di-stat-v" style="color:${peakColor};">${escapeHtml(fmtSignedBps(basisHistory30d.peakDriftBps))}</strong>
         ${basisHistory30d.peakDriftDate ? `<span class="di-stat-sub">${escapeHtml(basisHistory30d.peakDriftDate)}</span>` : ""}
       </div>
       <div class="di-stat-pill">
-        <span class="di-stat-k">30d avg |drift|</span>
+        <span class="di-stat-k">Avg |drift|</span>
         <strong class="di-stat-v">${Math.round(basisHistory30d.avgAbsDriftBps || 0)} bps</strong>
       </div>
       <div class="di-stat-pill">
