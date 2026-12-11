@@ -66,9 +66,9 @@ export function renderGlassTabsHtml({
   if (!overflow) return inner;
   return `
     <div class="lg-tabs-overflow-shell ${className}" data-lg-overflow-shell="${escapeHtml(id)}">
-      <button type="button" class="lg-tabs-scroll-btn is-left" aria-label="Scroll tabs left" data-lg-scroll-left="${escapeHtml(id)}">${CHEVRON_LEFT}</button>
+      <button type="button" class="lg-tabs-scroll-btn is-left" aria-label="Scroll tabs left" data-lg-scroll-left="${escapeHtml(id)}" hidden disabled>${CHEVRON_LEFT}</button>
       ${inner}
-      <button type="button" class="lg-tabs-scroll-btn is-right" aria-label="Scroll tabs right" data-lg-scroll-right="${escapeHtml(id)}">${CHEVRON_RIGHT}</button>
+      <button type="button" class="lg-tabs-scroll-btn is-right" aria-label="Scroll tabs right" data-lg-scroll-right="${escapeHtml(id)}" hidden disabled>${CHEVRON_RIGHT}</button>
     </div>
   `;
 }
@@ -107,16 +107,26 @@ export function bindGlassTabs(container, id, onValueChange) {
   if (!root) return;
 
   const shell = root.closest(`[data-lg-overflow-shell="${id}"]`);
+  const leftBtn = shell?.querySelector(`[data-lg-scroll-left="${id}"]`) || null;
+  const rightBtn = shell?.querySelector(`[data-lg-scroll-right="${id}"]`) || null;
   const updateOverflowHints = () => {
     if (!shell) return;
     const maxScroll = Math.max(0, root.scrollWidth - root.clientWidth);
-    shell.setAttribute("data-can-scroll-left", root.scrollLeft > 4 ? "true" : "false");
-    shell.setAttribute("data-can-scroll-right", maxScroll - root.scrollLeft > 4 ? "true" : "false");
+    const canLeft = root.scrollLeft > 4;
+    const canRight = maxScroll - root.scrollLeft > 4;
+    shell.setAttribute("data-can-scroll-left", canLeft ? "true" : "false");
+    shell.setAttribute("data-can-scroll-right", canRight ? "true" : "false");
+    if (leftBtn) {
+      leftBtn.hidden = !canLeft;
+      leftBtn.disabled = !canLeft;
+    }
+    if (rightBtn) {
+      rightBtn.hidden = !canRight;
+      rightBtn.disabled = !canRight;
+    }
   };
 
   if (shell) {
-    const leftBtn = shell.querySelector(`[data-lg-scroll-left="${id}"]`);
-    const rightBtn = shell.querySelector(`[data-lg-scroll-right="${id}"]`);
     leftBtn?.addEventListener("click", () => {
       root.scrollBy({ left: -170, behavior: "smooth" });
     });
@@ -124,6 +134,10 @@ export function bindGlassTabs(container, id, onValueChange) {
       root.scrollBy({ left: 170, behavior: "smooth" });
     });
     root.addEventListener("scroll", updateOverflowHints, { passive: true });
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(updateOverflowHints);
+      ro.observe(root);
+    }
   }
 
   requestAnimationFrame(() => {

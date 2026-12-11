@@ -82,21 +82,21 @@ const FAQ_ITEMS = [
 ];
 
 const ICONS = {
-  heatmap: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
-  session: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
-  parity: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>`,
-  audit: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
-  guide: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 0c0 2-2.5 2-2.5 4"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`,
-  docs: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h11l5 5v11a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M14 4v6h6"/></svg>`,
-  sidebar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
-  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
-  menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`,
-  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
-  sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
-  moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`,
-  embed: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
-  wrapped: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
-  chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>`,
+  heatmap: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  session: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
+  parity: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>`,
+  audit: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  guide: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 0c0 2-2.5 2-2.5 4"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`,
+  docs: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h11l5 5v11a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M14 4v6h6"/></svg>`,
+  sidebar: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
+  search: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  menu: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`,
+  close: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  sun: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
+  moon: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`,
+  embed: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
+  wrapped: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+  chevron: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>`,
 };
 
 const BRAND_MARK_HTML = `<span class="brand-mark"><img src="/deepsight.svg" alt="DeepSight Equities" class="brand-svg" /></span>`;
@@ -112,6 +112,7 @@ const SESSION_LABELS = {
 const appState = {
   sidebarCollapsed: document.cookie.includes("deepsight_sidebar=collapsed"),
   mobileDrawerOpen: false,
+  publicMenuOpen: false,
   activeFaqId: FAQ_ITEMS[0].id,
   heatmapCache: null,
   knownMarkets: null,
@@ -284,6 +285,7 @@ function navigate(path) {
     appState.canvasCtrl = null;
   }
   appState.mobileDrawerOpen = false;
+  appState.publicMenuOpen = false;
   if (window.location.pathname + window.location.search !== path) {
     window.history.pushState({}, "", path);
   }
@@ -650,26 +652,66 @@ function buildStockGraphForCanvas(ev) {
    ========================================================================== */
 
 function renderPublicNav(pathname) {
+  const navItems = [
+    { href: "/", label: "Home" },
+    { href: "/how-it-works", label: "How it works" },
+    { href: "/embed-widget", label: "Embed Widget" },
+    { href: "/docs", label: "API Docs" },
+    { href: "/app/stocks", label: "Equities Heatmap" },
+  ];
+  const linksHtml = navItems
+    .map((item) => {
+      const isActive = pathname === item.href;
+      return `<a href="${item.href}" data-link class="${isActive ? "active" : ""}"${isActive ? ' aria-current="page"' : ""}>${item.label}</a>`;
+    })
+    .join("");
+  const mobileLinksHtml = navItems
+    .map((item) => {
+      const isActive = pathname === item.href;
+      return `<li><a href="${item.href}" data-link class="${isActive ? "active" : ""}"${isActive ? ' aria-current="page"' : ""}>${item.label}</a></li>`;
+    })
+    .join("");
+
   return `
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <div class="public-nav-wrap">
       <header class="public-nav">
         <a href="/" data-link class="brand-link">
           ${BRAND_MARK_HTML}
           <span class="brand-wordmark">DeepSight Equities</span>
         </a>
-        <nav class="public-links">
-          <a href="/" data-link class="${pathname === "/" ? "active" : ""}">Home</a>
-          <a href="/how-it-works" data-link class="${pathname === "/how-it-works" ? "active" : ""}">How it works</a>
-          <a href="/embed-widget" data-link class="${pathname === "/embed-widget" ? "active" : ""}">Embed Widget</a>
-          <a href="/docs" data-link class="${pathname === "/docs" ? "active" : ""}">API Docs</a>
-          <a href="/app/stocks" data-link>Equities Heatmap</a>
+        <nav class="public-links" aria-label="Primary navigation">
+          ${linksHtml}
         </nav>
         <div class="public-nav-actions">
           ${beuiThemeToggleHtml()}
-          <a href="/app/stocks" data-link class="btn-primary">Launch Terminal</a>
+          <a href="/app/stocks" data-link class="btn-primary public-launch-cta">Launch Terminal</a>
+          <button type="button" class="icon-btn public-menu-btn" data-action="open-public-menu" aria-label="Open navigation menu" aria-expanded="${appState.publicMenuOpen ? "true" : "false"}">${ICONS.menu}</button>
         </div>
       </header>
     </div>
+    ${
+      appState.publicMenuOpen
+        ? `<div class="drawer-root public-drawer-root" role="dialog" aria-modal="true" aria-label="Site navigation">
+            <div class="drawer-scrim" data-action="close-public-menu"></div>
+            <div class="drawer-panel">
+              <div class="sidebar-head">
+                <a href="/" data-link class="brand-link">
+                  ${BRAND_MARK_HTML}
+                  <span class="brand-wordmark">DeepSight Equities</span>
+                </a>
+                <button type="button" class="icon-btn" data-action="close-public-menu" aria-label="Close navigation menu">${ICONS.close}</button>
+              </div>
+              <nav aria-label="Mobile navigation">
+                <ul class="public-mobile-links">${mobileLinksHtml}</ul>
+              </nav>
+              <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px;">
+                <a href="/app/stocks" data-link class="btn-primary" style="width:100%;">Launch Terminal</a>
+              </div>
+            </div>
+          </div>`
+        : ""
+    }
   `;
 }
 
@@ -697,7 +739,7 @@ function renderLandingPage() {
   rootEl.innerHTML = `
     <div class="public-shell">
       ${renderPublicNav("/")}
-      <main class="public-container animate-page-in">
+      <main id="main-content" class="public-container animate-page-in">
         <section class="hero-grid">
           <div>
             <h1 class="hero-title">Live Spreads, Off-Hours Flow &amp; Wallet Risk for Solana Tokenized Stocks.</h1>
@@ -885,7 +927,7 @@ function renderHowItWorksPage() {
   rootEl.innerHTML = `
     <div class="public-shell">
       ${renderPublicNav("/how-it-works")}
-      <main class="public-container animate-page-in">
+      <main id="main-content" class="public-container animate-page-in">
         <div class="page-header-card">
           <div>
             <h1 class="page-header-title">How DeepSight Equities Works</h1>
@@ -927,7 +969,7 @@ function renderDocsPage() {
   rootEl.innerHTML = `
     <div class="public-shell">
       ${renderPublicNav("/docs")}
-      <main class="public-container animate-page-in">
+      <main id="main-content" class="public-container animate-page-in">
         <div class="page-header-card">
           <div>
             <h1 class="page-header-title">Equities API &amp; Solana Blinks</h1>
@@ -1096,7 +1138,7 @@ function renderSidebarNavList(pathname) {
         : pathname.startsWith(item.href);
     return `
       <li>
-        <a href="${item.href}" data-link class="nav-item ${active ? "active" : ""}" title="${item.label}">
+        <a href="${item.href}" data-link class="nav-item ${active ? "active" : ""}" title="${item.label}"${active ? ' aria-current="page"' : ""}>
           ${ICONS[item.icon]}
           <span class="sidebar-text">${item.label}</span>
         </a>
@@ -1136,7 +1178,7 @@ function renderSidebarBody(pathname, isMobile = false) {
 
     ${renderGlassSearchHtml({
       inputId: isMobile ? "mobile-side-search" : "desktop-side-search",
-      placeholder: "Search NVDA, TSLA or wallet...",
+      placeholder: "Search ticker or wallet...",
       ariaLabel: "Search ticker or Solana wallet",
       compact: true,
       className: "sidebar-search-expanded",
@@ -1148,7 +1190,7 @@ function renderSidebarBody(pathname, isMobile = false) {
     </div>
 
     <div class="sidebar-footer">
-      ${themeRowHtml()}
+      ${isMobile ? "" : themeRowHtml()}
       <ul class="nav-list">${footerItemsHtml}</ul>
       <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" class="attribution-pill">Data by CoinGecko API</a>
     </div>
@@ -1158,6 +1200,7 @@ function renderSidebarBody(pathname, isMobile = false) {
 function renderAppShell(pathname, contentHtml) {
   const collapsed = appState.sidebarCollapsed;
   rootEl.innerHTML = `
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <div class="app-shell">
       <aside class="sidebar-aside">
         <div class="sidebar-card ${collapsed ? "collapsed" : ""}" id="desktop-sidebar-card">
@@ -1179,9 +1222,9 @@ function renderAppShell(pathname, contentHtml) {
           </div>
         </div>
 
-        <div class="app-frame animate-page-in">
+        <main id="main-content" class="app-frame animate-page-in">
           ${contentHtml}
-        </div>
+        </main>
       </div>
     </div>
 
@@ -1295,9 +1338,9 @@ async function renderBasisHeatmapPage() {
     <section class="section-card treemap-section-card">
       <div class="treemap-topbar">
         <div class="treemap-tiers" id="treemap-tier-bar" role="tablist" aria-label="Heatmap rank tiers">
-          <button type="button" class="tm-tier-btn ${appState.treemapTier === "top20" || allEquities.length <= 20 ? "active" : ""}" data-tm-tier="top20"><span class="tm-dot"></span>${allEquities.length <= 20 ? `Top ${allEquities.length}` : "Top 20"}</button>
-          ${allEquities.length > 20 ? `<span class="tm-tier-sep">›</span><button type="button" class="tm-tier-btn ${appState.treemapTier === "top21_50" ? "active" : ""}" data-tm-tier="top21_50"><span class="tm-dot"></span>Top 21–${Math.min(50, allEquities.length)}</button>` : ""}
-          ${allEquities.length > 50 ? `<span class="tm-tier-sep">›</span><button type="button" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–${allEquities.length}</button>` : ""}
+          <button type="button" role="tab" aria-selected="${appState.treemapTier === "top20" || allEquities.length <= 20 ? "true" : "false"}" class="tm-tier-btn ${appState.treemapTier === "top20" || allEquities.length <= 20 ? "active" : ""}" data-tm-tier="top20"><span class="tm-dot"></span>${allEquities.length <= 20 ? `Top ${allEquities.length}` : "Top 20"}</button>
+          ${allEquities.length > 20 ? `<span class="tm-tier-sep" aria-hidden="true">›</span><button type="button" role="tab" aria-selected="${appState.treemapTier === "top21_50" ? "true" : "false"}" class="tm-tier-btn ${appState.treemapTier === "top21_50" ? "active" : ""}" data-tm-tier="top21_50"><span class="tm-dot"></span>Top 21–${Math.min(50, allEquities.length)}</button>` : ""}
+          ${allEquities.length > 50 ? `<span class="tm-tier-sep" aria-hidden="true">›</span><button type="button" role="tab" aria-selected="${appState.treemapTier === "top51_100" ? "true" : "false"}" class="tm-tier-btn ${appState.treemapTier === "top51_100" ? "active" : ""}" data-tm-tier="top51_100"><span class="tm-dot"></span>Top 51–${allEquities.length}</button>` : ""}
         </div>
         <div class="treemap-controls-right">
           <div class="treemap-search-slot">
@@ -1527,9 +1570,11 @@ async function renderBasisHeatmapPage() {
     const btn = e.target.closest("[data-tm-tier]");
     if (!btn) return;
     appState.treemapTier = btn.getAttribute("data-tm-tier");
-    document.querySelectorAll("[data-tm-tier]").forEach((b) =>
-      b.classList.toggle("active", b.getAttribute("data-tm-tier") === appState.treemapTier)
-    );
+    document.querySelectorAll("[data-tm-tier]").forEach((b) => {
+      const isSelected = b.getAttribute("data-tm-tier") === appState.treemapTier;
+      b.classList.toggle("active", isSelected);
+      b.setAttribute("aria-selected", isSelected ? "true" : "false");
+    });
     renderTreemap();
   });
 
@@ -2484,9 +2529,9 @@ async function renderParityRadarPage() {
             <input
               type="search"
               id="parity-search-input"
-              class="search-input"
-              style="max-width:260px;"
-              placeholder="Filter or scan ticker (e.g. AAPL, COIN)..."
+              class="parity-search-input"
+              aria-label="Filter or scan tokenized stock ticker"
+              placeholder="Filter ticker (e.g. AAPL, COIN)..."
               value="${escapeHtml(appState.paritySearch || "")}"
             />
           </div>
@@ -3812,7 +3857,7 @@ async function renderEmbedWidgetPage() {
   rootEl.innerHTML = `
     <div class="public-shell">
       ${renderPublicNav("/embed-widget")}
-      <main class="public-main" style="max-width:980px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:22px;">
+      <main id="main-content" class="public-main" style="max-width:980px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:22px;">
         <div class="page-header-card">
           <div>
             <h1 class="page-header-title">DeepSight Embeddable Equity Widget</h1>
@@ -3925,7 +3970,10 @@ async function renderEmbedWidgetPage() {
     appState.embedDemoTicker = (ticker || "NVDA").trim();
     appState.embedDemoTheme = theme || "auto";
     const url = buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme);
-    if (iframeEl) iframeEl.src = url;
+    if (iframeEl) {
+      iframeEl.src = url;
+      iframeEl.dataset.embedTheme = appState.embedDemoTheme;
+    }
     if (codeEl) codeEl.textContent = buildSnippet(appState.embedDemoTicker, appState.embedDemoTheme);
     if (inlineSymEl) inlineSymEl.textContent = appState.embedDemoTicker.toUpperCase();
     if (standaloneBtn) standaloneBtn.href = url;
@@ -4324,15 +4372,24 @@ document.addEventListener("click", (ev) => {
   } else if (action === "close-drawer") {
     appState.mobileDrawerOpen = false;
     document.querySelector(".drawer-root")?.remove();
+  } else if (action === "open-public-menu") {
+    appState.publicMenuOpen = true;
+    renderRoute();
+  } else if (action === "close-public-menu") {
+    appState.publicMenuOpen = false;
+    document.querySelector(".public-drawer-root")?.remove();
+    document.querySelector(".public-menu-btn")?.setAttribute("aria-expanded", "false");
   }
 });
 
 window.addEventListener("deepsight:theme-change", (ev) => syncThemeButtonsInPlace(ev.detail?.theme));
 window.addEventListener("popstate", () => renderRoute());
 window.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && appState.mobileDrawerOpen) {
+  if (ev.key === "Escape" && (appState.mobileDrawerOpen || appState.publicMenuOpen)) {
     appState.mobileDrawerOpen = false;
+    appState.publicMenuOpen = false;
     document.querySelector(".drawer-root")?.remove();
+    document.querySelector(".public-menu-btn")?.setAttribute("aria-expanded", "false");
   }
 });
 

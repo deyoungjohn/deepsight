@@ -273,3 +273,26 @@ test("Session 50: Zero button arrows, pipe-delimited page metadata, non-blank He
     "Cross-Issuer Parity Monitor must support pagination, +10 RWA scanning, and filters without a 10-row cap"
   );
 });
+
+test("UI/UX Pro Max audit: WCAG AA contrast tokens, focus-visible, mobile public drawer, and responsive polish", () => {
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  assert.ok(css.includes("--accent-ink: #111318;"), "Accent ink must use dark ink (#111318) for WCAG AA contrast on amber CTA buttons");
+  assert.ok(!css.includes("--accent-ink: #ffffff;"), "Low-contrast white-on-amber accent ink must be removed");
+  assert.ok(css.includes("scroll-padding-top:"), "html must set scroll-padding-top so sticky headers do not obscure focus");
+  assert.ok(css.includes(":focus-visible {"), "Global :focus-visible outline must be defined");
+  assert.ok(css.includes(".skip-link {"), "Skip-to-content link styles must be defined");
+  assert.ok(css.includes(".public-menu-btn {"), "Public mobile menu trigger styles must be defined");
+  assert.ok(css.includes(".parity-search-input {"), "Parity radar filter input must have dedicated pill styling");
+  assert.ok(css.includes("grid-template-columns: 1fr;") && css.includes(".hero-stats"), "Hero stats strip must stack on mobile viewports");
+  assert.ok(css.includes(".drawer-root {\n  position: fixed;\n  inset: 0;\n  z-index: 90;"), "Mobile drawer must stack above sticky mobile navbar");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes('data-action="open-public-menu"'), "Public nav must expose a mobile/tablet hamburger menu button");
+  assert.ok(appJs.includes('class="skip-link"'), "App and public shells must render a skip-to-content link");
+  assert.ok(appJs.includes('aria-current="page"'), "Active navigation links must expose aria-current=page");
+  assert.ok(appJs.includes('role="tab"') && appJs.includes("aria-selected"), "Heatmap tier tablist buttons must expose role=tab and aria-selected");
+  assert.ok(appJs.includes('class="parity-search-input"'), "Parity radar filter input must use styled parity-search-input class");
+
+  const lgJs = fs.readFileSync(path.resolve(process.cwd(), "public", "liquid-glass.js"), "utf8");
+  assert.ok(lgJs.includes("leftBtn.hidden = !canLeft") && lgJs.includes("rightBtn.hidden = !canRight"), "Inactive overflow tab scroll buttons must be hidden from the accessibility tree");
+});
