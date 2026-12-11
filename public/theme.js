@@ -35,17 +35,49 @@ export function ensureThemeTransitionStyles() {
   document.head.appendChild(el);
 }
 
+function getSystemTheme() {
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
+function syncColorSchemeMeta(stored) {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.content = stored === "light" || stored === "dark" ? stored : "light dark";
+}
+
 export function getTheme() {
   return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 }
 
-function applyTheme(next) {
+function applyTheme(next, { persist = true } = {}) {
+  const systemTheme = getSystemTheme();
+  let stored = next === systemTheme ? null : next;
+  if (persist) {
+    try {
+      if (stored) {
+        localStorage.setItem(STORAGE_KEY, stored);
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch (_) {}
+  } else {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      stored = raw === "light" || raw === "dark" ? raw : null;
+    } catch (_) {
+      stored = null;
+    }
+  }
+  syncColorSchemeMeta(stored);
   document.documentElement.setAttribute("data-theme", next);
-  try {
-    localStorage.setItem(STORAGE_KEY, next);
-  } catch (_) {}
   window.dispatchEvent(new CustomEvent("deepsight:theme-change", { detail: { theme: next } }));
 }
+
+window.addEventListener("storage", (ev) => {
+  if (ev.key !== STORAGE_KEY) return;
+  const saved = ev.newValue === "light" || ev.newValue === "dark" ? ev.newValue : null;
+  const next = saved || getSystemTheme();
+  applyTheme(next, { persist: false });
+});
 
 export function toggleThemeRectangle(start = "bottom-up") {
   ensureThemeTransitionStyles();

@@ -311,3 +311,31 @@ test("Unslop craft polish: zero colored glows, zero UI emojis, sentence-case lab
   assert.ok(!appJs.includes("LIVE PUBLISHER DEMO"), "Chip labels must use sentence case");
   assert.ok(!appJs.includes("Copied!"), "Interface confirmations must not use exclamation marks");
 });
+
+test("Modern Web Guidance: color-scheme meta, native dialog, interpolate-size, native details accordion, toSorted, and replaceChildren", () => {
+  const indexHtml = fs.readFileSync(path.resolve(process.cwd(), "public", "index.html"), "utf8");
+  assert.ok(indexHtml.includes('<meta name="color-scheme" content="light dark" />'), "index.html must declare meta color-scheme");
+
+  const themeInit = fs.readFileSync(path.resolve(process.cwd(), "public", "theme-init.js"), "utf8");
+  assert.ok(themeInit.includes('meta[name="color-scheme"]'), "theme-init.js must synchronize meta color-scheme before first paint");
+
+  const themeJs = fs.readFileSync(path.resolve(process.cwd(), "public", "theme.js"), "utf8");
+  assert.ok(themeJs.includes("syncColorSchemeMeta") && themeJs.includes('addEventListener("storage"'), "theme.js must sync meta color-scheme and cross-tab storage events");
+
+  const walletJs = fs.readFileSync(path.resolve(process.cwd(), "public", "solana-wallet-adapter.js"), "utf8");
+  assert.ok(walletJs.includes('createElement("dialog")') && walletJs.includes('setAttribute("closedby", "any")') && walletJs.includes("dialog.showModal()"), "Wallet selector must use native modal <dialog closedby=any>");
+  assert.ok(walletJs.includes('"closedBy" in HTMLDialogElement.prototype'), "Wallet dialog must feature-detect closedBy fallback for Safari");
+
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  assert.ok(css.includes("interpolate-size: allow-keywords;"), "styles.css must enable interpolate-size: allow-keywords");
+  assert.ok(css.includes("dialog:modal {\n  overscroll-behavior: contain;"), "styles.css must contain scroll on modal dialogs");
+  assert.ok(css.includes(".bouncy-row-card::details-content"), "FAQ accordion must style native ::details-content");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes("<details class=\"bouncy-row-card\"") && appJs.includes("<summary class=\"bouncy-trigger\">"), "FAQ accordion must use native <details>/<summary>");
+  assert.ok(appJs.includes(".toSorted(") && !appJs.includes("[...stocks].sort(") && !appJs.includes("[...allEquities].sort("), "Array sorts must use non-mutating toSorted()");
+  assert.ok(appJs.includes("pastePreview.replaceChildren()"), "DOM clears must use replaceChildren()");
+
+  const lgJs = fs.readFileSync(path.resolve(process.cwd(), "public", "liquid-glass.js"), "utf8");
+  assert.ok(!lgJs.includes('.innerHTML = ""') && lgJs.includes(".replaceChildren()"), "liquid-glass.js must use replaceChildren() instead of innerHTML = ''");
+});

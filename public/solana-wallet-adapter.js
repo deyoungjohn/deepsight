@@ -220,12 +220,11 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
     (p) => !detectedKeys.has(p.id) && !detectedKeys.has(p.name.toLowerCase())
   );
 
-  const backdrop = document.createElement("div");
-  backdrop.id = "solana-wallet-modal-backdrop";
-  backdrop.className = "sw-modal-backdrop";
-  backdrop.setAttribute("role", "dialog");
-  backdrop.setAttribute("aria-modal", "true");
-  backdrop.setAttribute("aria-label", "Connect a Solana wallet");
+  const dialog = document.createElement("dialog");
+  dialog.id = "solana-wallet-modal-backdrop";
+  dialog.className = "sw-modal-dialog";
+  dialog.setAttribute("closedby", "any");
+  dialog.setAttribute("aria-labelledby", "sw-modal-title");
 
   const detectedHtml =
     detected.length > 0
@@ -268,14 +267,14 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
       </div>`
     : "";
 
-  backdrop.innerHTML = `
+  dialog.innerHTML = `
     <div class="sw-modal-card">
       <div class="sw-modal-head">
         <div>
-          <h2 class="sw-modal-title">Connect Solana Wallet</h2>
+          <h1 id="sw-modal-title" class="sw-modal-title">Connect Solana Wallet</h1>
           <p class="sw-modal-sub">Solana Wallet Standard · Auto-detects all installed wallets</p>
         </div>
-        <button type="button" class="sw-modal-close" aria-label="Close wallet selector">✕</button>
+        <button type="button" class="sw-modal-close" autofocus aria-label="Close wallet selector">✕</button>
       </div>
       ${connectedBanner}
       <div id="sw-modal-error" class="sw-modal-error hidden"></div>
@@ -291,28 +290,38 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
   `;
 
   const close = () => {
-    window.removeEventListener("keydown", onKeyDown);
-    backdrop.remove();
+    if (dialog.open) dialog.close();
   };
 
-  const onKeyDown = (e) => {
-    if (e.key === "Escape") close();
-  };
-  window.addEventListener("keydown", onKeyDown);
-
-  backdrop.addEventListener("click", (e) => {
-    if (e.target === backdrop) close();
+  dialog.addEventListener("close", () => {
+    dialog.returnValue = "";
+    dialog.remove();
   });
-  backdrop.querySelector(".sw-modal-close")?.addEventListener("click", close);
 
-  backdrop.querySelector("#sw-btn-disconnect")?.addEventListener("click", async () => {
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    const isOutside = (e) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    dialog.addEventListener("pointerdown", (e) => {
+      pressedOutside = isOutside(e);
+    });
+    dialog.addEventListener("pointerup", (e) => {
+      if (pressedOutside && isOutside(e)) close();
+    });
+  }
+
+  dialog.querySelector(".sw-modal-close")?.addEventListener("click", close);
+
+  dialog.querySelector("#sw-btn-disconnect")?.addEventListener("click", async () => {
     await disconnectSolanaWallet();
     if (typeof onDisconnect === "function") onDisconnect();
     close();
   });
 
-  const errEl = backdrop.querySelector("#sw-modal-error");
-  backdrop.querySelectorAll("[data-sw-wallet]").forEach((btn) => {
+  const errEl = dialog.querySelector("#sw-modal-error");
+  dialog.querySelectorAll("[data-sw-wallet]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-sw-wallet");
       const entry = detected.find((w) => w.id === id);
@@ -339,5 +348,6 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
     });
   });
 
-  document.body.appendChild(backdrop);
+  document.body.appendChild(dialog);
+  dialog.showModal();
 }

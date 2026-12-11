@@ -454,51 +454,20 @@ function renderBouncyAccordionHtml() {
   return `
     <div class="bouncy-accordion" id="faq-bouncy-accordion">
       ${FAQ_ITEMS.map(
-        (item) => `
-        <div class="bouncy-row-wrap" data-faq-wrap="${item.id}">
-          <div class="bouncy-row-card" data-faq-card="${item.id}" data-state="closed">
-            <button type="button" class="bouncy-trigger" data-faq-trigger="${item.id}" aria-expanded="false">
-              <span class="bouncy-title">${item.title}</span>
-              <span class="bouncy-chevron" aria-hidden="true">${ICONS.chevron}</span>
-            </button>
-            <div class="bouncy-content" data-faq-content="${item.id}">
-              <div class="bouncy-content-inner">${item.description}</div>
-            </div>
-          </div>
-        </div>`
+        (item, index) => `
+        <details class="bouncy-row-card" data-faq-card="${item.id}"${index === 0 ? " open" : ""}>
+          <summary class="bouncy-trigger">
+            <span class="bouncy-chevron" aria-hidden="true">${ICONS.chevron}</span>
+            <span class="bouncy-title">${item.title}</span>
+          </summary>
+          <div class="bouncy-content-inner">${item.description}</div>
+        </details>`
       ).join("")}
     </div>
   `;
 }
 
-function updateBouncyAccordionInPlace() {
-  const activeId = appState.activeFaqId;
-  const activeIndex = FAQ_ITEMS.findIndex((item) => item.id === activeId);
-  FAQ_ITEMS.forEach((item, index) => {
-    const open = activeId === item.id;
-    const previousIsOpen = activeIndex === index - 1;
-    const nextIsOpen = activeIndex === index + 1;
-    const startsGroup = open || index === 0 || previousIsOpen;
-    const endsGroup = open || index === FAQ_ITEMS.length - 1 || nextIsOpen;
-    const separatedFromPrevious = index > 0 && (open || previousIsOpen);
-
-    const wrap = document.querySelector(`[data-faq-wrap="${item.id}"]`);
-    const card = document.querySelector(`[data-faq-card="${item.id}"]`);
-    const trigger = document.querySelector(`[data-faq-trigger="${item.id}"]`);
-    const content = document.querySelector(`[data-faq-content="${item.id}"]`);
-    if (!wrap || !card || !trigger || !content) return;
-
-    wrap.classList.toggle("separated", separatedFromPrevious);
-    card.setAttribute("data-state", open ? "open" : "closed");
-    card.style.borderTopLeftRadius = startsGroup ? "28px" : "0px";
-    card.style.borderTopRightRadius = startsGroup ? "28px" : "0px";
-    card.style.borderBottomLeftRadius = endsGroup ? "28px" : "0px";
-    card.style.borderBottomRightRadius = endsGroup ? "28px" : "0px";
-    trigger.setAttribute("aria-expanded", open ? "true" : "false");
-    const inner = content.firstElementChild;
-    content.style.height = open && inner ? `${inner.offsetHeight}px` : "0px";
-  });
-}
+function updateBouncyAccordionInPlace() {}
 
 /* ==========================================================================
    CONVERT StockEvaluation -> GraphCanvasController PAYLOAD
@@ -869,7 +838,7 @@ function renderLandingPage() {
       const stocks = Array.isArray(hm?.stocks) ? hm.stocks : [];
       if (stocks.length === 0 || !document.getElementById("landing-live-preview")) return;
 
-      const bySpread = [...stocks].sort((a, b) => (b.lens3?.parity?.maxSpreadBps || 0) - (a.lens3?.parity?.maxSpreadBps || 0));
+      const bySpread = stocks.toSorted((a, b) => (b.lens3?.parity?.maxSpreadBps || 0) - (a.lens3?.parity?.maxSpreadBps || 0));
       const topSpread = bySpread[0];
       const spreadLbl = document.getElementById("landing-spread-label");
       const spreadVal = document.getElementById("landing-spread-val");
@@ -888,7 +857,7 @@ function renderLandingPage() {
       }
 
       const withDrift = stocks.filter((s) => typeof s.lens3?.parity?.offHoursDriftBps === "number");
-      const byDrift = [...withDrift].sort(
+      const byDrift = withDrift.toSorted(
         (a, b) => Math.abs(b.lens3.parity.offHoursDriftBps) - Math.abs(a.lens3.parity.offHoursDriftBps)
       );
       const topDrift = byDrift[0] || topSpread;
@@ -904,7 +873,7 @@ function renderLandingPage() {
         driftSub.textContent = `${topDrift.lens2?.offHoursVolumeSharePct ?? 0}% off-hours share vs. 16:00 ET close`;
       }
 
-      const byVol = [...stocks].sort((a, b) => (b.lens2?.totalVolumeUsd || 0) - (a.lens2?.totalVolumeUsd || 0));
+      const byVol = stocks.toSorted((a, b) => (b.lens2?.totalVolumeUsd || 0) - (a.lens2?.totalVolumeUsd || 0));
       const topFlow = byVol[0] || topSpread;
       const flowLbl = document.getElementById("landing-flow-label");
       const flowChip = document.getElementById("landing-flow-chip");
@@ -1426,7 +1395,7 @@ async function renderBasisHeatmapPage() {
 
   const getTierSlice = () => {
     const q = appState.heatmapQuery.trim().toLowerCase();
-    const sorted = [...allEquities].sort((a, b) => {
+    const sorted = allEquities.toSorted((a, b) => {
       const wa = getWeight(a);
       const wb = getWeight(b);
       if (wb !== wa) return wb - wa;
@@ -4033,7 +4002,7 @@ async function renderEmbedWidgetPage() {
     const raw = String(pasteInput?.value || "").trim();
     if (!raw) {
       if (pastePreview) {
-        pastePreview.innerHTML = "";
+        pastePreview.replaceChildren();
         pastePreview.classList.add("hidden");
       }
       if (pasteHint) {
@@ -4053,7 +4022,7 @@ async function renderEmbedWidgetPage() {
     const stockEmbedMatch = parsedUrl?.pathname?.match(/^\/embed\/stock\/([A-Za-z0-9._-]{1,80})$/i);
     if (!parsedUrl || !stockEmbedMatch) {
       if (pastePreview) {
-        pastePreview.innerHTML = "";
+        pastePreview.replaceChildren();
         pastePreview.classList.add("hidden");
       }
       if (pasteHint) {
