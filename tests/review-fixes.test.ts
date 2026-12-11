@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { computeCrossIssuerParity, findLastRegularClosePrice, scoreStockLens3 } from "../src/stockScoring.js";
+import { buildBasisHistory30d, computeChainFragmentation, computeCrossIssuerParity, computeExitSlippageTiers, computeWrapperVelocities, findLastRegularClosePrice, scoreStockLens3 } from "../src/stockScoring.js";
 import { formatTickerSymbol, isExcludedInfraWallet } from "../src/stockService.js";
 
 test("findLastRegularClosePrice skips same-day ET ticks during active US_RTH to prevent 0 bps self-comparison", () => {
@@ -390,4 +390,135 @@ test("Session 56: CoinGecko /news route, Stock-Quoted DeFi Graph module, Related
 
   const skJs = fs.readFileSync(path.resolve(process.cwd(), "public", "skeletons.js"), "utf8");
   assert.ok(skJs.includes("Array.from({ length: 900 })"), "Churning canvas loader must render 900 cells to fill full canvas edge-to-edge");
+});
+
+
+test("Session 57: Derived Intelligence backend helpers (Exit Slippage, Wrapper Velocity, Multi-Chain Share, 30d Basis)", () => {
+  const sampleWrappers = [
+    {
+      rwaId: "nvidia",
+      underlyingSymbol: "NVDA",
+      underlyingName: "NVIDIA Corp",
+      issuer: "Backed (xStocks)",
+      tokenSymbol: "NVDAx",
+      tokenName: "NVIDIA xStock",
+      mint: "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      coinId: "nvidia-xstock",
+      priceUsd: 143.42,
+      volume24hUsd: 8_000_000,
+      marketCapUsd: 40_000_000,
+      topPools: [
+        {
+          poolAddress: "p1",
+          dexId: "raydium-clmm",
+          name: "NVDAx / USDC",
+          baseSymbol: "NVDAx",
+          quoteSymbol: "USDC",
+          priceUsd: 143.42,
+          reserveUsd: 4_000_000,
+          volume24hUsd: 8_000_000,
+          supportsLiquidityEvents: false,
+          poolCreatedAt: null,
+        },
+      ],
+    },
+    {
+      rwaId: "nvidia",
+      underlyingSymbol: "NVDA",
+      underlyingName: "NVIDIA Corp",
+      issuer: "PreStocks",
+      tokenSymbol: "NVDApre",
+      tokenName: "NVIDIA PreStock",
+      mint: "NVDApreMint11111111111111111111111111111111",
+      coinId: null,
+      priceUsd: 144.5,
+      volume24hUsd: 50_000,
+      marketCapUsd: 5_000_000,
+      topPools: [
+        {
+          poolAddress: "p2",
+          dexId: "meteora-damm-v2",
+          name: "NVDApre / USDC",
+          baseSymbol: "NVDApre",
+          quoteSymbol: "USDC",
+          priceUsd: 144.5,
+          reserveUsd: 500_000,
+          volume24hUsd: 50_000,
+          supportsLiquidityEvents: true,
+          poolCreatedAt: null,
+        },
+      ],
+    },
+  ];
+
+  // 1. Exit Slippage Tiers ($50K / $100K / $250K)
+  const tiers = computeExitSlippageTiers(sampleWrappers);
+  assert.equal(tiers.length, 3);
+  assert.equal(tiers[0]!.label, "$50K");
+  assert.equal(tiers[1]!.label, "$100K");
+  assert.equal(tiers[2]!.label, "$250K");
+  // $100K / ($2,000,000 + $100,000) * 10000 = 476 bps
+  assert.equal(tiers[1]!.slippageBps, 476);
+  assert.equal(tiers[1]!.severity, "SEVERE");
+  assert.ok(tiers[0]!.slippageBps! < tiers[1]!.slippageBps! && tiers[1]!.slippageBps! < tiers[2]!.slippageBps!);
+
+  // 2. Wrapper Velocity / Turnover Ratio
+  const vels = computeWrapperVelocities(sampleWrappers);
+  assert.equal(vels.length, 2);
+  assert.equal(vels[0]!.dexTurnoverRatio, 2.0);
+  assert.equal(vels[0]!.mcapVelocityPct, 20.0);
+  assert.equal(vels[0]!.regime, "Active arb");
+  assert.equal(vels[1]!.dexTurnoverRatio, 0.1);
+  assert.equal(vels[1]!.regime, "Idle / hold");
+
+  // 3. Multi-Chain RWA Fragmentation
+  const frag = computeChainFragmentation([
+    { market: "Raydium CLMM", base: "NVDAx", target: "USDC", lastUsd: 143.4, volumeUsd: 6_000_000, isAnomaly: false, isStale: false },
+    { market: "Orca", base: "NVDAx", target: "USDC", lastUsd: 143.5, volumeUsd: 4_000_000, isAnomaly: false, isStale: false },
+    { market: "Aero Slipstream (Base)", base: "NVDA", target: "WETH", lastUsd: 143.6, volumeUsd: 5_000_000, isAnomaly: false, isStale: false },
+    { market: "Bitget", base: "RNVDA", target: "USDT", lastUsd: 143.3, volumeUsd: 5_000_000, isAnomaly: false, isStale: false },
+  ]);
+  assert.ok(frag !== null);
+  assert.equal(frag.solanaSharePct, 50.0);
+  assert.equal(frag.otherChainsSharePct, 25.0);
+  assert.equal(frag.cexSharePct, 25.0);
+  assert.equal(frag.totalVenueCount, 4);
+
+  // 4. 30-Day Historical Basis / Depeg Sparkline (preserves off-hours spike)
+  const baseTs = Date.UTC(2026, 10, 16, 15, 0, 0);
+  const series: Array<[number, number]> = [];
+  for (let i = 0; i < 90; i++) {
+    const ts = baseTs + i * 8 * 3600 * 1000;
+    const price = i === 42 ? 146.5 : 140.0;
+    series.push([ts, price]);
+  }
+  const basis = buildBasisHistory30d(series, 140.0);
+  assert.ok(basis !== null);
+  assert.equal(basis.windowDays, 30);
+  assert.ok(basis.points.length <= 48 && basis.points.length >= 10);
+  assert.ok(basis.maxAbsDriftBps >= 450, `Expected preserved spike >= 450 bps, got ${basis.maxAbsDriftBps}`);
+});
+
+test("Session 57: 30-day market_chart fetch + Derived Intelligence UI invariants (zero regressions)", () => {
+  const stockServiceTs = fs.readFileSync(path.join(process.cwd(), "src/stockService.ts"), "utf8");
+  const derivedJs = fs.readFileSync(path.join(process.cwd(), "public/derived-charts.js"), "utf8");
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(process.cwd(), "public/styles.css"), "utf8");
+
+  assert.ok(
+    stockServiceTs.includes("getRwaMarketChart(rwaId, 30)"),
+    "stockService.ts must fetch 30-day market chart (not 7-day)"
+  );
+  assert.ok(appJs.includes("./derived-charts.js"), "app.js must import derived-charts.js");
+  assert.ok(appJs.includes('id="exit-slippage-card"'), "Stock detail must render Institutional Exit Slippage card");
+  assert.ok(appJs.includes('id="basis-history-30d-card"'), "Stock detail must render 30-Day Historical Basis card");
+  assert.ok(appJs.includes('id="chain-fragmentation-card"'), "Stock detail must render Multi-Chain RWA Share card");
+  assert.ok(appJs.includes('label: "24h Turnover"'), "Wrapper Comparison table must include 24h Turnover column");
+  assert.ok(appJs.includes('label: "$100K Exit"'), "Parity Monitor table must include $100K Exit column");
+  assert.ok(appJs.includes('id="xray-basis-30d-card"'), "Session X-Ray must render 30-Day Historical Basis card");
+
+  assert.ok(derivedJs.includes("escapeHtml"), "derived-charts.js must escape dynamic strings");
+  assert.ok(!/[↗→←↓↑↺↻]/.test(derivedJs), "derived-charts.js must contain zero arrows");
+  assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(derivedJs), "derived-charts.js must contain zero UI emojis");
+  assert.ok(!/text-transform\s*:\s*uppercase/i.test(stylesCss), "styles.css must keep zero text-transform: uppercase");
 });

@@ -6038,3 +6038,259 @@ body,
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+
+/* === Derived Intelligence Widgets (Session 57) === */
+.di-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.di-card {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.di-card-sub {
+  margin: 2px 0 12px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.di-empty-state {
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.5;
+  padding: 12px 14px;
+  border-radius: var(--control-radius, 10px);
+  border: 1px dashed var(--border);
+  background: var(--surface-2, rgba(255, 255, 255, 0.02));
+}
+
+.di-footnote {
+  margin: 10px 0 0;
+  font-size: 0.74rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Exit Slippage Tiers ($50K / $100K / $250K) */
+.di-slip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.di-slip-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.di-slip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.di-slip-size {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.di-slip-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.di-slip-bps {
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.di-slip-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  overflow: hidden;
+}
+
+.di-slip-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease-out;
+}
+
+/* 30-Day Historical Basis Sparkline */
+.di-basis-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.di-stat-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--control-radius, 10px);
+  border: 1px solid var(--border);
+  background: var(--surface-2, rgba(255, 255, 255, 0.02));
+  font-size: 0.78rem;
+}
+
+.di-stat-k {
+  color: var(--muted);
+}
+
+.di-stat-v {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.di-stat-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.di-basis-svg-wrap {
+  width: 100%;
+  border-radius: var(--control-radius, 10px);
+  border: 1px solid var(--border);
+  background: var(--surface-2, rgba(255, 255, 255, 0.015));
+  padding: 6px 6px 2px;
+}
+
+.di-basis-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.di-svg-axis {
+  font-size: 10px;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Multi-Chain RWA Fragmentation */
+.di-frag-bar {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  gap: 2px;
+  margin-bottom: 14px;
+}
+
+.di-frag-seg {
+  height: 100%;
+  min-width: 3px;
+  transition: width 220ms ease-out;
+}
+
+.di-frag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.di-frag-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.di-frag-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.di-frag-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.di-frag-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.di-frag-count {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.di-frag-vals {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.di-frag-vals strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.di-frag-venues {
+  font-size: 0.74rem;
+  color: var(--muted);
+  padding-left: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Wrapper Turnover Cell */
+.di-turnover-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.di-turnover-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.di-turnover-ratio {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.di-turnover-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 960px) {
+  .di-grid {
+    grid-template-columns: 1fr;
+  }
+}

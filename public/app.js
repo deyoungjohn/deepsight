@@ -8,6 +8,13 @@ import { ensureThemeTransitionStyles, getTheme, toggleThemeRectangle } from "./t
 import { bindBeuiPagination, renderBeuiPaginationHtml } from "./beui-pagination.js";
 import { renderStockQuotedGraph } from "./stock-quoted-chart.js";
 import {
+  renderBasisHistory30dHtml,
+  renderChainFragmentationHtml,
+  renderExitSlippageCardHtml,
+  renderParity100kExitCellHtml,
+  renderWrapperTurnoverCellHtml,
+} from "./derived-charts.js";
+import {
   bindGlassSearch,
   escapeHtml,
   bindGlassSelect,
@@ -1732,7 +1739,36 @@ async function renderStockDetailPage(ticker) {
           <h2 class="section-title">DEX Liquidity Breakdown (${ev.lens3.dexBreakdown.length})</h2>
           <div id="dex-breakdown-slot"></div>
         </section>
+
+        <section class="section-card" style="padding:16px;" id="exit-slippage-card">
+          <h2 class="section-title">Institutional Exit Slippage</h2>
+          <p class="di-card-sub">Standardized sell-side impact across $50K, $100K, and $250K orders.</p>
+          ${renderExitSlippageCardHtml(ev.lens3.exitSlippageTiers, ev.underlyingSymbol)}
+        </section>
       </div>
+    </div>
+
+    <div class="di-grid">
+      <section class="section-card di-card" id="basis-history-30d-card">
+        <div class="section-head" style="margin-bottom:10px;">
+          <div>
+            <h2 class="section-title">30-Day Historical Basis &amp; Off-Hours Drift</h2>
+            <p class="section-desc">Rolling bps divergence vs. prior U.S. regular trading hours close.</p>
+          </div>
+          <span class="kpi-chip chip-amber">30d</span>
+        </div>
+        ${renderBasisHistory30dHtml(ev.lens3.basisHistory30d, ev.underlyingSymbol)}
+      </section>
+
+      <section class="section-card di-card" id="chain-fragmentation-card">
+        <div class="section-head" style="margin-bottom:10px;">
+          <div>
+            <h2 class="section-title">Multi-Chain RWA Share</h2>
+            <p class="section-desc">Solana DEX vs. other chains DEX vs. CEX volume split.</p>
+          </div>
+        </div>
+        ${renderChainFragmentationHtml(ev.lens3.chainFragmentation, ev.underlyingSymbol)}
+      </section>
     </div>
 
     <section class="section-card">
@@ -1751,6 +1787,7 @@ async function renderStockDetailPage(ticker) {
           { label: "Spread" },
           { label: "24h Volume", hideMobile: true },
           { label: "DEX Reserve", hideMobile: true },
+          { label: "24h Turnover", hideMobile: true },
           { label: "Primary Venue", hideMobile: true },
         ],
         rows: ev.wrappers.map((w) => {
@@ -1760,14 +1797,16 @@ async function renderStockDetailPage(ticker) {
           const primaryDex = w.topPools[0]?.dexId || "solana";
           const spreadColor = !isLiquid ? "var(--muted)" : spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)";
           const spreadLabel = !isLiquid ? "Illiquid" : spreadBps === 0 ? "Cheapest" : `${spreadBps > 0 ? "+" : ""}${spreadBps} bps`;
+          const vel = (ev.lens3.wrapperVelocities || []).find((v) => v.mint === w.mint || v.tokenSymbol === w.tokenSymbol) || null;
           return {
             cells: [
               `<strong>${escapeHtml(w.tokenSymbol)}</strong>`,
               escapeHtml(w.issuer),
               fmtPrice(w.priceUsd),
-              `<span style="color:${spreadColor};font-weight:700;">${spreadLabel}</span>`,
+              `<span style="color:${spreadColor};font-weight:600;">${spreadLabel}</span>`,
               fmtUsd(w.volume24hUsd),
               fmtUsd(reserve),
+              renderWrapperTurnoverCellHtml(vel),
               `<span class="kpi-chip chip-amber">${escapeHtml(primaryDex)}</span>`,
             ],
           };
@@ -2134,6 +2173,17 @@ async function renderSessionXrayPage() {
           </div>
         </section>
 
+        <section class="section-card" id="xray-basis-30d-card">
+          <div class="section-head" style="margin-bottom:10px;">
+            <div>
+              <h2 class="section-title">${escapeHtml(ev.underlyingSymbol)} 30-Day Historical Basis</h2>
+              <p class="section-desc">Off-hours and weekend basis spikes vs. rolling prior U.S. RTH close.</p>
+            </div>
+            <span class="kpi-chip chip-amber">30d</span>
+          </div>
+          ${renderBasisHistory30dHtml(ev.lens3.basisHistory30d, ev.underlyingSymbol, { wide: true })}
+        </section>
+
         <section class="section-card">
           <h2 class="section-title">Enriched Equity Tape (${ev.lens2.recentEnrichedTrades.length})</h2>
           <div id="session-tape-slot"></div>
@@ -2460,6 +2510,7 @@ async function renderParityRadarPage() {
           { label: "Richest Wrapper", hideMobile: true },
           { label: "Spread" },
           { label: "Off-Hours Drift", hideMobile: true },
+          { label: "$100K Exit", hideMobile: true },
           { label: "Status" },
           { label: "", detailLabel: "Terminal", hideMobile: true },
         ],
@@ -2471,8 +2522,9 @@ async function renderParityRadarPage() {
               `<span class="muted" style="font-size:0.82rem;">${wCount} ${wCount === 1 ? "wrapper" : "wrappers"}</span>`,
               s.lens3.parity.cheapestWrapper ? `${escapeHtml(s.lens3.parity.cheapestWrapper.symbol)} (${fmtPrice(s.lens3.parity.cheapestWrapper.priceUsd)})` : "N/A",
               s.lens3.parity.richestWrapper ? `${escapeHtml(s.lens3.parity.richestWrapper.symbol)} (${fmtPrice(s.lens3.parity.richestWrapper.priceUsd)})` : "N/A",
-              `<span style="font-weight:700;color:var(--accent-text);">${Number(s.lens3.parity.maxSpreadBps) || 0} bps</span>`,
+              `<span style="font-weight:600;color:var(--accent-text);">${Number(s.lens3.parity.maxSpreadBps) || 0} bps</span>`,
               fmtBps(s.lens3.parity.offHoursDriftBps),
+              renderParity100kExitCellHtml(s.lens3.sunday100kSlippageBps),
               `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;"><span class="kpi-chip ${s.lens3.depegSeverity === "SEVERE" ? "chip-danger" : s.lens3.depegSeverity === "ELEVATED" ? "chip-amber" : "chip-positive"}">${escapeHtml(s.lens3.depegSeverity)}</span>${renderLpDrainChip(s.lens3.lpDrainAlert)}</span>`,
               `<a href="/app/stocks/${encodeURIComponent(s.underlyingSymbol)}" data-link class="pill-btn">Inspect</a>`,
             ],

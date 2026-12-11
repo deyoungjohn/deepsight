@@ -694,7 +694,7 @@ export class StockForensicsService {
         wrappers.find((w) => w.priceUsd > 0)?.priceUsd ?? null;
 
       const [priceSeries, rawRwaTickers] = await Promise.all([
-        this.stockClient.getRwaMarketChart(rwaId, 7).catch((err: Error) => {
+        this.stockClient.getRwaMarketChart(rwaId, 30).catch((err: Error) => {
           errors.push(`market_chart: ${err.message}`);
           return [] as Array<[number, number]>;
         }),
@@ -884,7 +884,9 @@ export class StockForensicsService {
         bundles,
         matchingQuoted.length,
         reserveDeltaPct24h,
-        rwaTickers
+        rwaTickers,
+        new Date().toISOString(),
+        priceSeries
       );
 
       return {
