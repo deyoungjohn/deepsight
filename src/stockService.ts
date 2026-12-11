@@ -1,6 +1,6 @@
 import { TtlCache } from "./cache.js";
 import { CoinGeckoClient } from "./coingecko.js";
-import { CoinGeckoStocksClient } from "./coingeckoStocks.js";
+import { CoinGeckoStocksClient, type StockNewsItem } from "./coingeckoStocks.js";
 import {
   assembleStockEvaluation,
   classifyTradingSession,
@@ -533,6 +533,7 @@ export class StockForensicsService {
   private readonly stockClient: CoinGeckoStocksClient | null;
   private readonly rwaListCache = new TtlCache<RwaAssetSummary[]>(10 * 60_000);
   private readonly evalCache = new TtlCache<StockEvaluation>(5 * 60_000);
+  private readonly newsCache = new TtlCache<StockNewsItem[]>(5 * 60_000, 128);
   private readonly pnlCache = new TtlCache<WalletPnlSummary>(15 * 60_000);
   private readonly pnlDetailedCache = new TtlCache<{ summary: WalletPnlSummary; tokenStats: WalletPnlTokenStat[] }>(15 * 60_000);
   private readonly walletBalancesCache = new TtlCache<Array<{ network: string; tokenAddress: string; symbol: string; name: string; valueUsd: number }>>(2 * 60_000);
@@ -2504,5 +2505,20 @@ export class StockForensicsService {
         ],
       },
     };
+  }
+
+  async getTickerNews(rwaIdOrSymbol: string): Promise<StockNewsItem[]> {
+    if (!this.stockClient) return [];
+    const ev = await this.evaluateStock(rwaIdOrSymbol);
+    const coinIds = ev.wrappers.map((w) => w.coinId).filter((id): id is string => Boolean(id));
+    return this.newsCache.getOrSet(`news:${ev.rwaId}`, async () => {
+      try {
+        return coinIds.length > 0
+          ? await this.stockClient!.getRelatedNews(coinIds, 5)
+          : await this.stockClient!.getRelatedNews([], 5);
+      } catch {
+        return [];
+      }
+    });
   }
 }

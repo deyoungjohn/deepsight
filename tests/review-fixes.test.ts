@@ -371,3 +371,23 @@ test("Session 55: Stock graph canvas uses full-canvas BEUI Churning square-block
   const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
   assert.ok(css.includes("@keyframes ds-churn-pulse") && css.includes("1.55s ease-in-out infinite"), "styles.css must define BEUI Churning 1.55s ease-in-out keyframes");
 });
+
+test("Session 56: CoinGecko /news route, Stock-Quoted DeFi Graph module, Related Headlines strip, and 900-cell full-canvas Churning grid", () => {
+  const cgStocks = fs.readFileSync(path.resolve(process.cwd(), "src", "coingeckoStocks.ts"), "utf8");
+  assert.ok(cgStocks.includes("export interface StockNewsItem") && cgStocks.includes("async getRelatedNews("), "CoinGeckoStocksClient must implement getRelatedNews");
+
+  const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
+  assert.ok(stockSvc.includes("async getTickerNews(") && stockSvc.includes("newsCache"), "StockForensicsService must cache and serve getTickerNews");
+
+  const srv = fs.readFileSync(path.resolve(process.cwd(), "src", "server.ts"), "utf8");
+  assert.ok(srv.includes("stockNewsMatch") && srv.includes("getTickerNews"), "Server must expose GET /api/stocks/:ticker/news");
+
+  const sqChart = fs.readFileSync(path.resolve(process.cwd(), "public", "stock-quoted-chart.js"), "utf8");
+  assert.ok(sqChart.includes("export function renderStockQuotedGraph(") && sqChart.includes("escapeHtml") && sqChart.includes(".toSorted("), "stock-quoted-chart.js must export renderStockQuotedGraph with XSS escaping and toSorted");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes('id="ticker-news-strip"') && appJs.includes('id="parity-quoted-graph-slot"'), "app.js must wire Related Headlines strip and Stock-Quoted DeFi Graph");
+
+  const skJs = fs.readFileSync(path.resolve(process.cwd(), "public", "skeletons.js"), "utf8");
+  assert.ok(skJs.includes("Array.from({ length: 900 })"), "Churning canvas loader must render 900 cells to fill full canvas edge-to-edge");
+});

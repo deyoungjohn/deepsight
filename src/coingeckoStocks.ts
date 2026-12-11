@@ -38,6 +38,15 @@ export interface StockClientOptions {
   maxRetries?: number;
 }
 
+export interface StockNewsItem {
+  title: string;
+  url: string;
+  sourceName: string;
+  postedAt: string;
+  type: "news" | "guide";
+  relatedCoinIds: string[];
+}
+
 export class CoinGeckoStocksClient {
   private readonly apiKey: string;
   private readonly minDelayMs: number;
@@ -511,5 +520,40 @@ export class CoinGeckoStocksClient {
         txHash: String(attrs?.tx_hash ?? ""),
       };
     });
+  }
+
+  async getRelatedNews(coinIds: string[], limit = 5): Promise<StockNewsItem[]> {
+    const uniqueIds = [...new Set(coinIds.filter(Boolean))];
+    const primaryId = uniqueIds[0];
+    const query: Record<string, string | number | undefined> = {
+      type: "news",
+      per_page: 15,
+      page: 1,
+    };
+    if (primaryId) query.coin_id = primaryId;
+
+    const payload = await this.requestJson<any>("/news", query);
+    const rows: any[] = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.data)
+        ? payload.data
+        : [];
+    return rows
+      .map((n) => {
+        const rawUrl = String(n?.url ?? "").trim();
+        const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : "";
+        return {
+          title: String(n?.title ?? "").trim(),
+          url: safeUrl,
+          sourceName: String(n?.source_name ?? "CoinGecko News").trim() || "CoinGecko News",
+          postedAt: String(n?.posted_at ?? "").trim(),
+          type: (n?.type === "guide" ? "guide" : "news") as "news" | "guide",
+          relatedCoinIds: Array.isArray(n?.related_coin_ids)
+            ? n.related_coin_ids.map(String)
+            : [],
+        };
+      })
+      .filter((n) => Boolean(n.title && n.url))
+      .slice(0, limit);
   }
 }
