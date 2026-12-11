@@ -82,21 +82,24 @@ const FAQ_ITEMS = [
 ];
 
 const ICONS = {
-  heatmap: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
-  session: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
-  parity: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>`,
-  audit: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
-  guide: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 0c0 2-2.5 2-2.5 4"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`,
-  docs: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h11l5 5v11a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M14 4v6h6"/></svg>`,
-  sidebar: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
-  search: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
-  menu: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`,
-  close: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
-  sun: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
-  moon: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`,
-  embed: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
-  wrapped: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
-  chevron: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>`,
+  heatmap: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  session: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
+  parity: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>`,
+  audit: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  guide: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 0c0 2-2.5 2-2.5 4"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>`,
+  docs: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h11l5 5v11a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M14 4v6h6"/></svg>`,
+  sidebar: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
+  search: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  menu: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`,
+  close: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  sun: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
+  moon: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>`,
+  embed: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
+  wrapped: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+  chevron: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>`,
+  volumeOn: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  volumeOff: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" style="flex-shrink:0;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+  alert: `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" style="flex-shrink:0;vertical-align:-2px;margin-right:6px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
 };
 
 const BRAND_MARK_HTML = `<span class="brand-mark"><img src="/deepsight.svg" alt="DeepSight Equities" class="brand-svg" /></span>`;
@@ -742,7 +745,7 @@ function renderLandingPage() {
       <main id="main-content" class="public-container animate-page-in">
         <section class="hero-grid">
           <div>
-            <h1 class="hero-title">Live Spreads, Off-Hours Flow &amp; Wallet Risk for Solana Tokenized Stocks.</h1>
+            <h1 class="hero-title">Live Spreads, Off-Hours Flow &amp; Wallet Risk for Solana Tokenized Stocks</h1>
             <p class="hero-sub">
               Built for Solana arb traders, equity holders, and market writers. DeepSight compares competing SPL stock wrappers (xStocks, Ondo, Remora), tracks 24/7 off-hours drift vs. 16:00 ET close, and audits wallet issuer risk in one terminal.
             </p>
@@ -1178,7 +1181,7 @@ function renderSidebarBody(pathname, isMobile = false) {
 
     ${renderGlassSearchHtml({
       inputId: isMobile ? "mobile-side-search" : "desktop-side-search",
-      placeholder: "Search ticker or wallet...",
+      placeholder: "Search ticker or wallet",
       ariaLabel: "Search ticker or Solana wallet",
       compact: true,
       className: "sidebar-search-expanded",
@@ -1348,7 +1351,7 @@ async function renderBasisHeatmapPage() {
               id: "heatmap-search-form",
               inputId: "heatmap-search-input",
               value: appState.heatmapQuery,
-              placeholder: `Search or filter all ${allEquities.length} RWAs (NVDA, TSLA, TSM, TTWO)...`,
+              placeholder: `Filter ${allEquities.length} RWAs (NVDA, TSLA, TSM)`,
               ariaLabel: `Search or filter all ${allEquities.length} tokenized stocks`,
               compact: true,
             })}
@@ -1993,7 +1996,7 @@ async function renderStockDetailPage(ticker) {
     const blinkUrl = `${window.location.origin}/blink/stock/${encodeURIComponent(ev.underlyingSymbol)}`;
     try {
       await navigator.clipboard.writeText(blinkUrl);
-      evBtn.target.textContent = "Blink URL Copied!";
+      evBtn.target.textContent = "Blink URL Copied";
       setTimeout(() => { evBtn.target.textContent = "Copy Blink URL"; }, 1400);
     } catch (_) {}
   });
@@ -2002,7 +2005,7 @@ async function renderStockDetailPage(ticker) {
     const snippet = `<iframe src="${window.location.origin}/embed/stock/${encodeURIComponent(ev.underlyingSymbol)}" width="560" height="320" frameborder="0"></iframe>`;
     try {
       await navigator.clipboard.writeText(snippet);
-      evBtn.target.textContent = "Embed Copied!";
+      evBtn.target.textContent = "Embed Copied";
       setTimeout(() => { evBtn.target.textContent = "Copy Embed"; }, 1400);
     } catch (_) {}
   });
@@ -2531,7 +2534,7 @@ async function renderParityRadarPage() {
               id="parity-search-input"
               class="parity-search-input"
               aria-label="Filter or scan tokenized stock ticker"
-              placeholder="Filter ticker (e.g. AAPL, COIN)..."
+              placeholder="Filter ticker (AAPL, COIN)"
               value="${escapeHtml(appState.paritySearch || "")}"
             />
           </div>
@@ -2785,7 +2788,7 @@ async function renderWalletAuditPage() {
 
     const flagsHtml =
       (sc.flags || []).length > 0
-        ? `<div class="audit-flags-list">${sc.flags.map((f) => `<div class="audit-flag-item">⚠ ${escapeHtml(f)}</div>`).join("")}</div>`
+        ? `<div class="audit-flags-list">${sc.flags.map((f) => `<div class="audit-flag-item">${ICONS.alert}<span>${escapeHtml(f)}</span></div>`).join("")}</div>`
         : `<p class="muted" style="font-size:0.8rem;margin-top:10px;">No critical custodial, slippage, or LP drain flags detected.</p>`;
 
     const rotations = risk.rotationSuggestions || [];
@@ -3442,7 +3445,7 @@ async function renderWrapped2026Page() {
           <div class="wrapped-controls-grid">
             <div class="wrapped-controls-top">
               <button type="button" id="btn-wrapped-replay" class="btn-secondary">Replay</button>
-              <button type="button" id="btn-wrapped-mute" class="btn-secondary" title="Toggle soundtrack">🔊 Sound</button>
+              <button type="button" id="btn-wrapped-mute" class="btn-secondary" title="Toggle soundtrack">${ICONS.volumeOn}<span>Sound</span></button>
               <button type="button" id="btn-wrapped-download-png" class="btn-secondary" title="Save 2026 Wrapped Bento PNG"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>PNG</span></button>
             </div>
             <div class="wrapped-controls-bottom">
@@ -3535,7 +3538,7 @@ async function renderWrapped2026Page() {
 
     document.getElementById("btn-wrapped-mute")?.addEventListener("click", (evBtn) => {
       const nextMuted = player.setMuted(!player.isMuted());
-      evBtn.currentTarget.textContent = nextMuted ? "🔇 Muted" : "🔊 Sound";
+      evBtn.currentTarget.innerHTML = nextMuted ? `${ICONS.volumeOff}<span>Muted</span>` : `${ICONS.volumeOn}<span>Sound</span>`;
     });
 
     document.getElementById("btn-wrapped-download-png")?.addEventListener("click", () => {
@@ -3927,7 +3930,7 @@ async function renderEmbedWidgetPage() {
 
         <article class="embed-demo-article">
           <div class="embed-demo-masthead">
-            <span class="kpi-chip chip-amber">LIVE PUBLISHER DEMO</span>
+            <span class="kpi-chip chip-amber">Live publisher demo</span>
             <span class="muted" style="font-size:0.78rem;">The Onchain Tape · Simulated Substack / Research Article</span>
           </div>
           <h2 class="embed-demo-headline">Weekend Liquidity Watch: How Solana Equity Basis Moves Before Friday's Bell</h2>
@@ -4018,7 +4021,7 @@ async function renderEmbedWidgetPage() {
   document.getElementById("btn-demo-copy-iframe")?.addEventListener("click", async (evBtn) => {
     try {
       await navigator.clipboard.writeText(buildSnippet(appState.embedDemoTicker, appState.embedDemoTheme));
-      evBtn.target.textContent = "Copied!";
+      evBtn.target.textContent = "Copied";
       setTimeout(() => { evBtn.target.textContent = "Copy <iframe> Code"; }, 1400);
     } catch (_) {}
   });
@@ -4215,7 +4218,7 @@ async function renderBlinkPage(ticker) {
   document.getElementById("btn-blink-copy-url")?.addEventListener("click", async (evBtn) => {
     try {
       await navigator.clipboard.writeText(blinkShareUrl);
-      evBtn.currentTarget.textContent = "Blink URL Copied!";
+      evBtn.currentTarget.textContent = "Blink URL Copied";
       setTimeout(() => { evBtn.currentTarget.textContent = "Copy Blink URL"; }, 1400);
     } catch (_) {}
   });
@@ -4286,7 +4289,7 @@ async function renderBlinkPage(ticker) {
         document.getElementById("btn-blink-copy-tx")?.addEventListener("click", async (copyEv) => {
           try {
             await navigator.clipboard.writeText(txB64);
-            copyEv.currentTarget.textContent = "Copied!";
+            copyEv.currentTarget.textContent = "Copied";
             setTimeout(() => { copyEv.currentTarget.textContent = "Copy Base64 Tx"; }, 1400);
           } catch (_) {}
         });

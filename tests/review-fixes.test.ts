@@ -296,3 +296,18 @@ test("UI/UX Pro Max audit: WCAG AA contrast tokens, focus-visible, mobile public
   const lgJs = fs.readFileSync(path.resolve(process.cwd(), "public", "liquid-glass.js"), "utf8");
   assert.ok(lgJs.includes("leftBtn.hidden = !canLeft") && lgJs.includes("rightBtn.hidden = !canRight"), "Inactive overflow tab scroll buttons must be hidden from the accessibility tree");
 });
+
+test("Unslop craft polish: zero colored glows, zero UI emojis, sentence-case labels, unified stroke, and calm motion", () => {
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  assert.ok(!/box-shadow:[^;]*rgba\(\s*245,\s*146,\s*51/.test(css), "Colored amber glow box-shadows must be removed");
+  assert.ok(!css.includes("text-transform: uppercase;"), "Uppercase tracked labels must be converted to sentence case");
+  assert.ok(!/font-weight:\s*(?:800|900)\b/.test(css), "Heavy 800/900 weights must be capped at 600");
+  assert.ok(!css.includes("cubic-bezier(0.34, 1.38, 0.64, 1)"), "Bouncy overshoot spring curve must be replaced with ease-out");
+  assert.ok(css.includes("--card-radius: 16px;") && css.includes("--control-radius: 10px;"), "Radii must follow nested 16px/10px scale");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(!appJs.includes("🔊") && !appJs.includes("🔇") && !appJs.includes("⚠"), "UI emojis must be replaced with inline SVG line icons");
+  assert.ok(appJs.includes("volumeOn:") && appJs.includes("volumeOff:") && appJs.includes("alert:"), "ICONS must provide volumeOn, volumeOff, and alert SVGs");
+  assert.ok(!appJs.includes("LIVE PUBLISHER DEMO"), "Chip labels must use sentence case");
+  assert.ok(!appJs.includes("Copied!"), "Interface confirmations must not use exclamation marks");
+});
