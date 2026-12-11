@@ -353,3 +353,12 @@ test("Session 53: Embed card uses TradingView-style static Live pill (#42bda8 / 
   assert.ok(css.includes(".embed-tv-live-pill") && css.includes("#42bda8") && css.includes("#d3eeea"), "styles.css must match TradingView #42bda8 / #d3eeea pill colors");
   assert.ok(css.includes("animation: none;"), "Embed Live dot must be static (no beaming/pulsing animation)");
 });
+
+test("Session 54: Embed footer removes 60s timestamp clutter (Live pill + attribution only)", () => {
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(!appJs.includes("60s (${updatedTime})"), "Embed card footer must not show 60s (HH:MM:SS) timestamp");
+  assert.ok(
+    appJs.includes('<span class="embed-tv-live-pill"><span class="embed-tv-live-dot" aria-hidden="true"></span>Live</span><span>Data by CoinGecko API</span>'),
+    "Embed card footer must show Live pill and Data by CoinGecko API cleanly"
+  );
+});

@@ -382,6 +382,60 @@ const KNOWN_COIN_ID_SYMBOLS: Record<string, string> = {
   "binance-peg-busd": "BUSD",
 };
 
+export const NON_TOKEN_CHAIN_OR_VENUE_SLUGS = new Set<string>([
+  "robinhood",
+  "uniswap",
+  "aerodrome",
+  "raydium",
+  "orca",
+  "meteora",
+  "pancakeswap",
+  "sushiswap",
+  "curve",
+  "balancer",
+  "arbitrum",
+  "optimism",
+  "base",
+  "polygon",
+  "ethereum",
+  "solana",
+  "avalanche",
+  "bsc",
+  "binance",
+  "coinbase",
+  "kraken",
+  "okx",
+  "bybit",
+  "bitget",
+  "wormhole",
+  "celer",
+  "stargate",
+  "hyperlane",
+  "layerzero",
+  "bridged",
+  "wrapped",
+  "canonical",
+  "standard",
+  "l2",
+  "chain",
+  "network",
+  "portal",
+  "multichain",
+  "synapse",
+  "across",
+  "hop",
+  "pos",
+  "peg",
+  "bridge",
+  "token",
+  "coin",
+  "smart",
+  "global",
+  "markets",
+  "finance",
+  "protocol",
+]);
+
 export function isRawContractAddress(s: string): boolean {
   return /^0x[0-9a-f]{20,}$/i.test(s) || /^[A-Za-z0-9]{26,}$/.test(s);
 }
@@ -419,14 +473,55 @@ export function formatTickerSymbol(
     return underlying;
   }
 
-  // Humanize target_coin_id if present (e.g. "sky-dollar" -> "SKY", "cash-usd" -> "CASH")
+  // Extract real quote/settlement token from bridged/wrapped CoinGecko coin_ids
+  // (e.g. "robinhood-bridged-usdc-robinhood" -> "USDC", "l2-standard-bridged-weth-base" -> "WETH")
   if (coinIdLower) {
-    const cleaned = coinIdLower
-      .replace(/-(solana|ethereum|base|arbitrum|bsc|polygon|bridged|wrapped|token|coin|pos-bridge)$/g, "")
-      .replace(/^(wrapped|bridged)-/g, "");
-    const shortPart = cleaned.split("-")[0] || cleaned;
-    if (shortPart && shortPart.length <= 10) {
-      return shortPart.toUpperCase();
+    const parts = coinIdLower.split("-").filter(Boolean);
+    const joined = `-${coinIdLower}-`;
+
+    // 1. Check canonical stablecoins first (highest priority so "usd-coin-ethereum" -> USDC, not ETH)
+    if (parts.includes("usdc") || joined.includes("-usd-coin-")) return "USDC";
+    if (parts.includes("usdt0")) return "USDT0";
+    if (parts.includes("usdt") || parts.includes("tether")) return "USDT";
+    if (parts.includes("pyusd") || joined.includes("-paypal-usd-")) return "PYUSD";
+    if (parts.includes("usdg") || joined.includes("-global-dollar-")) return "USDG";
+    if (parts.includes("usde")) return "USDe";
+    if (parts.includes("usds")) return "USDS";
+    if (parts.includes("usd1")) return "USD1";
+    if (parts.includes("fdusd")) return "FDUSD";
+    if (parts.includes("tusd") || joined.includes("-true-usd-")) return "TUSD";
+    if (parts.includes("busd")) return "BUSD";
+    if (parts.includes("dai")) return "DAI";
+    if (parts.includes("eurc") || joined.includes("-euro-coin-")) return "EURC";
+    if (parts.includes("rlusd")) return "RLUSD";
+    if (parts.includes("crvusd")) return "crvUSD";
+    if (parts.includes("frax")) return "FRAX";
+    if (parts.includes("gho")) return "GHO";
+
+    // 2. Check major wrapped/native crypto quote assets
+    if (parts.includes("weth") || joined.includes("-wrapped-ether-")) return "WETH";
+    if (parts.includes("wsteth")) return "wstETH";
+    if (parts.includes("steth")) return "stETH";
+    if (parts.includes("cbeth")) return "cbETH";
+    if (parts.includes("reth")) return "rETH";
+    if (parts.includes("cbbtc")) return "cbBTC";
+    if (parts.includes("wbtc") || joined.includes("-wrapped-bitcoin-")) return "WBTC";
+    if (parts.includes("wsol")) return "SOL";
+    if (parts.includes("msol")) return "mSOL";
+    if (parts.includes("jitosol")) return "jitoSOL";
+    if (parts.includes("wbnb")) return "WBNB";
+    if (parts.includes("wavax")) return "WAVAX";
+    if (parts.includes("wpol") || parts.includes("wmatic")) return "WPOL";
+    if (parts.includes("eth") || parts.includes("ether")) return "ETH";
+    if (parts.includes("btc") || parts.includes("bitcoin")) return "BTC";
+    if (parts.includes("bnb")) return "BNB";
+    if (parts.includes("sol")) return "SOL";
+
+    // 3. Generic fallback: strip chain/bridge/venue prefixes & suffixes and NEVER emit a chain/venue name as a token
+    const meaningful = parts.filter((part) => !NON_TOKEN_CHAIN_OR_VENUE_SLUGS.has(part));
+    const candidate = meaningful[0] || "";
+    if (candidate && candidate.length >= 2 && candidate.length <= 10) {
+      return candidate.toUpperCase();
     }
   }
 

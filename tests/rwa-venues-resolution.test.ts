@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CURATED_SOLANA_EQUITIES,
+  NON_TOKEN_CHAIN_OR_VENUE_SLUGS,
   formatTickerSymbol,
   isRawContractAddress,
   StockForensicsService,
@@ -18,7 +19,7 @@ test("Global RWA Venues resolution: zero raw contract addresses across all curat
     }
   }
 
-  assert.ok(totalWrappers >= 20, `Expected at least 25 curated wrappers, found ${totalWrappers}`);
+  assert.ok(totalWrappers >= 20, `Expected at least 20 curated wrappers, found ${totalWrappers}`);
 
   const failures: string[] = [];
 
@@ -33,7 +34,6 @@ test("Global RWA Venues resolution: zero raw contract addresses across all curat
       ];
 
       for (const v of variants) {
-        // Test both with empty mint map (worst case: unknown mint) and populated mint map
         for (const mapToUse of [mintToSymbol, new Map<string, string>()]) {
           const baseOut = formatTickerSymbol(v.raw, mapToUse, {
             underlyingSymbol: eq.symbol,
@@ -75,23 +75,70 @@ test("Global RWA Venues resolution: zero raw contract addresses across all curat
   );
 });
 
+test("Global RWA Venues quote token validation: bridged/chain coin_ids resolve to real token symbols (never ROBINHOOD or chain/venue names)", () => {
+  const cases: Array<{ coinId: string; expected: string }> = [
+    { coinId: "robinhood-bridged-usdc-robinhood", expected: "USDC" },
+    { coinId: "robinhood-bridged-weth-robinhood", expected: "WETH" },
+    { coinId: "robinhood-usdc", expected: "USDC" },
+    { coinId: "robinhood-chain-eth", expected: "ETH" },
+    { coinId: "robinhood-bridged-usd", expected: "USD" },
+    { coinId: "robinhood-chain-token", expected: "USD" },
+    { coinId: "l2-standard-bridged-weth-base", expected: "WETH" },
+    { coinId: "arbitrum-bridged-usdc-arbitrum", expected: "USDC" },
+    { coinId: "binance-bridged-usdt-bnb-smart-chain", expected: "USDT" },
+    { coinId: "wormhole-bridged-usdc-solana", expected: "USDC" },
+    { coinId: "usd-coin-ethereum-bridged", expected: "USDC.e" },
+    { coinId: "global-dollar", expected: "USDG" },
+    { coinId: "paypal-usd", expected: "PYUSD" },
+  ];
+
+  for (const c of cases) {
+    const out = formatTickerSymbol("0x1111111111111111111111111111111111111111", new Map(), {
+      coinId: c.coinId,
+      underlyingSymbol: "NVDA",
+      isBase: false,
+    });
+    assert.equal(out, c.expected, `coin_id "${c.coinId}" resolved to "${out}" instead of "${c.expected}"`);
+    assert.equal(
+      NON_TOKEN_CHAIN_OR_VENUE_SLUGS.has(out.toLowerCase()),
+      false,
+      `Resolved token "${out}" must never be a chain/venue/bridge name`
+    );
+  }
+});
+
 test(
-  "Live CoinGecko RWA Venues audit across all curated wrappers (opt-in via LIVE_VENUES_AUDIT=1)",
+  "Live CoinGecko RWA Venues audit: collects all base/target names across curated wrappers and checks for real tokens only (opt-in via LIVE_VENUES_AUDIT=1)",
   { skip: process.env.LIVE_VENUES_AUDIT !== "1" },
   async () => {
     const apiKey = process.env.COINGECKO_PRO_API_KEY || process.env.COINGECKO_API_KEY || "";
     const service = new StockForensicsService(apiKey);
     const leaks: string[] = [];
+    const invalidNames: string[] = [];
+    const collectedBases = new Set<string>();
+    const collectedTargets = new Set<string>();
 
     for (const eq of CURATED_SOLANA_EQUITIES) {
       const ev = await service.evaluateStock(eq.symbol);
       for (const row of ev.lens3.rwaTickers || []) {
+        collectedBases.add(row.base);
+        collectedTargets.add(row.target);
         if (isRawContractAddress(row.base) || isRawContractAddress(row.target)) {
           leaks.push(`${eq.symbol} @ ${row.market}: ${row.base} / ${row.target}`);
+        }
+        if (
+          NON_TOKEN_CHAIN_OR_VENUE_SLUGS.has(row.base.toLowerCase()) ||
+          NON_TOKEN_CHAIN_OR_VENUE_SLUGS.has(row.target.toLowerCase())
+        ) {
+          invalidNames.push(`${eq.symbol} @ ${row.market}: ${row.base} / ${row.target}`);
         }
       }
     }
 
+    console.log("[LIVE_VENUES_AUDIT] Collected base symbols:", [...collectedBases].sort().join(", "));
+    console.log("[LIVE_VENUES_AUDIT] Collected target symbols:", [...collectedTargets].sort().join(", "));
+
     assert.deepEqual(leaks, [], `Live CoinGecko RWA Venues leaked raw contracts:\n${leaks.join("\n")}`);
+    assert.deepEqual(invalidNames, [], `Live CoinGecko RWA Venues emitted non-token chain/venue names:\n${invalidNames.join("\n")}`);
   }
 );
