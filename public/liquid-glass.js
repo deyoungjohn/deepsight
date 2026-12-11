@@ -463,7 +463,7 @@ export function bindGlassSearch(container, inputId, options = {}) {
     const { showDroplets, layers } = getCfg();
     if (!dropletsEl) return;
     if (!showDroplets || layers.length < 2) {
-      dropletsEl.innerHTML = "";
+      dropletsEl.replaceChildren();
       return;
     }
     dropletsEl.innerHTML = layers
@@ -498,7 +498,7 @@ export function bindGlassSearch(container, inputId, options = {}) {
     if (!layerPillEl) return;
     if (!activeLayer) {
       layerPillEl.classList.add("hidden");
-      layerPillEl.innerHTML = "";
+      layerPillEl.replaceChildren();
       return;
     }
     const found = getCfg().layers.find((l) => l.value === activeLayer);
@@ -535,7 +535,7 @@ export function bindGlassSearch(container, inputId, options = {}) {
 
   const closeBody = () => {
     wrap.classList.remove("is-open");
-    if (ghostEl) ghostEl.innerHTML = "";
+    if (ghostEl) ghostEl.replaceChildren();
   };
 
   const setDropletsApart = (apart) => {
@@ -568,7 +568,7 @@ export function bindGlassSearch(container, inputId, options = {}) {
         const suffix = top.item.label.slice(q.length);
         ghostEl.innerHTML = `<span class="lg-ghost-invis">${escapeHtml(q)}</span><span class="lg-ghost-comp">${escapeHtml(suffix)}</span><span class="lg-ghost-layer"> — ${escapeHtml(top.layer.label)}</span>`;
       } else {
-        ghostEl.innerHTML = "";
+        ghostEl.replaceChildren();
       }
     }
 
@@ -599,7 +599,7 @@ export function bindGlassSearch(container, inputId, options = {}) {
           });
         });
       } else {
-        chipsEl.innerHTML = "";
+        chipsEl.replaceChildren();
       }
     }
 
