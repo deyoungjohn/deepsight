@@ -126,8 +126,9 @@ test(
         if (isRawContractAddress(row.base) || isRawContractAddress(row.target)) {
           leaks.push(`${eq.symbol} @ ${row.market}: ${row.base} / ${row.target}`);
         }
+        const baseIsRealStockTicker = row.base.toUpperCase() === eq.symbol.toUpperCase();
         if (
-          NON_TOKEN_CHAIN_OR_VENUE_SLUGS.has(row.base.toLowerCase()) ||
+          (!baseIsRealStockTicker && NON_TOKEN_CHAIN_OR_VENUE_SLUGS.has(row.base.toLowerCase())) ||
           NON_TOKEN_CHAIN_OR_VENUE_SLUGS.has(row.target.toLowerCase())
         ) {
           invalidNames.push(`${eq.symbol} @ ${row.market}: ${row.base} / ${row.target}`);

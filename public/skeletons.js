@@ -76,7 +76,7 @@ export function renderStockDetailSkeleton(ticker = "") {
     <div class="ds-sk-page" aria-busy="true" aria-label="Loading ${sym} Microstructure">
       <div class="page-header-card">
         <div style="display:flex;flex-direction:column;gap:8px;flex:1;">
-          <a href="/app/stocks" data-link class="bubble-breadcrumb">← Back to Basis Heatmap</a>
+          <a href="/app/stocks" data-link class="bubble-breadcrumb">Back to Equities Heatmap</a>
           <div style="display:flex;align-items:center;gap:10px;">
             ${sk("96px", "28px", 8)}
             ${sk("180px", "18px", 6)}
@@ -114,16 +114,17 @@ export function renderStockDetailSkeleton(ticker = "") {
               ${sk("64px", "32px", 999)}
             </div>
           </div>
-          <div class="canvas-viewport bubble-canvas-viewport ds-sk-constellation">
-            <div class="ds-sk-orbit">
-              <span class="ds-sk ds-sk-bubble ds-sk-b-core"></span>
-              <span class="ds-sk ds-sk-bubble ds-sk-b1"></span>
-              <span class="ds-sk ds-sk-bubble ds-sk-b2"></span>
-              <span class="ds-sk ds-sk-bubble ds-sk-b3"></span>
-              <span class="ds-sk ds-sk-bubble ds-sk-b4"></span>
-              <span class="ds-sk ds-sk-bubble ds-sk-b5"></span>
+          <div class="canvas-viewport bubble-canvas-viewport ds-churn-canvas" role="status" aria-label="Loading ${sym} graph">
+            <div class="ds-churn-grid" aria-hidden="true">
+              ${Array.from({ length: 240 })
+                .map((_, idx) => {
+                  const col = idx % 20;
+                  const row = Math.floor(idx / 20);
+                  const delay = (((col * 7 + row * 13 + ((col ^ row) % 5) * 3) % 19) * 0.082).toFixed(3);
+                  return `<span class="ds-churn-cell" style="animation-delay:-${delay}s;"></span>`;
+                })
+                .join("")}
             </div>
-            <div class="ds-sk-scan-pill">Analyzing ${sym} wrappers &amp; smart-money flow…</div>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:14px;">
