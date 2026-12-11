@@ -109,7 +109,7 @@ interface CuratedEquitySeed {
   }>;
 }
 
-const CURATED_SOLANA_EQUITIES: CuratedEquitySeed[] = [
+export const CURATED_SOLANA_EQUITIES: CuratedEquitySeed[] = [
   {
     rwaId: "nvidia",
     symbol: "NVDA",
@@ -382,8 +382,8 @@ const KNOWN_COIN_ID_SYMBOLS: Record<string, string> = {
   "binance-peg-busd": "BUSD",
 };
 
-function isRawContractAddress(s: string): boolean {
-  return /^0x[0-9a-f]{20,}$/i.test(s) || /^[1-9A-HJ-NP-Za-km-z]{28,}$/.test(s);
+export function isRawContractAddress(s: string): boolean {
+  return /^0x[0-9a-f]{20,}$/i.test(s) || /^[A-Za-z0-9]{26,}$/.test(s);
 }
 
 export function formatTickerSymbol(
@@ -2391,7 +2391,7 @@ export class StockForensicsService {
     return {
       type: "action",
       icon: `${baseUrl}/blink-icon.png`,
-      title: `DeepSight Equities — ${ev.underlyingSymbol} (${price})`,
+      title: `DeepSight Equities | ${ev.underlyingSymbol} (${price})`,
       description: `${ev.insightHeadline} · ${spread} · ${reserve}. Data by CoinGecko API.`,
       label: `Log ${ev.underlyingSymbol} Signal`,
       links: {

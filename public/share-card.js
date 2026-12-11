@@ -281,14 +281,18 @@ export function downloadTreemapShareCardPng({ items, tierLabel, timeframeLabel, 
   const mapW = W - 72;
   const mapH = H - 74 - 74 - 16;
 
-  const rects = computeSquarifiedTreemap(items, mapW, mapH, getWeight);
+  const weightedItems = (Array.isArray(items) ? items : []).map((it) => ({
+    ...it,
+    weight: typeof getWeight === "function" ? getWeight(it) : Number(it?.weight || 1),
+  }));
+  const rects = computeSquarifiedTreemap(weightedItems, mapW, mapH);
   for (const r of rects) {
     const it = r.item;
-    const pct = getChangePct(it);
-    const x = mapX + r.x + 1;
-    const y = mapY + r.y + 1;
-    const w = Math.max(2, r.w - 2);
-    const h = Math.max(2, r.h - 2);
+    const pct = Number(getChangePct ? getChangePct(it) : 0) || 0;
+    const x = mapX + (r.leftPct / 100) * mapW + 1;
+    const y = mapY + (r.topPct / 100) * mapH + 1;
+    const w = Math.max(2, (r.widthPct / 100) * mapW - 2);
+    const h = Math.max(2, (r.heightPct / 100) * mapH - 2);
 
     let bg = "#1c232d";
     let stroke = "#94a3b8";

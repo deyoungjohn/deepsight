@@ -49,6 +49,7 @@ const SPA_ROUTES = new Set([
 
 const STOCK_DETAIL_ROUTE_RE = /^\/app\/stocks\/[A-Za-z0-9._-]{1,80}$/;
 const EMBED_STOCK_ROUTE_RE = /^\/embed\/stock\/[A-Za-z0-9._-]{1,80}$/;
+const BLINK_STOCK_ROUTE_RE = /^\/blink\/stock\/[A-Za-z0-9._-]{1,80}$/;
 
 export function parseTickersParam(raw: string | null): string[] | undefined {
   if (!raw) return undefined;
@@ -176,7 +177,8 @@ function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: s
   const isSpaRoute =
     SPA_ROUTES.has(normalized) ||
     STOCK_DETAIL_ROUTE_RE.test(normalized) ||
-    EMBED_STOCK_ROUTE_RE.test(normalized);
+    EMBED_STOCK_ROUTE_RE.test(normalized) ||
+    BLINK_STOCK_ROUTE_RE.test(normalized);
   const targetRel = isSpaRoute ? "index.html" : pathname.replace(/^\/+/, "");
   if (!targetRel || targetRel.includes("..") || targetRel.includes("\0")) return false;
 
@@ -297,7 +299,10 @@ export function createApiServer(
         sendJson(
           res,
           200,
-          { rules: [{ pathPattern: "/app/stocks/*", apiPath: "/api/actions/stock/*" }] },
+          { rules: [
+            { pathPattern: "/blink/stock/*", apiPath: "/api/actions/stock/*" },
+            { pathPattern: "/app/stocks/*", apiPath: "/api/actions/stock/*" },
+          ] },
           req,
           { allowPublicBlink: true, allowedOrigins }
         );
