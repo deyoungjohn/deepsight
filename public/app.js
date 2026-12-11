@@ -3792,7 +3792,7 @@ async function renderEmbedStockCard(ticker) {
               <div class="kv-box"><span class="kv-label">Solana Reserve</span><span class="kv-val">${fmtUsd(ev.lens3.totalSolanaReserveUsd)}</span></div>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.74rem;gap:8px;flex-wrap:wrap;" class="muted">
-              <span style="display:inline-flex;align-items:center;gap:6px;"><span class="ds-dots-loader is-positive" aria-hidden="true"><i></i><i></i><i></i></span> Live · 60s (${updatedTime}) · Data by CoinGecko API</span>
+              <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="embed-tv-live-pill"><span class="embed-tv-live-dot" aria-hidden="true"></span>Live</span><span>60s (${updatedTime}) · Data by CoinGecko API</span></span>
               <a href="/app/stocks/${encodeURIComponent(ev.underlyingSymbol)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);font-weight:700;">Open in DeepSight</a>
             </div>
           </div>

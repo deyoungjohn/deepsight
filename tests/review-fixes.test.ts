@@ -339,3 +339,17 @@ test("Modern Web Guidance: color-scheme meta, native dialog, interpolate-size, n
   const lgJs = fs.readFileSync(path.resolve(process.cwd(), "public", "liquid-glass.js"), "utf8");
   assert.ok(!lgJs.includes('.innerHTML = ""') && lgJs.includes(".replaceChildren()"), "liquid-glass.js must use replaceChildren() instead of innerHTML = ''");
 });
+
+test("Session 53: Embed card uses TradingView-style static Live pill (#42bda8 / #d3eeea) with zero beaming animation", () => {
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(
+    appJs.includes('<span class="embed-tv-live-pill"><span class="embed-tv-live-dot" aria-hidden="true"></span>Live</span>'),
+    "Embed card must render TradingView-style static Live pill"
+  );
+  const pillCount = (appJs.match(/embed-tv-live-pill/g) || []).length;
+  assert.equal(pillCount, 1, "Static green dot pill must appear strictly inside the embed frame only");
+
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  assert.ok(css.includes(".embed-tv-live-pill") && css.includes("#42bda8") && css.includes("#d3eeea"), "styles.css must match TradingView #42bda8 / #d3eeea pill colors");
+  assert.ok(css.includes("animation: none;"), "Embed Live dot must be static (no beaming/pulsing animation)");
+});

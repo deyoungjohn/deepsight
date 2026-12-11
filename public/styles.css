@@ -5818,3 +5818,31 @@ body,
     width: 100%;
   }
 }
+
+/* Session 53: TradingView-style static Live pill (strictly for /embed/stock/:ticker) */
+.embed-tv-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  background: rgba(66, 189, 168, 0.16);
+  color: #42bda8;
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+[data-theme="light"] .embed-tv-live-pill {
+  background: #d3eeea;
+  color: #42bda8;
+}
+
+.embed-tv-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #42bda8;
+  flex-shrink: 0;
+  animation: none;
+}
