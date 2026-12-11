@@ -438,7 +438,7 @@ export class GraphCanvasController {
         this.lens === "wash" && (e.edgeType === "transfer" || e.edgeType === "shadow_cabal");
       if (!isPrimaryForLens && !isWashBaseline) continue;
 
-      let alpha = isWashBaseline ? 0.24 : 0.88;
+      let alpha = isWashBaseline ? 0.72 : 0.88;
       if (this.selectedClusterId) {
         alpha =
           e.src.clusterId === this.selectedClusterId && e.tgt.clusterId === this.selectedClusterId
@@ -452,7 +452,11 @@ export class GraphCanvasController {
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.beginPath();
-      if (e.edgeType === "transfer") {
+      if (isWashBaseline) {
+        // Green solid lines in Lens 2 signify healthy organic liquidity flow (no wash anomaly)
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 2.0;
+      } else if (e.edgeType === "transfer") {
         ctx.strokeStyle = pal.transferEdge;
         ctx.lineWidth = Math.min(3.5, 1.6 + Math.log2(e.weight + 1) * 0.5);
       } else if (e.edgeType === "shadow_cabal") {

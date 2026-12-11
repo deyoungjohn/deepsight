@@ -69,26 +69,48 @@ function drawBrandFooter(ctx, W, H) {
 /**
  * Generates & downloads a 1200x630 PNG share card for any Stock Detail page.
  */
+function wrapCanvasLines(ctx, text, maxWidth) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [""];
+  const lines = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
 export function downloadStockShareCardPng(ev) {
   const W = 1200;
-  const H = 630;
   const canvas = document.createElement("canvas");
   canvas.width = W;
-  canvas.height = H;
+  canvas.height = 630;
   const ctx = canvas.getContext("2d");
 
-  // Dark terminal canvas background
+  // Pre-measure full wrapped signal text so it is NEVER cut off (extend PNG height as needed)
+  const headline = String(ev.insightHeadline || "");
+  ctx.font = '600 19px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  const signalLines = wrapCanvasLines(ctx, headline, W - 140);
+  const signalLineH = 28;
+  const insY = 318;
+  const insBoxH = Math.max(84, 54 + signalLines.length * signalLineH);
+  const wrapY = insY + insBoxH + 26;
+  const footerBarH = 74;
+  const H = Math.max(630, wrapY + 24 + 72 + 28 + footerBarH);
+  canvas.height = H;
+
+  // Clean uniform dark terminal canvas background (no top-right orange gradient)
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, "#0b0d11");
   bg.addColorStop(1, "#12151c");
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
-  // Subtle amber glow top-right
-  const glow = ctx.createRadialGradient(W - 140, 80, 10, W - 140, 80, 420);
-  glow.addColorStop(0, "rgba(245, 146, 51, 0.16)");
-  glow.addColorStop(1, "rgba(245, 146, 51, 0)");
-  ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
   // Header
@@ -174,9 +196,8 @@ export function downloadStockShareCardPng(ev) {
     ctx.fillText(k.sub, x + 20, cardY + 104);
   });
 
-  // Headline insight box
-  const insY = 318;
-  roundRect(ctx, 48, insY, W - 96, 84, 16);
+  // Headline insight box (dynamically sized to fit complete signal text)
+  roundRect(ctx, 48, insY, W - 96, insBoxH, 16);
   ctx.fillStyle = "rgba(245, 146, 51, 0.08)";
   ctx.fill();
   ctx.strokeStyle = "rgba(245, 146, 51, 0.35)";
@@ -189,12 +210,11 @@ export function downloadStockShareCardPng(ev) {
 
   ctx.fillStyle = "#f5f6f8";
   ctx.font = '600 19px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
-  const headline = String(ev.insightHeadline || "");
-  const clipped = headline.length > 98 ? `${headline.slice(0, 95)}…` : headline;
-  ctx.fillText(clipped, 70, insY + 42);
+  signalLines.forEach((line, idx) => {
+    ctx.fillText(line, 70, insY + 42 + idx * signalLineH);
+  });
 
   // Competing wrappers strip
-  const wrapY = 428;
   ctx.fillStyle = "#8b909a";
   ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
   ctx.fillText("COMPETING SOLANA WRAPPERS", 48, wrapY);
