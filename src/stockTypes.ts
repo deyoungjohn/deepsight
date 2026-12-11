@@ -128,6 +128,65 @@ export interface LpDrainAlert {
   reason: string;
 }
 
+export interface ExitSlippageTier {
+  orderSizeUsd: number;
+  label: string;
+  slippageBps: number | null;
+  severity: "LOW" | "MODERATE" | "HIGH" | "SEVERE" | "NO_LIQUIDITY";
+  poolName: string | null;
+  poolDexId: string | null;
+  poolReserveUsd: number;
+}
+
+export interface WrapperVelocityMetric {
+  mint: string;
+  tokenSymbol: string;
+  issuer: string;
+  volume24hUsd: number;
+  reserveUsd: number;
+  marketCapUsd: number;
+  dexTurnoverRatio: number | null;
+  mcapVelocityPct: number | null;
+  regime: "Active arb" | "Moderate" | "Idle / hold";
+}
+
+export interface ChainFragmentationBucket {
+  id: "solana_dex" | "other_dex" | "cex";
+  label: string;
+  volume24hUsd: number;
+  sharePct: number;
+  venueCount: number;
+  topVenues: string[];
+}
+
+export interface ChainFragmentationSummary {
+  totalVolume24hUsd: number;
+  totalVenueCount: number;
+  solanaSharePct: number;
+  otherChainsSharePct: number;
+  cexSharePct: number;
+  buckets: ChainFragmentationBucket[];
+}
+
+export interface BasisHistoryPoint {
+  tsMs: number;
+  dateLabel: string;
+  priceUsd: number;
+  referenceUsd: number;
+  driftBps: number;
+  isOffHours: boolean;
+}
+
+export interface BasisHistory30d {
+  windowDays: 30;
+  points: BasisHistoryPoint[];
+  latestDriftBps: number | null;
+  maxAbsDriftBps: number;
+  peakDriftBps: number;
+  peakDriftDate: string | null;
+  avgAbsDriftBps: number;
+}
+
 export interface StockLens3Score {
   parity: CrossIssuerParity;
   totalSolanaReserveUsd: number;
@@ -138,6 +197,11 @@ export interface StockLens3Score {
   depegSeverity: "NORMAL" | "ELEVATED" | "SEVERE";
   lpDrainAlert?: LpDrainAlert;
   rwaTickers?: RwaVenueTicker[];
+  exitSlippageTiers?: ExitSlippageTier[];
+  sunday100kSlippageBps?: number | null;
+  wrapperVelocities?: WrapperVelocityMetric[];
+  chainFragmentation?: ChainFragmentationSummary | null;
+  basisHistory30d?: BasisHistory30d | null;
 }
 
 export interface StockEvaluation {
