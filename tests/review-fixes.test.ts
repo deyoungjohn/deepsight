@@ -726,3 +726,28 @@ test("Session 60: Zero orange gradients in PNGs, non-overlapping Audit Grade pil
   assert.ok(!appJs.includes('<span class="kpi-label">24h Tokenized Volume</span><span class="kpi-chip'), "24h Tokenized Volume KPI must not show 24/7 tag");
   assert.ok(appJs.includes('<span class="kpi-label">24h Breadth</span><span class="kpi-chip'), "24h Breadth KPI must retain live advancing/declining tag");
 });
+
+
+test("Session 61: True wallet disconnect keeping modal open, 5 Featured Wrapped Whale cards, and clean non-overlapping Stock-Quoted DeFi graphs", async () => {
+  const walletAdapterJs = fs.readFileSync(path.join(process.cwd(), "public/solana-wallet-adapter.js"), "utf8");
+  const sqChartJs = fs.readFileSync(path.join(process.cwd(), "public/stock-quoted-chart.js"), "utf8");
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+  const serverTs = fs.readFileSync(path.join(process.cwd(), "src/server.ts"), "utf8");
+
+  // 1. True disconnect sweeps Wallet Standard + legacy providers, forces fresh prompt ({ silent: false } / { onlyIfTrusted: false }), and keeps modal open
+  assert.ok(walletAdapterJs.includes("connect({ silent: false })"), "Wallet Standard connect must force fresh prompt ({ silent: false })");
+  assert.ok(walletAdapterJs.includes("connect({ onlyIfTrusted: false })"), "Legacy provider connect must force fresh prompt ({ onlyIfTrusted: false })");
+  assert.ok(walletAdapterJs.includes("deepsight:wallet-change"), "Wallet adapter must broadcast deepsight:wallet-change on connect/disconnect");
+  const discBlock = walletAdapterJs.slice(walletAdapterJs.indexOf('querySelector("#sw-btn-disconnect")'), walletAdapterJs.indexOf('querySelector("#sw-modal-error")'));
+  assert.ok(!discBlock.includes("close()"), "Disconnect button must NOT close the wallet selector modal immediately");
+
+  // 2. 5 Featured 2026 Equity Whales endpoint & clickable cards on /app/wrapped
+  assert.ok(serverTs.includes('pathname === "/api/stocks/wrapped/whales"'), "server.ts must expose /api/stocks/wrapped/whales");
+  assert.ok(appJs.includes('id="wrapped-whale-cards"') && appJs.includes("Featured 2026 Solana Equity Whales"), "/app/wrapped must render Featured Whale cards visible to everyone");
+  assert.ok(!appJs.includes("Watch Sample 2026 Wrapped Demo ▶"), "Empty wrapped state must not use Unicode play triangle");
+
+  // 3. Clean Stock-Quoted DeFi Graphs: entity decoding, 2x2 isolated quadrants, Top-18 filtered scatter with gridlines & collision-free labels
+  assert.ok(sqChartJs.includes("decodeEntities"), "stock-quoted-chart.js must decode HTML entities like &amp; before escaping");
+  assert.ok(sqChartJs.includes("quadCoords"), "Hub & Spoke must isolate each hub in its own 2x2 quadrant to prevent spoke collisions");
+  assert.ok(sqChartJs.includes("labelBoxes") && sqChartJs.includes("fmtLogTick"), "Scatter plot must filter dust pools, draw log-scale ticks, and avoid overlapping labels");
+});

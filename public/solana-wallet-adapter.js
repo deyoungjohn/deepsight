@@ -123,6 +123,17 @@ export function getDetectedSolanaWallets() {
   initSolanaWalletStandard();
   const byKey = new Map();
 
+  const disconnectMatchingLegacy = async (walletName) => {
+    const lower = String(walletName || "").toLowerCase();
+    for (const leg of getLegacyProviders()) {
+      if (lower.includes(leg.name.toLowerCase()) || leg.name.toLowerCase().includes(lower)) {
+        try {
+          await leg.provider?.disconnect?.();
+        } catch (_) {}
+      }
+    }
+  };
+
   // 1. Official Wallet Standard wallets (preferred)
   for (const [key, w] of registeredStandardWallets.entries()) {
     byKey.set(key, {
@@ -132,11 +143,21 @@ export function getDetectedSolanaWallets() {
       standard: true,
       wallet: w,
       connect: async () => {
-        const res = await w.features["standard:connect"].connect();
+        // Always clear any prior connected session & revoke stale silent state first
+        if (connectedSession) {
+          await disconnectSolanaWallet();
+        }
+        try {
+          await w.features["standard:disconnect"]?.disconnect?.();
+        } catch (_) {}
+        await disconnectMatchingLegacy(w.name);
+
+        const res = await w.features["standard:connect"].connect({ silent: false });
         const acct = res?.accounts?.[0] || w.accounts?.[0];
         const address = acct?.address;
         if (!address) throw new Error(`${w.name} did not return a Solana account address.`);
         connectedSession = {
+          id: key,
           name: w.name,
           icon: typeof w.icon === "string" ? w.icon : "",
           address,
@@ -144,9 +165,13 @@ export function getDetectedSolanaWallets() {
             try {
               await w.features["standard:disconnect"]?.disconnect?.();
             } catch (_) {}
+            await disconnectMatchingLegacy(w.name);
             connectedSession = null;
           },
         };
+        try {
+          window.dispatchEvent(new CustomEvent("deepsight:wallet-change", { detail: connectedSession }));
+        } catch (_) {}
         return connectedSession;
       },
     });
@@ -164,11 +189,18 @@ export function getDetectedSolanaWallets() {
       standard: false,
       provider: leg.provider,
       connect: async () => {
-        const res = await leg.provider.connect();
+        if (connectedSession) {
+          await disconnectSolanaWallet();
+        }
+        try {
+          await leg.provider.disconnect?.();
+        } catch (_) {}
+        const res = await leg.provider.connect({ onlyIfTrusted: false });
         const pk = res?.publicKey || leg.provider.publicKey;
         const address = typeof pk?.toBase58 === "function" ? pk.toBase58() : pk?.toString?.();
         if (!address) throw new Error(`${leg.name} did not return a Solana public key.`);
         connectedSession = {
+          id: key,
           name: leg.name,
           icon: "",
           address,
@@ -179,6 +211,9 @@ export function getDetectedSolanaWallets() {
             connectedSession = null;
           },
         };
+        try {
+          window.dispatchEvent(new CustomEvent("deepsight:wallet-change", { detail: connectedSession }));
+        } catch (_) {}
         return connectedSession;
       },
     });
@@ -193,9 +228,29 @@ export function getConnectedSolanaWallet() {
 
 export async function disconnectSolanaWallet() {
   if (connectedSession?.disconnect) {
-    await connectedSession.disconnect();
+    try {
+      await connectedSession.disconnect();
+    } catch (_) {}
   }
+  // Sweep every registered Wallet Standard wallet & legacy provider so no stale session lingers
+  for (const w of registeredStandardWallets.values()) {
+    try {
+      await w.features["standard:disconnect"]?.disconnect?.();
+    } catch (_) {}
+  }
+  for (const leg of getLegacyProviders()) {
+    try {
+      await leg.provider?.disconnect?.();
+    } catch (_) {}
+  }
+  try {
+    localStorage.removeItem("deepsight_connected_wallet");
+    sessionStorage.removeItem("deepsight_connected_wallet");
+  } catch (_) {}
   connectedSession = null;
+  try {
+    window.dispatchEvent(new CustomEvent("deepsight:wallet-change", { detail: null }));
+  } catch (_) {}
 }
 
 function escapeHtml(str) {
@@ -291,10 +346,22 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
 
   dialog.querySelector(".sw-modal-close")?.addEventListener("click", close);
 
-  dialog.querySelector("#sw-btn-disconnect")?.addEventListener("click", async () => {
+  const disconnectBtn = dialog.querySelector("#sw-btn-disconnect");
+  disconnectBtn?.addEventListener("click", async () => {
+    disconnectBtn.disabled = true;
+    disconnectBtn.textContent = "Disconnecting…";
     await disconnectSolanaWallet();
+    // Keep the wallet selector sheet open so the user can immediately connect another wallet
+    dialog.querySelector(".sw-connected-bar")?.remove();
+    const errBox = dialog.querySelector("#sw-modal-error");
+    if (errBox) {
+      errBox.textContent = "Wallet disconnected. Select any wallet below to connect.";
+      errBox.classList.remove("hidden");
+      errBox.style.borderColor = "var(--border-strong)";
+      errBox.style.color = "var(--muted)";
+      errBox.style.background = "var(--surface-2)";
+    }
     if (typeof onDisconnect === "function") onDisconnect();
-    close();
   });
 
   const errEl = dialog.querySelector("#sw-modal-error");

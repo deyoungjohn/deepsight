@@ -431,6 +431,18 @@ export function createApiServer(
         return;
       }
 
+      if (pathname === "/api/stocks/wrapped/whales") {
+        const whales = await stockService.getFeaturedWrappedWhales();
+        sendJson(
+          res,
+          200,
+          { attribution: "Data by CoinGecko API", whales },
+          req,
+          { allowedOrigins }
+        );
+        return;
+      }
+
       const walletWrappedMatch = pathname.match(
         /^\/api\/stocks\/wallet\/(demo|[1-9A-HJ-NP-Za-km-z]{32,44}|[A-Za-z0-9-]+\.(?:sol|sns))\/wrapped$/i
       );

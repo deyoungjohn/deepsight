@@ -3597,7 +3597,23 @@ async function renderWrapped2026Page() {
         submitLabel: "Generate 2026 Wrapped",
         showIcon: false,
       })}
-      <div id="wrapped-wallet-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain — or preview the sample video below.</div>
+      <div id="wrapped-wallet-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain — or click any featured whale card below.</div>
+    </section>
+
+    <section class="section-card" id="wrapped-whales-section">
+      <div class="section-head" style="margin-bottom:10px;">
+        <div>
+          <h2 class="section-title" style="margin:0;">Featured 2026 Solana Equity Whales</h2>
+          <p class="section-desc" style="margin:2px 0 0;">Click any whale wallet card to immediately load their 2026 Wrapped video.</p>
+        </div>
+      </div>
+      <div id="wrapped-whale-cards" class="wrapped-whale-grid">
+        <span class="ds-sk" style="height:86px;border-radius:12px;"></span>
+        <span class="ds-sk" style="height:86px;border-radius:12px;"></span>
+        <span class="ds-sk" style="height:86px;border-radius:12px;"></span>
+        <span class="ds-sk" style="height:86px;border-radius:12px;"></span>
+        <span class="ds-sk" style="height:86px;border-radius:12px;"></span>
+      </div>
     </section>
 
     <div id="wrapped-stage-slot">
@@ -3626,7 +3642,7 @@ async function renderWrapped2026Page() {
           <p class="muted" style="max-width:540px;margin:0 auto 18px;font-size:0.9rem;line-height:1.55;">
             ${escapeHtml(data.summaryHeadline)}
           </p>
-          <button type="button" class="btn-primary" id="btn-wrapped-try-demo">Watch Sample 2026 Wrapped Demo ▶</button>
+          <button type="button" class="btn-primary" id="btn-wrapped-try-demo">${ICONS.wrapped}<span>Watch Sample 2026 Wrapped Demo</span></button>
         </section>
       `;
       document.getElementById("btn-wrapped-try-demo")?.addEventListener("click", () => loadWrapped("demo", { demo: true }));
@@ -3940,6 +3956,61 @@ async function renderWrapped2026Page() {
   };
   document.getElementById("btn-wrapped-demo")?.addEventListener("click", runSampleDemo);
   document.getElementById("btn-wrapped-demo-empty")?.addEventListener("click", runSampleDemo);
+
+  // Hydrate 5 clickable Featured Whale Wallet cards (always visible to everyone on /app/wrapped)
+  const whaleGridEl = document.getElementById("wrapped-whale-cards");
+  const hydrateWhaleCards = async () => {
+    if (!whaleGridEl) return;
+    try {
+      const resp = await fetch("/api/stocks/wrapped/whales");
+      const json = resp.ok ? await resp.json() : { whales: [] };
+      const whales = Array.isArray(json.whales) ? json.whales.slice(0, 5) : [];
+      if (whales.length === 0) {
+        whaleGridEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">Featured whale wallets are warming up.</p>`;
+        return;
+      }
+      whaleGridEl.innerHTML = whales
+        .map((w) => {
+          const isSelected = String(appState.wrappedWallet || "") === w.walletAddress;
+          const tickers = (w.topTickers || []).slice(0, 3).join(" · ") || "Solana RWAs";
+          return `
+            <button type="button" class="wrapped-whale-card ${isSelected ? "is-active" : ""}" data-whale-wallet="${escapeHtml(w.walletAddress)}">
+              <div class="wrapped-whale-top">
+                <span class="wrapped-whale-addr">${escapeHtml(w.shortAddress)}</span>
+                <span class="kpi-chip chip-positive">+${fmtUsd(w.realizedPnlUsd)}</span>
+              </div>
+              <div class="wrapped-whale-label">${escapeHtml(w.label)}</div>
+              <div class="wrapped-whale-tickers">${escapeHtml(tickers)}</div>
+            </button>
+          `;
+        })
+        .join("");
+
+      whaleGridEl.querySelectorAll("[data-whale-wallet]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const addr = btn.getAttribute("data-whale-wallet");
+          if (!addr) return;
+          whaleGridEl.querySelectorAll(".wrapped-whale-card").forEach((c) => c.classList.remove("is-active"));
+          btn.classList.add("is-active");
+          if (wInput) {
+            wInput.value = addr;
+            wInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          appState.wrappedWallet = addr;
+          try {
+            const u = new URL(window.location.href);
+            u.searchParams.set("wallet", addr);
+            window.history.replaceState(null, "", `${u.pathname}${u.search}`);
+          } catch (_) {}
+          document.getElementById("wrapped-stage-slot")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          loadWrapped(addr);
+        });
+      });
+    } catch (_) {
+      whaleGridEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">Unable to load featured whale wallets right now.</p>`;
+    }
+  };
+  void hydrateWhaleCards();
 
   const connectBtn = document.getElementById("btn-wrapped-connect");
   const syncConnect = () => {
@@ -4638,3 +4709,20 @@ window.addEventListener("keydown", (ev) => {
 });
 
 renderRoute();
+
+
+window.addEventListener("deepsight:wallet-change", (ev) => {
+  const s = ev?.detail || getConnectedSolanaWallet();
+  const shortLabel = s?.address ? `${s.address.slice(0, 4)}…${s.address.slice(-4)}` : "Connect Wallet";
+  document.querySelectorAll("[data-global-wallet-label]").forEach((el) => {
+    el.textContent = shortLabel;
+  });
+  const wrappedBtn = document.getElementById("btn-wrapped-connect");
+  if (wrappedBtn) {
+    wrappedBtn.textContent = s?.address ? `${s.name} · ${s.address.slice(0, 4)}…${s.address.slice(-4)}` : "Connect Solana Wallet";
+  }
+  const auditBtn = document.getElementById("btn-audit-connect");
+  if (auditBtn) {
+    auditBtn.textContent = s?.address ? `${s.name} · ${s.address.slice(0, 4)}…${s.address.slice(-4)}` : "Connect Solana Wallet";
+  }
+});

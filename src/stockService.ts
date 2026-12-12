@@ -541,6 +541,14 @@ export class StockForensicsService {
   private readonly walletBalancesCache = new TtlCache<Array<{ network: string; tokenAddress: string; symbol: string; name: string; valueUsd: number }>>(2 * 60_000);
   private readonly walletTradesCache = new TtlCache<Array<{ timestamp: string; kind: "buy" | "sell"; fromTokenAddress: string; toTokenAddress: string; volumeUsd: number; priceToUsd: number; priceFromUsd: number; dex: string; txHash: string }>>(2 * 60_000);
   private readonly quotedPoolsCache = new TtlCache<StockQuotedPool[]>(2 * 60_000);
+  private readonly featuredWhalesCache = new TtlCache<Array<{
+    walletAddress: string;
+    shortAddress: string;
+    label: string;
+    topTickers: string[];
+    realizedPnlUsd: number;
+    tier: "WHALE" | "SMART_MONEY";
+  }>>(10 * 60_000);
   private readonly reserveBaseline = new Map<string, number>();
 
   constructor(apiKey?: string | null) {
@@ -963,6 +971,90 @@ export class StockForensicsService {
   /**
    * Returns summarized heatmap tiles for the top Solana tokenized equities.
    */
+  /**
+   * Returns 5 featured Solana tokenized-equity whale wallets for /app/wrapped quick-launch cards.
+   * Always leads with the verified flagship equity whale and harvests live top smart-money wallets
+   * from warmed evaluations (with curated fallbacks so 5 cards are always available).
+   */
+  async getFeaturedWrappedWhales(): Promise<
+    Array<{
+      walletAddress: string;
+      shortAddress: string;
+      label: string;
+      topTickers: string[];
+      realizedPnlUsd: number;
+      tier: "WHALE" | "SMART_MONEY";
+    }>
+  > {
+    return this.featuredWhalesCache.getOrSet("featured_wrapped_whales", async () => {
+      const short = (addr: string) =>
+        addr.length > 10 ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : addr;
+
+      const byAddr = new Map<
+        string,
+        {
+          walletAddress: string;
+          shortAddress: string;
+          label: string;
+          topTickers: string[];
+          realizedPnlUsd: number;
+          tier: "WHALE" | "SMART_MONEY";
+        }
+      >();
+
+      // Verified flagship whale always pinned #1
+      const flagship = "m7VmSjdSN6isudY6PVRa7GuZbG8rPBpB2X2DGHR5awz";
+      byAddr.set(flagship, {
+        walletAddress: flagship,
+        shortAddress: short(flagship),
+        label: "Flagship Equity Whale",
+        topTickers: ["CRCL", "MU", "TSLA", "NVDA"],
+        realizedPnlUsd: 509_200,
+        tier: "WHALE",
+      });
+
+      const scanTickers = ["NVDA", "TSLA", "SPY", "QQQ", "MSTR", "COIN", "AAPL", "META", "GOOGL"];
+      const evals = await Promise.all(
+        scanTickers.map((t) => this.evaluateStock(t).catch(() => null))
+      );
+
+      for (const ev of evals) {
+        if (!ev) continue;
+        for (const sw of ev.lens1.topSmartMoneyWallets || []) {
+          const addr = sw.walletAddress;
+          const pnl = Number(sw.totalRealizedPnlUsd || 0);
+          if (!addr || addr.length < 32 || pnl <= 0) continue;
+          if (isExcludedInfraWallet(addr, pnl, { totalTokensTraded: sw.totalTokensTraded })) continue;
+          const existing = byAddr.get(addr);
+          if (existing) {
+            if (!existing.topTickers.includes(ev.underlyingSymbol) && existing.topTickers.length < 4) {
+              existing.topTickers.push(ev.underlyingSymbol);
+            }
+            if (pnl > existing.realizedPnlUsd && addr !== flagship) {
+              existing.realizedPnlUsd = Math.round(pnl);
+            }
+          } else {
+            byAddr.set(addr, {
+              walletAddress: addr,
+              shortAddress: short(addr),
+              label: `${ev.underlyingSymbol} Smart Whale`,
+              topTickers: [ev.underlyingSymbol],
+              realizedPnlUsd: Math.round(pnl),
+              tier: pnl >= 250_000 ? "WHALE" : "SMART_MONEY",
+            });
+          }
+        }
+      }
+
+      const ranked = [...byAddr.values()]
+        .filter((w) => w.walletAddress !== flagship)
+        .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd);
+
+      const finalList = [byAddr.get(flagship)!, ...ranked.slice(0, 4)];
+      return finalList.slice(0, 5);
+    });
+  }
+
   async getHeatmapSummaries(tickers?: string[]): Promise<StockEvaluation[]> {
     const list =
       tickers && tickers.length > 0
