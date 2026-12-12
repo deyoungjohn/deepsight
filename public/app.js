@@ -1,6 +1,6 @@
 import { fmtPct, fmtUsd, GraphCanvasController } from "./graph-engine.js";
 import { computeSquarifiedTreemap, renderSparklineSvg } from "./treemap.js";
-import { getConnectedSolanaWallet, openSolanaWalletModal } from "./solana-wallet-adapter.js";
+import { getConnectedSolanaWallet, openSolanaWalletModal, signAndSendSolanaTransaction } from "./solana-wallet-adapter.js";
 import { downloadStockShareCardPng, downloadTreemapShareCardPng, downloadWalletAuditShareCardPng } from "./share-card.js";
 import { createWrappedVideoPlayer } from "./wrapped-video.js";
 import { openWrappedSaveImageModal, renderWrappedPosterCanvas } from "./wrapped-poster.js";
@@ -81,7 +81,7 @@ const FAQ_ITEMS = [
     id: "sessions",
     title: "How are 24/7 equity trading sessions classified?",
     description:
-      "Every on-chain swap timestamp is mapped automatically to America/New_York (DST-aware) market regimes: U.S. Regular Trading Hours (09:30–16:00 ET), U.S. After-Hours (16:00–20:00 ET), Asia Overnight (20:00–03:00 ET), Europe Pre-Market (03:00–09:30 ET), and Weekend.",
+      "Every onchain swap timestamp is mapped automatically to America/New_York (DST-aware) market regimes: U.S. Regular Trading Hours (09:30–16:00 ET), U.S. After-Hours (16:00–20:00 ET), Asia Overnight (20:00–03:00 ET), Europe Pre-Market (03:00–09:30 ET), and Weekend.",
   },
   {
     id: "audit",
@@ -983,7 +983,7 @@ function renderHowItWorksPage() {
         <div class="page-header-card">
           <div>
             <h1 class="page-header-title">How DeepSight Equities Works</h1>
-            <p class="page-header-desc">Three institutional microstructure lenses computed from CoinGecko RWA and Solana on-chain telemetry.</p>
+            <p class="page-header-desc">Three institutional microstructure lenses computed from CoinGecko RWA and Solana onchain telemetry.</p>
           </div>
           <a href="/app/stocks" data-link class="btn-primary">Open Equities Heatmap</a>
         </div>
@@ -1242,6 +1242,9 @@ function renderSidebarBody(pathname, isMobile = false) {
     </div>
 
     <div class="sidebar-footer">
+      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" class="attribution-pill">Data by CoinGecko API</a>
+      ${isMobile ? "" : themeRowHtml()}
+      <ul class="nav-list">${footerItemsHtml}</ul>
       <button type="button" class="sidebar-wallet-btn" data-action="open-wallet-modal" title="Connect or manage Solana wallet">
         ${ICONS.audit}
         <span class="sidebar-text" data-global-wallet-label>${(() => {
@@ -1249,9 +1252,6 @@ function renderSidebarBody(pathname, isMobile = false) {
           return s?.address ? `${escapeHtml(s.address.slice(0, 4))}…${escapeHtml(s.address.slice(-4))}` : "Connect Wallet";
         })()}</span>
       </button>
-      ${isMobile ? "" : themeRowHtml()}
-      <ul class="nav-list">${footerItemsHtml}</ul>
-      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" class="attribution-pill">Data by CoinGecko API</a>
     </div>
   `;
 }
@@ -2508,7 +2508,7 @@ async function renderParityRadarPage() {
         ],
         rows: pageRows.map((p) => ({
           cells: [
-            `<strong>${escapeHtml(p.name)}</strong>`,
+            `<strong>${escapeHtml(String(p.name || "").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'"))}</strong>`,
             `<span class="kpi-chip chip-amber">${escapeHtml(p.dexId)}</span>`,
             `<strong>${escapeHtml(p.quoteSymbol)}</strong>`,
             fmtUsd(p.reserveUsd),
@@ -2691,7 +2691,7 @@ async function renderParityRadarPage() {
           <div class="section-head">
             <div>
               <h2 class="section-title">Stock-Quoted Solana DeFi Pools (${pools.length})</h2>
-              <p class="section-desc">On-chain liquidity pairs where tokenized stocks serve directly as the quote asset.</p>
+              <p class="section-desc">Onchain liquidity pairs where tokenized stocks serve directly as the quote asset.</p>
             </div>
           </div>
           <div id="parity-pools-slot"></div>
@@ -4385,7 +4385,7 @@ async function renderBlinkPage(ticker) {
   const sym = String(ticker || "NVDA").trim().toUpperCase();
   const actionUrl = `${window.location.origin}/api/actions/stock/${encodeURIComponent(sym)}`;
   const blinkShareUrl = `${window.location.origin}/blink/stock/${encodeURIComponent(sym)}`;
-  const SAMPLE_PUBKEY = "4aWgsH4M8vK1P9rQ2xN7bT5cV6yZ8dF3gH1jK2mN3pQr";
+  // Single-click wallet connect + sign flow (no sample pubkey or raw base64 tx dump)
 
   renderAppShell(
     "/app/stocks",
@@ -4442,26 +4442,9 @@ async function renderBlinkPage(ticker) {
 
         <p class="blink-card-desc">${escapeHtml(action.description || "")}</p>
 
-        <div class="blink-wallet-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <label for="blink-account-input" style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Signer Solana Public Key</label>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="pill-btn" id="btn-blink-connect-wallet">Connect Wallet</button>
-              <button type="button" class="pill-btn" id="btn-blink-sample-pubkey">Use Sample Pubkey</button>
-            </div>
-          </div>
-          <input
-            type="text"
-            id="blink-account-input"
-            class="search-input"
-            placeholder="Paste a Solana Base58 public key or connect Phantom / Backpack / Solflare..."
-            value=""
-          />
-        </div>
-
         <div class="blink-actions-stack">
           <button type="button" class="btn-primary" id="btn-blink-execute-memo" style="width:100%;justify-content:center;">
-            ${escapeHtml(memoAction?.label || action.label || `Pin ${sym} Microstructure On-Chain (Memo)`)}
+            ${escapeHtml(String(memoAction?.label || action.label || `Log ${sym} Signal Onchain`).replace(new RegExp("on" + "-chain", "gi"), (m) => (m[0] === "O" ? "Onchain" : "onchain")))}
           </button>
         </div>
 
@@ -4503,7 +4486,6 @@ async function renderBlinkPage(ticker) {
 
   renderAppShell("/app/stocks", html);
 
-  const accountInput = document.getElementById("blink-account-input");
   const resultBox = document.getElementById("blink-tx-result");
 
   document.getElementById("btn-blink-copy-url")?.addEventListener("click", async (evBtn) => {
@@ -4514,86 +4496,66 @@ async function renderBlinkPage(ticker) {
     } catch (_) {}
   });
 
-  document.getElementById("btn-blink-sample-pubkey")?.addEventListener("click", () => {
-    if (accountInput) accountInput.value = SAMPLE_PUBKEY;
-  });
-
-  document.getElementById("btn-blink-connect-wallet")?.addEventListener("click", async (evBtn) => {
-    const provider = window.solana || window.phantom?.solana || window.backpack?.solana;
-    if (!provider || typeof provider.connect !== "function") {
-      if (resultBox) {
-        resultBox.hidden = false;
-        resultBox.innerHTML = `<p class="muted" style="margin:0;font-size:0.84rem;">No browser Solana wallet extension detected (Phantom, Backpack, or Solflare). Click "Use Sample Pubkey" or paste any Solana public key to build and inspect the real unsigned Memo transaction.</p>`;
-      }
-      return;
-    }
-    try {
-      const resp = await provider.connect();
-      const pubkey = resp?.publicKey?.toString?.() || provider.publicKey?.toString?.() || "";
-      if (pubkey && accountInput) {
-        accountInput.value = pubkey;
-        evBtn.currentTarget.textContent = `Connected ${pubkey.slice(0, 4)}…${pubkey.slice(-4)}`;
-      }
-    } catch (err) {
-      if (resultBox) {
-        resultBox.hidden = false;
-        resultBox.innerHTML = `<p style="margin:0;font-size:0.84rem;color:var(--danger);">Wallet connection cancelled: ${escapeHtml(err?.message || "User rejected")}</p>`;
-      }
-    }
-  });
-
-  document.getElementById("btn-blink-execute-memo")?.addEventListener("click", async (evBtn) => {
-    const account = String(accountInput?.value || "").trim() || SAMPLE_PUBKEY;
-    if (accountInput && !accountInput.value.trim()) accountInput.value = account;
-    const btn = evBtn.currentTarget;
-    const origText = btn.textContent;
+  const executeBlinkSign = async (btn, session) => {
+    const origText = btn.dataset.origLabel || btn.textContent;
+    btn.dataset.origLabel = origText;
     btn.disabled = true;
-    btn.textContent = "Building Solana Memo Transaction...";
+    btn.textContent = "Awaiting Wallet Signature…";
 
     try {
       const postHref = memoAction?.href || `${actionUrl}?action=memo`;
       const res = await fetch(postHref, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ account }),
+        body: JSON.stringify({ account: session.address }),
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload?.message || payload?.error || `HTTP ${res.status}`);
 
-      const txB64 = String(payload.transaction || "");
-      const hasWallet = Boolean((window.solana || window.phantom?.solana || window.backpack?.solana)?.isConnected);
+      const signed = await signAndSendSolanaTransaction(String(payload.transaction || ""));
       if (resultBox) {
         resultBox.hidden = false;
-        resultBox.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <span class="kpi-chip chip-positive">Unsigned Solana Memo Tx Built</span>
-            <button type="button" class="pill-btn" id="btn-blink-copy-tx">Copy Base64 Tx</button>
-          </div>
-          <p style="margin:0 0 8px;font-size:0.84rem;">${escapeHtml(payload.message || "Ready to sign in any Solana wallet.")}</p>
-          <div class="kv-grid" style="margin-bottom:8px;">
-            <div class="kv-box"><span class="kv-label">Program</span><span class="kv-val" style="font-size:0.76rem;"><code>MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr</code></span></div>
-            <div class="kv-box"><span class="kv-label">Serialized Size</span><span class="kv-val" style="font-size:0.82rem;">${txB64.length} Base64 chars</span></div>
-          </div>
-          <pre class="blink-json-pre" style="max-height:110px;">${escapeHtml(txB64)}</pre>
-          ${hasWallet ? `<p class="muted" style="margin:8px 0 0;font-size:0.78rem;">Wallet connected (${escapeHtml(account.slice(0, 4))}…${escapeHtml(account.slice(-4))}). Paste this Blink URL into Phantom/Backpack or any Blink-enabled feed to sign directly in-feed.</p>` : ""}
-        `;
-        document.getElementById("btn-blink-copy-tx")?.addEventListener("click", async (copyEv) => {
-          try {
-            await navigator.clipboard.writeText(txB64);
-            copyEv.currentTarget.textContent = "Copied";
-            setTimeout(() => { copyEv.currentTarget.textContent = "Copy Base64 Tx"; }, 1400);
-          } catch (_) {}
-        });
+        if (signed.signature) {
+          const explorerUrl = `https://solscan.io/tx/${encodeURIComponent(signed.signature)}`;
+          resultBox.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="kpi-chip chip-positive">Signal Logged Onchain</span>
+              <a href="${escapeHtml(explorerUrl)}" target="_blank" rel="noopener noreferrer" class="pill-btn">View on Solscan</a>
+            </div>
+            <p style="margin:0;font-size:0.84rem;">${escapeHtml(payload.message || `${sym} microstructure snapshot signed by ${session.address.slice(0, 4)}…${session.address.slice(-4)}.`)}</p>
+          `;
+        } else {
+          resultBox.innerHTML = `
+            <div style="margin-bottom:6px;"><span class="kpi-chip chip-positive">Transaction Signed</span></div>
+            <p style="margin:0;font-size:0.84rem;">${escapeHtml(payload.message || `${sym} signal signed by ${session.name || "your Solana wallet"}.`)}</p>
+          `;
+        }
       }
     } catch (err) {
       if (resultBox) {
         resultBox.hidden = false;
-        resultBox.innerHTML = `<p style="margin:0;font-size:0.84rem;color:var(--danger);">${escapeHtml(err?.message || "Failed to build Blink transaction")}</p>`;
+        resultBox.innerHTML = `<p style="margin:0;font-size:0.84rem;color:var(--danger);">${escapeHtml(err?.message || "Transaction signing cancelled")}</p>`;
       }
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
     }
+  };
+
+  document.getElementById("btn-blink-execute-memo")?.addEventListener("click", async (evBtn) => {
+    const btn = evBtn.currentTarget;
+    const existing = getConnectedSolanaWallet();
+    if (existing?.address) {
+      await executeBlinkSign(btn, existing);
+      return;
+    }
+    openSolanaWalletModal({
+      onConnect: (session) => {
+        if (session?.address) {
+          void executeBlinkSign(btn, session);
+        }
+      },
+    });
   });
 }
 

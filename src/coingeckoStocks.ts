@@ -426,18 +426,20 @@ export class CoinGeckoStocksClient {
         if (!poolAddress || seen.has(poolAddress)) continue;
         seen.add(poolAddress);
 
+        const decodeEnt = (s: string) =>
+          s.replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").trim();
         const baseTok = tokens.get(String(rels?.base_token?.data?.id ?? ""));
         const quoteTok = tokens.get(String(rels?.quote_token?.data?.id ?? ""));
-        const name = String(attrs?.name ?? "");
+        const name = decodeEnt(String(attrs?.name ?? ""));
         const [fallbackBase = "", fallbackQuote = ""] = name.split("/").map((s) => s.trim());
 
         results.push({
           poolAddress,
           dexId: String(rels?.dex?.data?.id ?? "unknown").toLowerCase(),
           name,
-          baseSymbol: baseTok?.symbol || fallbackBase,
+          baseSymbol: decodeEnt(baseTok?.symbol || fallbackBase),
           baseAddress: baseTok?.address || "",
-          quoteSymbol: quoteTok?.symbol || fallbackQuote,
+          quoteSymbol: decodeEnt(quoteTok?.symbol || fallbackQuote),
           quoteAddress: quoteTok?.address || "",
           reserveUsd: toNum(attrs?.reserve_in_usd),
           volume24hUsd: toNum(attrs?.volume_usd?.h24),

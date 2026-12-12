@@ -2653,7 +2653,7 @@ export class StockForensicsService {
         actions: [
           {
             type: "transaction",
-            label: `Log ${ev.underlyingSymbol} Signal On-Chain`,
+            label: `Log ${ev.underlyingSymbol} Signal Onchain`,
             href: `${baseUrl}/api/actions/stock/${sym}?action=memo`,
           },
           {

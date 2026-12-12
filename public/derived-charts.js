@@ -136,7 +136,7 @@ export function renderBasisHistory30dHtml(basisHistory30d, underlyingSymbol, opt
         ${basisHistory30d.peakDriftDate ? `<span class="di-stat-sub">${escapeHtml(basisHistory30d.peakDriftDate)}</span>` : ""}
       </div>
       <div class="di-stat-pill">
-        <span class="di-stat-k">Avg |drift|</span>
+        <span class="di-stat-k">Avg Drift</span>
         <strong class="di-stat-v">${Math.round(basisHistory30d.avgAbsDriftBps || 0)} bps</strong>
       </div>
       <div class="di-stat-pill">
@@ -145,7 +145,13 @@ export function renderBasisHistory30dHtml(basisHistory30d, underlyingSymbol, opt
       </div>
     </div>
 
-    <div class="di-basis-svg-wrap">
+    <div class="di-basis-svg-wrap" data-basis-interactive="1" data-vb-w="${W}" data-vb-h="${H}" data-pad-t="${padT}" data-pad-b="${H - padB}" data-points="${escapeHtml(JSON.stringify(pts.map((p, idx) => ({
+      x: Number(xOf(idx).toFixed(1)),
+      y: Number(yOf(p.driftBps).toFixed(1)),
+      d: p.dateLabel || "",
+      b: Math.round(Number(p.driftBps || 0)),
+      p: Number(p.priceUsd || 0) > 0 ? Number(p.priceUsd).toFixed(2) : "",
+    }))))}">
       <svg viewBox="0 0 ${W} ${H}" class="di-basis-svg" role="img" aria-label="30-day historical basis drift chart for ${sym}">
         <defs>
           <linearGradient id="diBasisFill-${sym}" x1="0" y1="0" x2="0" y2="1">
@@ -164,14 +170,17 @@ export function renderBasisHistory30dHtml(basisHistory30d, underlyingSymbol, opt
         <polygon points="${areaCoords}" fill="url(#diBasisFill-${sym})" />
         <polyline points="${lineCoords}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
 
+        <line class="di-basis-crosshair" x1="0" y1="${padT}" x2="0" y2="${(H - padB).toFixed(1)}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 3" style="display:none;pointer-events:none;" />
         <circle cx="${peakX.toFixed(1)}" cy="${peakY.toFixed(1)}" r="4" fill="${peakColor}" stroke="var(--surface)" stroke-width="1.5">
           <title>Peak drift: ${escapeHtml(fmtSignedBps(peakPt.driftBps))} on ${escapeHtml(peakPt.dateLabel)} ($${Number(peakPt.priceUsd).toFixed(2)})</title>
         </circle>
+        <circle class="di-basis-hover-dot" cx="0" cy="0" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="display:none;pointer-events:none;" />
 
         <text x="${padL}" y="${H - 6}" text-anchor="start" class="di-svg-axis">${firstLabel}</text>
         <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="di-svg-axis">${midLabel}</text>
         <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="di-svg-axis">${lastLabel}</text>
       </svg>
+      <div class="di-basis-tooltip" hidden></div>
     </div>
     <p class="di-footnote">Basis drift in bps vs. rolling prior U.S. RTH close (CoinGecko 30d market chart).</p>
   `;
@@ -267,4 +276,102 @@ export function renderParity100kExitCellHtml(slippageBps) {
   const n = Math.round(Number(slippageBps));
   const color = n >= 150 ? "var(--danger)" : n >= 50 ? "var(--accent-text)" : "var(--positive)";
   return `<span style="color:${color};font-weight:600;">-${n} bps</span>`;
+}
+
+
+if (typeof document !== "undefined" && !window.__diBasisTooltipBound) {
+  window.__diBasisTooltipBound = true;
+  let activeWrap = null;
+
+  const hideTip = (wrap) => {
+    if (!wrap) return;
+    const tip = wrap.querySelector(".di-basis-tooltip");
+    const line = wrap.querySelector(".di-basis-crosshair");
+    const dot = wrap.querySelector(".di-basis-hover-dot");
+    if (tip) tip.hidden = true;
+    if (line) line.style.display = "none";
+    if (dot) dot.style.display = "none";
+  };
+
+  document.addEventListener("pointermove", (ev) => {
+    const wrap = ev.target?.closest?.('[data-basis-interactive="1"]');
+    if (!wrap) {
+      if (activeWrap) {
+        hideTip(activeWrap);
+        activeWrap = null;
+      }
+      return;
+    }
+    if (activeWrap && activeWrap !== wrap) hideTip(activeWrap);
+    activeWrap = wrap;
+
+    const svg = wrap.querySelector(".di-basis-svg");
+    const tip = wrap.querySelector(".di-basis-tooltip");
+    const line = wrap.querySelector(".di-basis-crosshair");
+    const dot = wrap.querySelector(".di-basis-hover-dot");
+    if (!svg || !tip) return;
+
+    let pts = wrap.__parsedBasisPoints;
+    if (!pts) {
+      try {
+        pts = JSON.parse(wrap.getAttribute("data-points") || "[]");
+      } catch (_) {
+        pts = [];
+      }
+      wrap.__parsedBasisPoints = pts;
+    }
+    if (!Array.isArray(pts) || pts.length === 0) return;
+
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const vbW = Number(wrap.getAttribute("data-vb-w") || 560);
+    const vbH = Number(wrap.getAttribute("data-vb-h") || 168);
+    const relX = ((ev.clientX - rect.left) / rect.width) * vbW;
+
+    let nearest = pts[0];
+    let bestDist = Math.abs(pts[0].x - relX);
+    for (let i = 1; i < pts.length; i++) {
+      const dist = Math.abs(pts[i].x - relX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = pts[i];
+      }
+    }
+
+    if (line) {
+      line.setAttribute("x1", String(nearest.x));
+      line.setAttribute("x2", String(nearest.x));
+      line.style.display = "";
+    }
+    if (dot) {
+      dot.setAttribute("cx", String(nearest.x));
+      dot.setAttribute("cy", String(nearest.y));
+      dot.style.display = "";
+    }
+
+    const bpsStr = `${nearest.b > 0 ? "+" : ""}${nearest.b} bps`;
+    const color = nearest.b >= 0 ? "var(--positive)" : "var(--danger)";
+    tip.innerHTML = `
+      <span class="di-tip-date">${escapeHtml(nearest.d)}</span>
+      <strong style="color:${color};">${escapeHtml(bpsStr)}</strong>
+      ${nearest.p ? `<span class="di-tip-price">$${escapeHtml(nearest.p)}</span>` : ""}
+    `;
+    tip.hidden = false;
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const pxX = (nearest.x / vbW) * rect.width + (rect.left - wrapRect.left);
+    const pxY = (nearest.y / vbH) * rect.height + (rect.top - wrapRect.top);
+    const tipW = tip.offsetWidth || 120;
+    const clampedLeft = Math.max(6, Math.min(wrapRect.width - tipW - 6, pxX - tipW / 2));
+    const topPos = Math.max(4, pxY - 36);
+    tip.style.left = `${Math.round(clampedLeft)}px`;
+    tip.style.top = `${Math.round(topPos)}px`;
+  });
+
+  document.addEventListener("pointerleave", () => {
+    if (activeWrap) {
+      hideTip(activeWrap);
+      activeWrap = null;
+    }
+  });
 }

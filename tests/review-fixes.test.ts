@@ -751,3 +751,48 @@ test("Session 61: True wallet disconnect keeping modal open, 5 Featured Wrapped 
   assert.ok(sqChartJs.includes("quadCoords"), "Hub & Spoke must isolate each hub in its own 2x2 quadrant to prevent spoke collisions");
   assert.ok(sqChartJs.includes("labelBoxes") && sqChartJs.includes("fmtLogTick"), "Scatter plot must filter dust pools, draw log-scale ticks, and avoid overlapping labels");
 });
+
+test("Session 62: Zero on-chain UI copy, direct Blink wallet sign, sidebar footer order, Avg Drift + hover tooltips, and decoded pool entities", () => {
+  const publicDir = path.resolve(process.cwd(), "public");
+  const uiFiles = fs.readdirSync(publicDir).filter((f) => f.endsWith(".js") || f.endsWith(".html"));
+  for (const file of uiFiles) {
+    const body = fs.readFileSync(path.join(publicDir, file), "utf8");
+    assert.ok(!/on-chain/i.test(body), `UI file public/${file} must use "onchain" instead of "on-chain"`);
+  }
+
+  const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
+  assert.ok(!/on-chain/i.test(stockSvc), 'src/stockService.ts must use "onchain" instead of "on-chain"');
+  assert.ok(stockSvc.includes("Signal Onchain"), "Blink action label must say Signal Onchain");
+
+  const appJs = fs.readFileSync(path.join(publicDir, "app.js"), "utf8");
+  assert.ok(!appJs.includes("Use Sample Pubkey"), "Blink page must not render Use Sample Pubkey");
+  assert.ok(!appJs.includes("btn-blink-connect-wallet"), "Blink page must not render separate Connect Wallet button");
+  assert.ok(!appJs.includes("Copy Base64 Tx"), "Blink page must never expose raw Base64 transaction copy button");
+  assert.ok(!appJs.includes("Unsigned Solana Memo Tx Built"), "Blink page must never dump raw unsigned tx data");
+  assert.ok(
+    appJs.includes("signAndSendSolanaTransaction") && appJs.includes("openSolanaWalletModal"),
+    "Blink CTA must open wallet modal when disconnected and sign/send directly"
+  );
+
+  // Sidebar footer ordering: Data by CoinGecko API -> Dark mode toggle -> Connect Wallet docked at bottom
+  const footerStart = appJs.indexOf('<div class="sidebar-footer">');
+  const footerEnd = appJs.indexOf("    </div>", footerStart);
+  assert.ok(footerStart > 0 && footerEnd > footerStart, "sidebar-footer block must exist");
+  const footerSlice = appJs.slice(footerStart, footerEnd);
+  const idxAttribution = footerSlice.indexOf("Data by CoinGecko API");
+  const idxTheme = footerSlice.indexOf("themeRowHtml()");
+  const idxWallet = footerSlice.indexOf('class="sidebar-wallet-btn"');
+  assert.ok(idxAttribution > 0 && idxTheme > idxAttribution && idxWallet > idxTheme, "Sidebar footer must order CoinGecko attribution above theme toggle and dock Connect Wallet at the bottom");
+
+  const derivedJs = fs.readFileSync(path.join(publicDir, "derived-charts.js"), "utf8");
+  assert.ok(!derivedJs.includes("Avg |drift|"), 'Avg |drift| must be renamed to "Avg Drift"');
+  assert.ok(derivedJs.includes("Avg Drift"), 'derived-charts.js must render "Avg Drift"');
+  assert.ok(
+    derivedJs.includes("data-basis-interactive") && derivedJs.includes("di-basis-tooltip"),
+    "30-Day Historical Basis chart must support interactive hover tooltips"
+  );
+
+  const cgStocks = fs.readFileSync(path.resolve(process.cwd(), "src", "coingeckoStocks.ts"), "utf8");
+  assert.ok(cgStocks.includes("decodeEnt") && cgStocks.includes("/&amp;/gi"), "getRwaStockQuotedPools must decode HTML entities like &amp;");
+  assert.ok(appJs.includes('.replace(/&amp;/gi, "&")'), "renderPoolsPage must decode HTML entities like &amp;");
+});
