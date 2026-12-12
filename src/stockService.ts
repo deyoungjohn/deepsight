@@ -646,13 +646,14 @@ export class StockForensicsService {
     opts?: { forceRefresh?: boolean }
   ): Promise<StockEvaluation> {
     const key = rwaIdOrSymbol.trim().toLowerCase();
+    const curatedMatch = CURATED_SOLANA_EQUITIES.find(
+      (s) => s.rwaId.toLowerCase() === key || s.symbol.toLowerCase() === key
+    );
+    const cacheKey = curatedMatch ? curatedMatch.symbol.toLowerCase() : key;
     const runner = opts?.forceRefresh
       ? this.evalCache.refresh.bind(this.evalCache)
       : this.evalCache.getOrSet.bind(this.evalCache);
-    return runner(`eval:${key}`, async () => {
-      const curatedMatch = CURATED_SOLANA_EQUITIES.find(
-        (s) => s.rwaId.toLowerCase() === key || s.symbol.toLowerCase() === key
-      );
+    return runner(`eval:${cacheKey}`, async () => {
 
       if (!this.stockClient || !this.baseClient) {
         if (curatedMatch) return buildPreviewEvaluation(curatedMatch);
