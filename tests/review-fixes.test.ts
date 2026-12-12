@@ -796,3 +796,54 @@ test("Session 62: Zero on-chain UI copy, direct Blink wallet sign, sidebar foote
   assert.ok(cgStocks.includes("decodeEnt") && cgStocks.includes("/&amp;/gi"), "getRwaStockQuotedPools must decode HTML entities like &amp;");
   assert.ok(appJs.includes('.replace(/&amp;/gi, "&")'), "renderPoolsPage must decode HTML entities like &amp;");
 });
+
+test("Session 63: Reject HFT/arb bots from Featured Wrapped Whales and rename sidebar tab to 2026 Stocks Wrapped", async () => {
+  const { isExcludedInfraWallet, isVerifiedHumanEquityWhale } = await import("../src/stockService.js");
+
+  // 2Cq2...oN9m had 559,700 equity trades (1,950/day) and $0.00 current stock worth — must be rejected
+  assert.equal(
+    isExcludedInfraWallet("2Cq2RNFFxxPXL7teNQAji1beA2vFbBDYW5BGPBFvoN9m", 20_800_000, { tradeCount: 559_700 }),
+    true,
+    "2Cq2...oN9m HFT/arb bot must be excluded"
+  );
+  assert.equal(
+    isVerifiedHumanEquityWhale({
+      walletAddress: "52XvSomeBotWallet11111111111111111111111111",
+      totalRealizedPnlUsd: 20_410_000,
+      totalTokensTraded: 200,
+      equityTrades: 45_000,
+      allTrades: 120_000,
+      currentEquityWorthUsd: 0,
+      activeEquityPositions: 0,
+      equityPnlUsd: 20_410_000,
+    }),
+    false,
+    "Flat-inventory HFT bot with 45K trades and $0 held must fail human whale verification"
+  );
+  assert.equal(
+    isVerifiedHumanEquityWhale({
+      walletAddress: "m7VmSjdSN6isudY6PVRa7GuZbG8rPBpB2X2DGHR5awz",
+      totalRealizedPnlUsd: 509_200,
+      totalTokensTraded: 45,
+      equityTrades: 340,
+      allTrades: 620,
+      currentEquityWorthUsd: 721_300,
+      activeEquityPositions: 17,
+      equityPnlUsd: 509_200,
+    }),
+    true,
+    "Verified human equity whale with $721K held across 17 stocks and 340 trades must pass"
+  );
+
+  const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
+  assert.ok(
+    stockSvc.includes("isVerifiedHumanEquityWhale") && stockSvc.includes("getTopHolders"),
+    "getFeaturedWrappedWhales must source from real token holders and verify via isVerifiedHumanEquityWhale"
+  );
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(
+    appJs.includes('{ href: "/app/wrapped", label: "2026 Stocks Wrapped", icon: "wrapped" }'),
+    'Sidebar tab must be renamed to "2026 Stocks Wrapped"'
+  );
+});
