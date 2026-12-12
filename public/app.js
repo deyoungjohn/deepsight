@@ -56,7 +56,7 @@ const MAIN_NAV = [
   { href: "/app/session-xray", label: "24/7 Session X-Ray", icon: "session" },
   { href: "/app/parity-radar", label: "Parity & DeFi Radar", icon: "parity" },
   { href: "/app/wallet-audit", label: "Wallet Equity Audit", icon: "audit" },
-  { href: "/app/wrapped", label: "2026 Wrapped", icon: "wrapped" },
+  { href: "/app/wrapped", label: "2026 Stocks Wrapped", icon: "wrapped" },
 ];
 
 const FOOTER_NAV = [
@@ -3973,14 +3973,18 @@ async function renderWrapped2026Page() {
         .map((w) => {
           const isSelected = String(appState.wrappedWallet || "") === w.walletAddress;
           const tickers = (w.topTickers || []).slice(0, 3).join(" · ") || "Solana RWAs";
+          const pnlVal = Number(w.realizedPnlUsd || 0);
+          const chipClass = pnlVal >= 0 ? "chip-positive" : "chip-danger";
+          const chipText = `${pnlVal >= 0 ? "+" : "-"}${fmtUsd(Math.abs(pnlVal))}`;
+          const heldPrefix = w.currentHoldingsUsd > 0 ? `${fmtUsd(w.currentHoldingsUsd)} held · ` : "";
           return `
             <button type="button" class="wrapped-whale-card ${isSelected ? "is-active" : ""}" data-whale-wallet="${escapeHtml(w.walletAddress)}">
               <div class="wrapped-whale-top">
                 <span class="wrapped-whale-addr">${escapeHtml(w.shortAddress)}</span>
-                <span class="kpi-chip chip-positive">+${fmtUsd(w.realizedPnlUsd)}</span>
+                <span class="kpi-chip ${chipClass}">${chipText}</span>
               </div>
               <div class="wrapped-whale-label">${escapeHtml(w.label)}</div>
-              <div class="wrapped-whale-tickers">${escapeHtml(tickers)}</div>
+              <div class="wrapped-whale-tickers">${escapeHtml(heldPrefix + tickers)}</div>
             </button>
           `;
         })

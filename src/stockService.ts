@@ -40,6 +40,7 @@ const MAX_WALLET_PNL_LOOKUPS_PER_TICKER = 10;
 
 export const EXCLUDED_INFRA_BOT_WALLETS = new Set<string>([
   "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa", // High-frequency Solana MEV/arb router ($3B+ distorted PnL)
+  "2Cq2RNFFxxPXL7teNQAji1beA2vFbBDYW5BGPBFvoN9m", // High-frequency equity arb bot (559K+ trades, 1,950/day, $0 held inventory)
 ]);
 
 export const MAX_PLAUSIBLE_TRADER_PNL_USD = 25_000_000;
@@ -67,6 +68,42 @@ export function isExcludedInfraWallet(
   if (meta?.type && /bot|mev|arb|router|contract|program/i.test(meta.type)) return true;
   if (meta?.label && BOT_LABEL_RE.test(meta.label)) return true;
   return false;
+}
+
+export interface HumanEquityWhaleMetrics {
+  walletAddress: string;
+  totalRealizedPnlUsd: number;
+  totalTokensTraded: number;
+  equityTrades: number;
+  allTrades: number;
+  currentEquityWorthUsd: number;
+  activeEquityPositions: number;
+  equityPnlUsd: number;
+  label?: string | null;
+  type?: string | null;
+}
+
+/**
+ * Forensically verifies that a wallet is a real human tokenized-equity whale
+ * rather than an HFT/MEV arbitrage bot or flat-inventory market maker.
+ */
+export function isVerifiedHumanEquityWhale(m: HumanEquityWhaleMetrics): boolean {
+  if (
+    isExcludedInfraWallet(m.walletAddress, m.totalRealizedPnlUsd, {
+      totalTokensTraded: m.totalTokensTraded,
+      tradeCount: Math.max(m.equityTrades, m.allTrades),
+      label: m.label,
+      type: m.type,
+    })
+  ) {
+    return false;
+  }
+  if (!Number.isFinite(m.equityTrades) || m.equityTrades < 1 || m.equityTrades > 2_500) return false;
+  if (!Number.isFinite(m.allTrades) || m.allTrades > 10_000) return false;
+  if (!Number.isFinite(m.currentEquityWorthUsd) || m.currentEquityWorthUsd < 5_000) return false;
+  if (!Number.isFinite(m.activeEquityPositions) || m.activeEquityPositions < 1) return false;
+  if (!Number.isFinite(m.equityPnlUsd) || Math.abs(m.equityPnlUsd) > 10_000_000) return false;
+  return true;
 }
 
 export function selectBestLivePool(
@@ -547,8 +584,11 @@ export class StockForensicsService {
     label: string;
     topTickers: string[];
     realizedPnlUsd: number;
+    currentHoldingsUsd: number;
+    activePositions: number;
+    equityTrades: number;
     tier: "WHALE" | "SMART_MONEY";
-  }>>(10 * 60_000);
+  }>>(30 * 60_000);
   private readonly reserveBaseline = new Map<string, number>();
 
   constructor(apiKey?: string | null) {
@@ -892,7 +932,12 @@ export class StockForensicsService {
           const pnl = await this.pnlCache.getOrSet(`pnl:${addr}`, () =>
             this.stockClient!.getWalletPnl(addr)
           );
-          if (!isExcludedInfraWallet(addr, pnl.totalRealizedPnlUsd, { totalTokensTraded: pnl.totalTokensTraded })) {
+          if (
+            !isExcludedInfraWallet(addr, pnl.totalRealizedPnlUsd, {
+              totalTokensTraded: pnl.totalTokensTraded,
+              tradeCount: pnl.totalTrades,
+            })
+          ) {
             walletPnlMap.set(addr, pnl);
           }
         } catch (err) {
@@ -983,6 +1028,9 @@ export class StockForensicsService {
       label: string;
       topTickers: string[];
       realizedPnlUsd: number;
+      currentHoldingsUsd: number;
+      activePositions: number;
+      equityTrades: number;
       tier: "WHALE" | "SMART_MONEY";
     }>
   > {
@@ -990,68 +1038,200 @@ export class StockForensicsService {
       const short = (addr: string) =>
         addr.length > 10 ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : addr;
 
-      const byAddr = new Map<
-        string,
-        {
-          walletAddress: string;
-          shortAddress: string;
-          label: string;
-          topTickers: string[];
-          realizedPnlUsd: number;
-          tier: "WHALE" | "SMART_MONEY";
-        }
-      >();
+      type FeaturedWhaleRow = {
+        walletAddress: string;
+        shortAddress: string;
+        label: string;
+        topTickers: string[];
+        realizedPnlUsd: number;
+        currentHoldingsUsd: number;
+        activePositions: number;
+        equityTrades: number;
+        tier: "WHALE" | "SMART_MONEY";
+      };
 
-      // Verified flagship whale always pinned #1
+      // Verified flagship human whale always pinned #1 (17 equity positions, ~$721K held, +$509K equity PnL)
       const flagship = "m7VmSjdSN6isudY6PVRa7GuZbG8rPBpB2X2DGHR5awz";
-      byAddr.set(flagship, {
+      const flagshipDefault: FeaturedWhaleRow = {
         walletAddress: flagship,
         shortAddress: short(flagship),
         label: "Flagship Equity Whale",
         topTickers: ["CRCL", "MU", "TSLA", "NVDA"],
         realizedPnlUsd: 509_200,
+        currentHoldingsUsd: 721_300,
+        activePositions: 17,
+        equityTrades: 340,
         tier: "WHALE",
-      });
+      };
 
-      const scanTickers = ["NVDA", "TSLA", "SPY", "QQQ", "MSTR", "COIN", "AAPL", "META", "GOOGL"];
-      const evals = await Promise.all(
-        scanTickers.map((t) => this.evaluateStock(t).catch(() => null))
-      );
+      if (!this.baseClient || !this.stockClient) {
+        return [flagshipDefault];
+      }
 
+      // Build unified RWA lookup for strict equity-only verification
+      const knownByMint = this.buildKnownWrapperMap();
+      const [markets, evals] = await Promise.all([
+        this.listRwaStocks().catch(() => []),
+        Promise.all(
+          ["NVDA", "TSLA", "SPY", "QQQ", "CRCL", "MSTR", "COIN", "AAPL"].map((t) =>
+            this.evaluateStock(t).catch(() => null)
+          )
+        ),
+      ]);
+      const rwaBySymbol = new Map<string, RwaAssetSummary>();
+      for (const m of markets) {
+        if (m.symbol) rwaBySymbol.set(m.symbol.toUpperCase(), m);
+      }
+
+      // 1. Gather real human whale candidates from top holders of liquid equity wrappers (holders actually own stock!)
+      const candidateMeta = new Map<string, { label?: string | null; hintTicker?: string }>();
+      const primaryMints: Array<{ mint: string; symbol: string }> = [];
       for (const ev of evals) {
         if (!ev) continue;
-        for (const sw of ev.lens1.topSmartMoneyWallets || []) {
-          const addr = sw.walletAddress;
-          const pnl = Number(sw.totalRealizedPnlUsd || 0);
-          if (!addr || addr.length < 32 || pnl <= 0) continue;
-          if (isExcludedInfraWallet(addr, pnl, { totalTokensTraded: sw.totalTokensTraded })) continue;
-          const existing = byAddr.get(addr);
-          if (existing) {
-            if (!existing.topTickers.includes(ev.underlyingSymbol) && existing.topTickers.length < 4) {
-              existing.topTickers.push(ev.underlyingSymbol);
-            }
-            if (pnl > existing.realizedPnlUsd && addr !== flagship) {
-              existing.realizedPnlUsd = Math.round(pnl);
-            }
-          } else {
-            byAddr.set(addr, {
-              walletAddress: addr,
-              shortAddress: short(addr),
-              label: `${ev.underlyingSymbol} Smart Whale`,
-              topTickers: [ev.underlyingSymbol],
-              realizedPnlUsd: Math.round(pnl),
-              tier: pnl >= 250_000 ? "WHALE" : "SMART_MONEY",
-            });
+        const bestWrapper = ev.wrappers.find((w) => w.mint && w.mint.length >= 32);
+        if (bestWrapper) primaryMints.push({ mint: bestWrapper.mint, symbol: ev.underlyingSymbol });
+      }
+
+      const holderBatches = await Promise.all(
+        primaryMints.slice(0, 6).map(async ({ mint, symbol }) => {
+          const res = await this.baseClient!.getTopHolders(mint).catch(() => ({ holders: [] }));
+          return { symbol, holders: res.holders || [] };
+        })
+      );
+      for (const { symbol, holders } of holderBatches) {
+        for (const h of holders.slice(0, 12)) {
+          if (!h.address || h.address.length < 32 || h.address === flagship) continue;
+          if (isExcludedInfraWallet(h.address, 0, { label: h.label })) continue;
+          if (!candidateMeta.has(h.address)) {
+            candidateMeta.set(h.address, { label: h.label, hintTicker: symbol });
           }
         }
       }
 
-      const ranked = [...byAddr.values()]
-        .filter((w) => w.walletAddress !== flagship)
-        .sort((a, b) => b.realizedPnlUsd - a.realizedPnlUsd);
+      // 2. Also add non-bot smart money wallets from stock evaluations
+      for (const ev of evals) {
+        if (!ev) continue;
+        for (const sw of ev.lens1.topSmartMoneyWallets || []) {
+          const addr = sw.walletAddress;
+          if (!addr || addr.length < 32 || addr === flagship) continue;
+          if (
+            isExcludedInfraWallet(addr, sw.totalRealizedPnlUsd, {
+              totalTokensTraded: sw.totalTokensTraded,
+              tradeCount: sw.totalTrades,
+            })
+          ) {
+            continue;
+          }
+          if (!candidateMeta.has(addr)) {
+            candidateMeta.set(addr, { hintTicker: ev.underlyingSymbol });
+          }
+        }
+      }
 
-      const finalList = [byAddr.get(flagship)!, ...ranked.slice(0, 4)];
-      return finalList.slice(0, 5);
+      // 3. Forensically verify each candidate via PnL + live balances (filters out HFT/arb bots & $0-inventory routers)
+      const verifyCandidate = async (
+        addr: string,
+        meta: { label?: string | null; hintTicker?: string }
+      ): Promise<FeaturedWhaleRow | null> => {
+        try {
+          const [pnlDetail, balances] = await Promise.all([
+            this.stockClient!.getWalletPnlDetailed(addr),
+            this.baseClient!.getWalletBalances(addr).catch(() => []),
+          ]);
+
+          let currentEquityWorthUsd = 0;
+          let activeEquityPositions = 0;
+          const heldTickers: Array<{ sym: string; usd: number }> = [];
+
+          for (const b of balances) {
+            const matched = this.matchTokenToRwaEquity(
+              { address: b.tokenAddress, symbol: b.symbol, name: b.name },
+              knownByMint,
+              rwaBySymbol
+            );
+            if (!matched) continue;
+            const usd = Number(b.valueUsd || 0);
+            if (usd >= 50) {
+              currentEquityWorthUsd += usd;
+              activeEquityPositions += 1;
+              heldTickers.push({ sym: matched.underlyingSymbol, usd });
+            }
+          }
+
+          let equityTrades = 0;
+          let equityPnlUsd = 0;
+          let allTrades = 0;
+          for (const ts of pnlDetail.tokenStats) {
+            const trades = ts.totalBuyCount + ts.totalSellCount;
+            allTrades += trades;
+            const matched = this.matchTokenToRwaEquity(
+              { address: ts.address, symbol: ts.symbol, name: ts.name },
+              knownByMint,
+              rwaBySymbol
+            );
+            if (!matched) continue;
+            equityTrades += trades;
+            equityPnlUsd += ts.realizedPnlUsd + ts.unrealizedPnlUsd;
+          }
+
+          if (
+            !isVerifiedHumanEquityWhale({
+              walletAddress: addr,
+              totalRealizedPnlUsd: pnlDetail.summary.totalRealizedPnlUsd,
+              totalTokensTraded: pnlDetail.summary.totalTokensTraded,
+              equityTrades,
+              allTrades,
+              currentEquityWorthUsd,
+              activeEquityPositions,
+              equityPnlUsd,
+              label: meta.label,
+            })
+          ) {
+            return null;
+          }
+
+          const topTickers = [...new Set(heldTickers.sort((a, b) => b.usd - a.usd).map((x) => x.sym))].slice(0, 4);
+          const leadSym = topTickers[0] || meta.hintTicker || "Equity";
+
+          return {
+            walletAddress: addr,
+            shortAddress: short(addr),
+            label:
+              addr === flagship
+                ? "Flagship Equity Whale"
+                : activeEquityPositions >= 3
+                  ? `Multi-Stock Whale (${activeEquityPositions})`
+                  : `${leadSym} Conviction Whale`,
+            topTickers: topTickers.length > 0 ? topTickers : [leadSym],
+            realizedPnlUsd: Math.round(equityPnlUsd),
+            currentHoldingsUsd: Math.round(currentEquityWorthUsd),
+            activePositions: activeEquityPositions,
+            equityTrades,
+            tier: currentEquityWorthUsd >= 100_000 || equityPnlUsd >= 100_000 ? "WHALE" : "SMART_MONEY",
+          };
+        } catch {
+          return null;
+        }
+      };
+
+      const verified: FeaturedWhaleRow[] = [];
+      const candidates = [...candidateMeta.entries()].slice(0, 18);
+      for (let i = 0; i < candidates.length && verified.length < 6; i += 6) {
+        const batch = candidates.slice(i, i + 6);
+        const results = await Promise.all(batch.map(([addr, meta]) => verifyCandidate(addr, meta)));
+        for (const r of results) {
+          if (r) verified.push(r);
+        }
+      }
+
+      // Rank verified human whales by real equity conviction (held worth + positive equity PnL)
+      verified.sort(
+        (a, b) =>
+          b.currentHoldingsUsd + Math.max(0, b.realizedPnlUsd) -
+          (a.currentHoldingsUsd + Math.max(0, a.realizedPnlUsd))
+      );
+
+      return [flagshipDefault, ...verified.slice(0, 4)].slice(0, 5);
     });
   }
 

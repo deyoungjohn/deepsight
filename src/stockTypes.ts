@@ -56,6 +56,7 @@ export interface WalletPnlSummary {
   totalRealizedPnlUsd: number;
   totalUnrealizedPnlUsd: number;
   totalTokensTraded: number;
+  totalTrades?: number;
   tier: "SMART_MONEY" | "PROFITABLE" | "NEUTRAL" | "UNPROFITABLE";
 }
 

@@ -375,6 +375,12 @@ export class CoinGeckoStocksClient {
     const realized = toNum(attrs?.total_realized_pnl_usd);
     const unrealized = toNum(attrs?.total_unrealized_pnl_usd);
     const totalTokens = toNum(attrs?.total_tokens);
+    const rawStats: any[] = Array.isArray(attrs?.token_stats) ? attrs.token_stats : [];
+    const summedTrades = rawStats.reduce(
+      (acc, t) => acc + toNum(t?.total_buy_count) + toNum(t?.total_sell_count),
+      0
+    );
+    const totalTrades = summedTrades > 0 ? summedTrades : toNum(attrs?.total_trades) || toNum(attrs?.total_transactions);
 
     let tier: WalletPnlSummary["tier"] = "NEUTRAL";
     if (realized >= 25_000) tier = "SMART_MONEY";
@@ -387,6 +393,7 @@ export class CoinGeckoStocksClient {
       totalRealizedPnlUsd: realized,
       totalUnrealizedPnlUsd: unrealized,
       totalTokensTraded: totalTokens,
+      totalTrades,
       tier,
     };
   }
@@ -511,6 +518,9 @@ export class CoinGeckoStocksClient {
         totalSellUsd: toNum(t?.total_sell_usd),
       }));
 
+    const summedTrades = tokenStats.reduce((acc, t) => acc + t.totalBuyCount + t.totalSellCount, 0);
+    const totalTrades = summedTrades > 0 ? summedTrades : toNum(attrs?.total_trades) || toNum(attrs?.total_transactions);
+
     return {
       summary: {
         walletAddress,
@@ -518,6 +528,7 @@ export class CoinGeckoStocksClient {
         totalRealizedPnlUsd: realized,
         totalUnrealizedPnlUsd: unrealized,
         totalTokensTraded: totalTokens,
+        totalTrades,
         tier,
       },
       tokenStats,
