@@ -161,6 +161,9 @@ export function getDetectedSolanaWallets() {
           name: w.name,
           icon: typeof w.icon === "string" ? w.icon : "",
           address,
+          wallet: w,
+          account: acct,
+          standard: true,
           disconnect: async () => {
             try {
               await w.features["standard:disconnect"]?.disconnect?.();
@@ -204,6 +207,8 @@ export function getDetectedSolanaWallets() {
           name: leg.name,
           icon: "",
           address,
+          provider: leg.provider,
+          standard: false,
           disconnect: async () => {
             try {
               await leg.provider.disconnect?.();
@@ -220,6 +225,81 @@ export function getDetectedSolanaWallets() {
   }
 
   return Array.from(byKey.values());
+}
+
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function encodeBase58(bytes) {
+  if (!bytes || !bytes.length) return "";
+  if (typeof bytes === "string") return bytes;
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let digits = [0];
+  for (let i = 0; i < arr.length; i++) {
+    let carry = arr[i];
+    for (let j = 0; j < digits.length; j++) {
+      carry += digits[j] << 8;
+      digits[j] = carry % 58;
+      carry = (carry / 58) | 0;
+    }
+    while (carry > 0) {
+      digits.push(carry % 58);
+      carry = (carry / 58) | 0;
+    }
+  }
+  let out = "";
+  for (let i = 0; i < arr.length && arr[i] === 0; i++) out += "1";
+  for (let i = digits.length - 1; i >= 0; i--) out += BASE58_ALPHABET[digits[i]];
+  return out;
+}
+
+function base64ToUint8Array(b64) {
+  const bin = atob(String(b64 || "").trim());
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function signAndSendSolanaTransaction(base64Tx) {
+  if (!connectedSession) {
+    throw new Error("Connect a Solana wallet first to sign this transaction.");
+  }
+  const txBytes = base64ToUint8Array(base64Tx);
+
+  // 1. Wallet Standard: solana:signAndSendTransaction
+  if (connectedSession.wallet && connectedSession.account) {
+    const sendFeat = connectedSession.wallet.features?.["solana:signAndSendTransaction"];
+    if (sendFeat && typeof sendFeat.signAndSendTransaction === "function") {
+      const res = await sendFeat.signAndSendTransaction({
+        transaction: txBytes,
+        account: connectedSession.account,
+        chain: "solana:mainnet",
+      });
+      const first = Array.isArray(res) ? res[0] : res;
+      const sig = first?.signature ? encodeBase58(first.signature) : "";
+      return { signature: sig || null, signedOnly: false };
+    }
+    const signFeat = connectedSession.wallet.features?.["solana:signTransaction"];
+    if (signFeat && typeof signFeat.signTransaction === "function") {
+      await signFeat.signTransaction({
+        transaction: txBytes,
+        account: connectedSession.account,
+        chain: "solana:mainnet",
+      });
+      return { signature: null, signedOnly: true };
+    }
+  }
+
+  // 2. Legacy injected provider fallback
+  const prov = connectedSession.provider;
+  if (prov && typeof prov.request === "function") {
+    const res = await prov.request({
+      method: "signAndSendTransaction",
+      params: { message: base64Tx },
+    });
+    return { signature: res?.signature || null, signedOnly: false };
+  }
+
+  throw new Error(`${connectedSession.name || "Connected wallet"} does not expose a Solana transaction signing interface.`);
 }
 
 export function getConnectedSolanaWallet() {
