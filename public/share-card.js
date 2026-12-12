@@ -37,10 +37,7 @@ function triggerDownload(canvas, filename) {
 function drawBrandFooter(ctx, W, H) {
   const barH = 74;
   const y = H - barH;
-  const grad = ctx.createLinearGradient(0, y, W, y);
-  grad.addColorStop(0, "#f59233");
-  grad.addColorStop(1, "#e06d1b");
-  ctx.fillStyle = grad;
+  ctx.fillStyle = "#f59233";
   ctx.fillRect(0, y, W, barH);
 
   // Left wordmark
@@ -594,11 +591,7 @@ export function downloadWalletAuditShareCardPng(audit) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  const glow = ctx.createRadialGradient(W - 140, 80, 10, W - 140, 80, 440);
-  glow.addColorStop(0, "rgba(245, 146, 51, 0.18)");
-  glow.addColorStop(1, "rgba(245, 146, 51, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
+  // Clean dark background (zero orange radial gradient/glow)
 
   const walletAddr = String(audit.walletAddress || "");
   const displayWallet =
@@ -615,30 +608,47 @@ export function downloadWalletAuditShareCardPng(audit) {
   ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
   ctx.fillText(displayWallet, 48, 88);
 
-  // Risk Grade Pill (top right)
-  const grade = audit.riskScorecard?.grade || "—";
+  // Risk Grade Pill (top right) — dynamically sized so Grade and score never overlap
+  const grade = audit.riskScorecard?.grade || "N/A";
   const score = audit.riskScorecard?.score ?? null;
-  const gradeColor =
-    grade === "A" || grade === "B" ? "#22c55e" : grade === "C" ? "#f59233" : "#ef4444";
+  const isUngraded = grade === "N/A" || score === null;
+  const gradeColor = isUngraded
+    ? "#9aa1ad"
+    : grade === "A" || grade === "B"
+      ? "#22c55e"
+      : grade === "C"
+        ? "#f59233"
+        : "#ef4444";
+  const gradeLabel = isUngraded ? "Unscored" : `Grade ${grade}`;
+  const scoreLabel = isUngraded ? "No equity" : `${score}/100`;
 
-  roundRect(ctx, W - 268, 38, 220, 74, 18);
+  ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  const gradeW = ctx.measureText(gradeLabel).width;
+  ctx.font = '600 17px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  const scoreW = ctx.measureText(scoreLabel).width;
+  const pillH = 74;
+  const pillY = 38;
+  const pillW = Math.max(256, Math.ceil(gradeW + scoreW + 68));
+  const pillX = W - 48 - pillW;
+
+  roundRect(ctx, pillX, pillY, pillW, pillH, 18);
   ctx.fillStyle = "rgba(255,255,255,0.04)";
   ctx.fill();
   ctx.strokeStyle = gradeColor;
   ctx.lineWidth = 2;
   ctx.stroke();
 
+  ctx.textBaseline = "middle";
   ctx.fillStyle = gradeColor;
-  ctx.font = '800 38px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
   ctx.textAlign = "left";
-  ctx.fillText(`Grade ${grade}`, W - 248, 52);
+  ctx.fillText(gradeLabel, pillX + 22, pillY + pillH / 2);
 
-  if (score !== null) {
-    ctx.fillStyle = "#9aa1ad";
-    ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
-    ctx.textAlign = "right";
-    ctx.fillText(`${score}/100`, W - 64, 68);
-  }
+  ctx.fillStyle = "#9aa1ad";
+  ctx.font = '600 17px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+  ctx.textAlign = "right";
+  ctx.fillText(scoreLabel, pillX + pillW - 22, pillY + pillH / 2 + 1);
+  ctx.textBaseline = "top";
   ctx.textAlign = "left";
 
   // 4 KPI Cards

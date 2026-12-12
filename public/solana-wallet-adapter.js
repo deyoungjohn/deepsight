@@ -215,10 +215,6 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
   document.getElementById("solana-wallet-modal-backdrop")?.remove();
 
   const detected = getDetectedSolanaWallets();
-  const detectedKeys = new Set(detected.map((w) => w.id));
-  const installable = POPULAR_SOLANA_WALLETS.filter(
-    (p) => !detectedKeys.has(p.id) && !detectedKeys.has(p.name.toLowerCase())
-  );
 
   const dialog = document.createElement("dialog");
   dialog.id = "solana-wallet-modal-backdrop";
@@ -244,20 +240,7 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
           </button>`
           )
           .join("")
-      : `<div class="sw-empty-note">No Solana browser wallets detected yet. Install one below or paste any Solana address directly into the audit bar.</div>`;
-
-  const installHtml = installable
-    .map(
-      (p) => `
-      <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="sw-wallet-row is-install">
-        <span class="sw-wallet-left">
-          <span class="sw-wallet-monogram">${escapeHtml(p.badge)}</span>
-          <span class="sw-wallet-name">${escapeHtml(p.name)}</span>
-        </span>
-        <span class="sw-wallet-badge">Install ↗</span>
-      </a>`
-    )
-    .join("");
+      : `<div class="sw-empty-note">No Solana browser wallets detected. Paste any Solana address or .sol domain directly into the audit bar.</div>`;
 
   const connectedBanner = connectedSession
     ? `
@@ -280,12 +263,6 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
       <div id="sw-modal-error" class="sw-modal-error hidden"></div>
       <div class="sw-section-label">Installed Wallets (${detected.length})</div>
       <div class="sw-wallet-list">${detectedHtml}</div>
-      ${
-        installable.length > 0
-          ? `<div class="sw-section-label" style="margin-top:14px;">More Solana Wallets</div>
-             <div class="sw-wallet-list">${installHtml}</div>`
-          : ""
-      }
     </div>
   `;
 

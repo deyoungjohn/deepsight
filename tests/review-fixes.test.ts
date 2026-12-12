@@ -693,3 +693,36 @@ test("Session 59: Decouple cross-issuer depegSeverity from off-hours drift, tigh
   assert.ok(stockServiceTs.includes("forceRefresh: true"), "warmTopTickersCache must refresh entries in place before expiry");
   assert.ok(!stockServiceTs.includes("Wrapper spread/drift"), "Wallet audit warning text must report cross-issuer spread, not spread/drift");
 });
+
+
+test("Session 60: Zero orange gradients in PNGs, non-overlapping Audit Grade pill, no More Solana Wallets, pure orange audit buttons, N/A zero-position risk grade, and clean Heatmap KPI cards", () => {
+  const shareCardJs = fs.readFileSync(path.join(process.cwd(), "public/share-card.js"), "utf8");
+  const wrappedPosterJs = fs.readFileSync(path.join(process.cwd(), "public/wrapped-poster.js"), "utf8");
+  const walletAdapterJs = fs.readFileSync(path.join(process.cwd(), "public/solana-wallet-adapter.js"), "utf8");
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(process.cwd(), "public/styles.css"), "utf8");
+  const stockSvcTs = fs.readFileSync(path.join(process.cwd(), "src/stockService.ts"), "utf8");
+
+  // 1. Zero orange radial/linear gradients in PNGs & dynamically measured Grade pill
+  assert.ok(!shareCardJs.includes("createRadialGradient"), "share-card.js must have zero orange radial glows");
+  assert.ok(!shareCardJs.includes("#e06d1b"), "share-card.js brand footer must use flat orange, not gradient");
+  assert.ok(!wrappedPosterJs.includes("createRadialGradient"), "wrapped-poster.js must have zero radial glow gradients");
+  assert.ok(shareCardJs.includes("ctx.measureText(gradeLabel).width") && shareCardJs.includes("ctx.measureText(scoreLabel).width"), "Wallet Audit PNG must dynamically measure Grade + score pill width to prevent overlap");
+
+  // 2. Removed "More Solana Wallets" install section
+  assert.ok(!walletAdapterJs.includes("More Solana Wallets"), "Wallet modal must not render More Solana Wallets section");
+  assert.ok(!walletAdapterJs.includes("Install ↗"), "Wallet modal must not render Install arrow links");
+
+  // 3. Pure orange Share Audit PNG & 2026 Wrapped Video buttons
+  assert.ok(stylesCss.includes(".audit-callout-actions .pill-btn {") && stylesCss.includes("background: var(--accent);"), "Audit callout action buttons must be pure orange (--accent)");
+
+  // 4. Zero-position wallets return N/A ungraded scorecard (never Grade A 100/100)
+  assert.ok(stockSvcTs.includes('grade: "N/A"') && stockSvcTs.includes("score: null"), "computePortfolioRiskScorecard must return N/A / null when holdings are empty");
+  assert.ok(appJs.includes("No Positions") && appJs.includes("Not Graded"), "Wallet Audit UI must display N/A / Not Graded for wallets with 0 equity positions");
+
+  // 5. Heatmap KPI cards 1-3 have zero decorative tags while card 4 keeps 24h Breadth tag
+  assert.ok(!appJs.includes('<span class="kpi-label">Indexed RWAs</span><span class="kpi-chip'), "Indexed RWAs KPI must not show CoinGecko tag");
+  assert.ok(!appJs.includes('<span class="kpi-label">Tokenized Market Cap</span><span class="kpi-chip'), "Tokenized Market Cap KPI must not show Onchain tag");
+  assert.ok(!appJs.includes('<span class="kpi-label">24h Tokenized Volume</span><span class="kpi-chip'), "24h Tokenized Volume KPI must not show 24/7 tag");
+  assert.ok(appJs.includes('<span class="kpi-label">24h Breadth</span><span class="kpi-chip'), "24h Breadth KPI must retain live advancing/declining tag");
+});

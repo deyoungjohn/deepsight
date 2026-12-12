@@ -47,7 +47,7 @@ describe("Wallet Audit v2 Progressive 3-Stage Endpoints", () => {
       const risk = (await r2.json()) as WalletAuditRiskStage;
       assert.equal(risk.stage, "risk");
       assert.ok(["A", "B", "C", "D", "F"].includes(risk.riskScorecard.grade));
-      assert.ok(risk.riskScorecard.score >= 0 && risk.riskScorecard.score <= 100);
+      assert.ok(risk.riskScorecard.score !== null && risk.riskScorecard.score >= 0 && risk.riskScorecard.score <= 100);
       assert.equal(risk.riskScorecard.pillars.length, 4);
       assert.ok(risk.riskScorecard.hhi > 0);
       assert.ok(risk.enrichedHoldings.some((h) => typeof h.estimatedExitImpactBps === "number"));

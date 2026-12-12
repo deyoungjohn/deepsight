@@ -1373,17 +1373,17 @@ async function renderBasisHeatmapPage() {
 
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Indexed RWAs</span><span class="kpi-chip chip-amber">CoinGecko</span></div>
+        <div class="kpi-top"><span class="kpi-label">Indexed RWAs</span></div>
         <div class="kpi-value">${allEquities.length}</div>
         <div class="kpi-sub">All tokenized stocks, ETFs &amp; commodities</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Tokenized Market Cap</span><span class="kpi-chip chip-positive">Onchain</span></div>
+        <div class="kpi-top"><span class="kpi-label">Tokenized Market Cap</span></div>
         <div class="kpi-value">${totalMcap > 0 ? fmtUsd(totalMcap) : "Live"}</div>
         <div class="kpi-sub">Aggregated across issuers</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">24h Tokenized Volume</span><span class="kpi-chip chip-shadow">24/7</span></div>
+        <div class="kpi-top"><span class="kpi-label">24h Tokenized Volume</span></div>
         <div class="kpi-value">${totalVol > 0 ? fmtUsd(totalVol) : "Live"}</div>
         <div class="kpi-sub">CEX + Solana DEX turnover</div>
       </div>
@@ -2952,8 +2952,10 @@ async function renderWalletAuditPage() {
     }
 
     const sc = risk.riskScorecard;
-    const gradeCls =
-      sc.grade === "A" || sc.grade === "B"
+    const isUngraded = !sc || sc.grade === "N/A" || sc.score === null;
+    const gradeCls = isUngraded
+      ? "audit-grade-neutral"
+      : sc.grade === "A" || sc.grade === "B"
         ? "audit-grade-good"
         : sc.grade === "C"
           ? "audit-grade-watch"
@@ -3004,7 +3006,11 @@ async function renderWalletAuditPage() {
               `;
             })
             .join("")}</div>`
-        : `<p class="muted" style="font-size:0.84rem;line-height:1.5;">All held wrappers are already near optimal Solana parity with no duplicate-issuer fragmentation detected.</p>`;
+        : `<p class="muted" style="font-size:0.84rem;line-height:1.5;">${
+            isUngraded
+              ? "No held equity wrappers to evaluate for cross-issuer rotation."
+              : "All held wrappers are already near optimal Solana parity with no duplicate-issuer fragmentation detected."
+          }</p>`;
 
     return `
       <div class="audit-v2-grid">
@@ -3012,12 +3018,19 @@ async function renderWalletAuditPage() {
           <div class="audit-grade-header">
             <div class="audit-grade-badge ${gradeCls}">${escapeHtml(sc.grade)}</div>
             <div>
-              <h2 class="section-title" style="margin-bottom:2px;">Portfolio Risk Scorecard (${Number(sc.score) || 0}/100)</h2>
-              <p class="muted" style="font-size:0.8rem;margin:0;">HHI ${Number(sc.hhi || 0).toLocaleString()} · Weighted across issuer custody, exit depth, drift &amp; LP health.</p>
+              <h2 class="section-title" style="margin-bottom:2px;">Portfolio Risk Scorecard (${isUngraded ? "Not Graded" : `${Number(sc.score) || 0}/100`})</h2>
+              <p class="muted" style="font-size:0.8rem;margin:0;">${
+                isUngraded
+                  ? "Requires at least one held Solana tokenized equity position."
+                  : `HHI ${Number(sc.hhi || 0).toLocaleString()} · Weighted across issuer custody, exit depth, drift &amp; LP health.`
+              }</p>
             </div>
           </div>
-          <div class="audit-pillars-list">${pillarsHtml}</div>
-          ${flagsHtml}
+          ${
+            isUngraded
+              ? `<p class="muted" style="font-size:0.84rem;line-height:1.5;margin-top:8px;">No Solana tokenized equity positions detected in this wallet, so no issuer custody, exit liquidity, or parity risk grade can be assigned.</p>`
+              : `<div class="audit-pillars-list">${pillarsHtml}</div>${flagsHtml}`
+          }
         </section>
 
         <section class="section-card">
@@ -3189,9 +3202,17 @@ async function renderWalletAuditPage() {
       const eqPnlColor = eqPnl >= 0 ? "var(--positive)" : "var(--danger)";
       const grade = risk?.riskScorecard?.grade || null;
       const score = risk?.riskScorecard?.score ?? null;
+      const isUngraded = grade === "N/A" || (grade !== null && score === null);
       const warnCount = risk ? risk.activeWarningCount : null;
-      const gradeChipCls =
-        grade === "A" || grade === "B" ? "chip-positive" : grade === "C" ? "chip-amber" : grade ? "chip-danger" : "chip-shadow";
+      const gradeChipCls = isUngraded
+        ? "chip-shadow"
+        : grade === "A" || grade === "B"
+          ? "chip-positive"
+          : grade === "C"
+            ? "chip-amber"
+            : grade
+              ? "chip-danger"
+              : "chip-shadow";
 
       slot.innerHTML = `
         ${renderStageStripHtml(state.stageStatus.s1, state.stageStatus.s2, state.stageStatus.s3)}
@@ -3221,9 +3242,9 @@ async function renderWalletAuditPage() {
             <div class="kpi-sub">${escapeHtml(issuerConc[0]?.issuer || "None")}${risk?.riskScorecard ? ` · HHI ${Number(risk.riskScorecard.hhi).toLocaleString()}` : ""}</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Portfolio Risk Grade</span><span class="kpi-chip ${gradeChipCls}">${grade ? `${score}/100` : "Loading"}</span></div>
-            <div class="kpi-value">${grade ? `Grade ${escapeHtml(grade)}` : "…"}</div>
-            <div class="kpi-sub">${warnCount !== null ? `${warnCount} active warning(s)` : "Checking liquidity & parity…"}</div>
+            <div class="kpi-top"><span class="kpi-label">Portfolio Risk Grade</span><span class="kpi-chip ${gradeChipCls}">${isUngraded ? "No Positions" : grade ? `${score}/100` : "Loading"}</span></div>
+            <div class="kpi-value">${isUngraded ? "N/A" : grade ? `Grade ${escapeHtml(grade)}` : "…"}</div>
+            <div class="kpi-sub">${isUngraded ? "No equity positions to grade" : warnCount !== null ? `${warnCount} active warning(s)` : "Checking liquidity & parity…"}</div>
           </div>
         </div>
 
