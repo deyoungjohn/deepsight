@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { buildBasisHistory30d, computeChainFragmentation, computeCrossIssuerParity, computeExitSlippageTiers, computeWrapperVelocities, findLastRegularClosePrice, scoreStockLens3 } from "../src/stockScoring.js";
-import { formatTickerSymbol, isExcludedInfraWallet } from "../src/stockService.js";
+import { EVAL_CACHE_TTL_MS, formatTickerSymbol, isExcludedInfraWallet } from "../src/stockService.js";
+import { CACHE_WARMER_INTERVAL_MS } from "../src/server.js";
 
 test("findLastRegularClosePrice skips same-day ET ticks during active US_RTH to prevent 0 bps self-comparison", () => {
   // Wednesday Dec 9, 2026 15:30 ET (20:30 UTC) — prior day regular close
@@ -552,4 +553,121 @@ test("Session 58: 1920x1080 media Heatmap PNG with icon proxy, 3-tier 30d basis 
   assert.ok(stylesCss.includes("grid-template-columns: repeat(3, minmax(0, 1fr))"), ".di-grid must be a 3-column equal row");
   assert.ok(stylesCss.includes("height: 368px;") && stylesCss.includes("overflow: hidden;"), ".di-card must hardcode equal height across all screen sizes with zero inline scrollbars");
   assert.ok(appJs.includes("const DEX_PAGE_SIZE = 5;"), "DEX Liquidity Breakdown must paginate at 5 rows/page to match graph height");
+});
+
+
+test("Session 59: Decouple cross-issuer depegSeverity from off-hours drift, tighten tradable wrapper filter, sync /embed-widget radio pills, and keep evalCache warm", () => {
+  const weekendIso = "2026-12-12T18:00:00Z";
+  const mkPool = (poolAddress: string, dexId: string, baseSymbol: string, reserveUsd: number, volume24hUsd: number, priceUsd: number) => ({
+    poolAddress,
+    dexId,
+    name: `${baseSymbol} / USDC`,
+    baseSymbol,
+    quoteSymbol: "USDC",
+    reserveUsd,
+    volume24hUsd,
+    priceUsd,
+    supportsLiquidityEvents: false,
+    poolCreatedAt: "2026-01-01T00:00:00Z",
+  });
+  const mkWrapper = (
+    underlyingSymbol: string,
+    mint: string,
+    tokenSymbol: string,
+    issuer: string,
+    priceUsd: number,
+    volume24hUsd: number,
+    reserveUsd: number
+  ) => ({
+    rwaId: underlyingSymbol.toLowerCase(),
+    underlyingSymbol,
+    underlyingName: underlyingSymbol,
+    mint,
+    tokenSymbol,
+    tokenName: `${tokenSymbol} Token`,
+    coinId: tokenSymbol.toLowerCase(),
+    issuer,
+    priceUsd,
+    volume24hUsd,
+    marketCapUsd: 10_000_000,
+    topPools: [mkPool(`Pool_${tokenSymbol}`, "raydium", tokenSymbol, reserveUsd, volume24hUsd, priceUsd)],
+  });
+
+  // 1a. Single-wrapper ticker with 0 bps spread and +201 bps weekend drift MUST be NORMAL (never SEVERE/ELEVATED)
+  const singleParity = computeCrossIssuerParity(
+    "COIN",
+    [mkWrapper("COIN", "CoinSingleWrapper11111111111111111111111111", "COINX", "xStocks (Backed)", 204.02, 250_000, 800_000)],
+    200.0,
+    "WEEKEND"
+  );
+  assert.equal(singleParity.maxSpreadBps, 0);
+  assert.ok((singleParity.offHoursDriftBps ?? 0) >= 200);
+  const singleLens3 = scoreStockLens3(singleParity, [], 0, null, [], weekendIso);
+  assert.equal(
+    singleLens3.depegSeverity,
+    "NORMAL",
+    "Single-wrapper 0 bps spread with +200 bps weekend drift must stay NORMAL"
+  );
+
+  // 1b. Multi-wrapper ticker with 22 bps spread and +250 bps weekend drift MUST be NORMAL; >=50 ELEVATED; >=150 SEVERE
+  const spcxParity = computeCrossIssuerParity(
+    "SPCX",
+    [
+      mkWrapper("SPCX", "SpcxA11111111111111111111111111111111111111", "SPCXX", "xStocks", 102.5, 500_000, 500_000),
+      mkWrapper("SPCX", "SpcxB11111111111111111111111111111111111111", "SPCXON", "Ondo", 102.725, 120_000, 200_000),
+    ],
+    100.0,
+    "WEEKEND"
+  );
+  assert.equal(spcxParity.maxSpreadBps, 22);
+  assert.equal(scoreStockLens3(spcxParity, [], 0, null, [], weekendIso).depegSeverity, "NORMAL");
+
+  const elevatedLens3 = scoreStockLens3(
+    { ...spcxParity, maxSpreadBps: 65 },
+    [],
+    0,
+    null,
+    [],
+    weekendIso
+  );
+  assert.equal(elevatedLens3.depegSeverity, "ELEVATED");
+
+  const severeLens3 = scoreStockLens3(
+    { ...spcxParity, maxSpreadBps: 180 },
+    [],
+    0,
+    null,
+    [],
+    weekendIso
+  );
+  assert.equal(severeLens3.depegSeverity, "SEVERE");
+
+  // 2. Dead $1-volume wrapper (NVDAON) with lower price must be excluded from Cheapest & spread
+  const nvdaParity = computeCrossIssuerParity(
+    "NVDA",
+    [
+      mkWrapper("NVDA", "NvdaLive11111111111111111111111111111111111", "NVDA", "Backpack", 127.42, 849_000, 2_500_000),
+      mkWrapper("NVDA", "NvdaDead11111111111111111111111111111111111", "NVDAON", "Ondo", 125.0, 1, 25_000),
+    ],
+    127.4,
+    "US_RTH"
+  );
+  assert.equal(nvdaParity.cheapestWrapper?.symbol, "NVDA", "Dead $1-volume wrapper must not win Cheapest");
+  assert.equal(nvdaParity.maxSpreadBps, 0, "Dead $1-volume wrapper must not inflate cross-issuer spread");
+
+  // 3. /embed-widget radio pill sync uses setGlassTabsValue on GlassTabs buttons (not nonexistent input[type="radio"])
+  const liquidGlassJs = fs.readFileSync(path.join(process.cwd(), "public/liquid-glass.js"), "utf8");
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+  assert.ok(liquidGlassJs.includes("export function setGlassTabsValue("), "liquid-glass.js must export setGlassTabsValue");
+  assert.ok(appJs.includes('setGlassTabsValue(rootEl, "embed-demo-ticker-tabs"'), "syncWidget must sync embed-demo-ticker-tabs via setGlassTabsValue");
+  assert.ok(!appJs.includes('input[type="radio"]'), "Dead input[type=radio] query in /embed-widget must be removed");
+
+  // 4. evalCache TTL exceeds warmer interval and warmer uses parallel batches
+  const stockServiceTs = fs.readFileSync(path.join(process.cwd(), "src/stockService.ts"), "utf8");
+  assert.ok(
+    EVAL_CACHE_TTL_MS > CACHE_WARMER_INTERVAL_MS * 2,
+    "EVAL_CACHE_TTL_MS must exceed 2x CACHE_WARMER_INTERVAL_MS so heatmap stays perpetually warm"
+  );
+  assert.ok(stockServiceTs.includes("forceRefresh: true"), "warmTopTickersCache must refresh entries in place before expiry");
+  assert.ok(!stockServiceTs.includes("Wrapper spread/drift"), "Wallet audit warning text must report cross-issuer spread, not spread/drift");
 });

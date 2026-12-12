@@ -528,11 +528,13 @@ export function formatTickerSymbol(
   return opts?.isBase ? (underlying || "RWA") : "USD";
 }
 
+export const EVAL_CACHE_TTL_MS = 12 * 60_000;
+
 export class StockForensicsService {
   private readonly baseClient: CoinGeckoClient | null;
   private readonly stockClient: CoinGeckoStocksClient | null;
-  private readonly rwaListCache = new TtlCache<RwaAssetSummary[]>(10 * 60_000);
-  private readonly evalCache = new TtlCache<StockEvaluation>(5 * 60_000);
+  private readonly rwaListCache = new TtlCache<RwaAssetSummary[]>(12 * 60_000);
+  private readonly evalCache = new TtlCache<StockEvaluation>(EVAL_CACHE_TTL_MS);
   private readonly newsCache = new TtlCache<StockNewsItem[]>(5 * 60_000, 128);
   private readonly pnlCache = new TtlCache<WalletPnlSummary>(15 * 60_000);
   private readonly pnlDetailedCache = new TtlCache<{ summary: WalletPnlSummary; tokenStats: WalletPnlTokenStat[] }>(15 * 60_000);
@@ -614,21 +616,40 @@ export class StockForensicsService {
 
   /**
    * Background cache pre-warmer for top flagship tickers so first-load latency stays sub-second.
+   * Warms in parallel batches and refreshes warm entries in place before EVAL_CACHE_TTL_MS expires.
    */
   async warmTopTickersCache(
-    tickers = ["NVDA", "TSLA", "SPY", "QQQ", "AAPL", "MSFT", "META", "GOOGL", "MSTR", "COIN", "SPCX"]
+    tickers = [
+      ...new Set([
+        ...CURATED_SOLANA_EQUITIES.map((s) => s.symbol),
+        "SPCX",
+      ]),
+    ],
+    batchSize = 5
   ): Promise<void> {
     if (!this.isLiveConfigured) return;
-    await this.listRwaStocks().catch(() => []);
-    await this.getRwaStockQuotedPools().catch(() => []);
-    for (const ticker of tickers) {
-      await this.evaluateStock(ticker).catch(() => null);
+    await Promise.allSettled([
+      this.listRwaStocks(),
+      this.getRwaStockQuotedPools(),
+    ]);
+    const step = Math.max(1, batchSize);
+    for (let i = 0; i < tickers.length; i += step) {
+      const batch = tickers.slice(i, i + step);
+      await Promise.allSettled(
+        batch.map((ticker) => this.evaluateStock(ticker, { forceRefresh: true }))
+      );
     }
   }
 
-  async evaluateStock(rwaIdOrSymbol: string): Promise<StockEvaluation> {
+  async evaluateStock(
+    rwaIdOrSymbol: string,
+    opts?: { forceRefresh?: boolean }
+  ): Promise<StockEvaluation> {
     const key = rwaIdOrSymbol.trim().toLowerCase();
-    return this.evalCache.getOrSet(`eval:${key}`, async () => {
+    const runner = opts?.forceRefresh
+      ? this.evalCache.refresh.bind(this.evalCache)
+      : this.evalCache.getOrSet.bind(this.evalCache);
+    return runner(`eval:${key}`, async () => {
       const curatedMatch = CURATED_SOLANA_EQUITIES.find(
         (s) => s.rwaId.toLowerCase() === key || s.symbol.toLowerCase() === key
       );
@@ -981,7 +1002,7 @@ export class StockForensicsService {
           offHoursDriftBps: tsla.lens3.parity.offHoursDriftBps,
           totalPoolReserveUsd: tsla.lens3.totalSolanaReserveUsd || 8_120_000,
           depegSeverity: tsla.lens3.depegSeverity,
-          warning: tsla.lens3.depegSeverity === "SEVERE" ? `Wrapper spread/drift at ${Math.max(tsla.lens3.parity.maxSpreadBps, Math.abs(tsla.lens3.parity.offHoursDriftBps ?? 0))} bps.` : null,
+          warning: tsla.lens3.depegSeverity === "SEVERE" ? `Wrapper spread at ${tsla.lens3.parity.maxSpreadBps} bps.` : null,
         },
         {
           mint: spy.wrappers[0]!.mint,
@@ -1082,7 +1103,7 @@ export class StockForensicsService {
       let warning: string | null = null;
       if (ev) {
         if (ev.lens3.depegSeverity === "SEVERE") {
-          warning = `Wrapper spread/drift at ${Math.max(ev.lens3.parity.maxSpreadBps, Math.abs(ev.lens3.parity.offHoursDriftBps ?? 0))} bps.`;
+          warning = `Wrapper spread at ${ev.lens3.parity.maxSpreadBps} bps.`;
         } else if (ev.lens3.totalSolanaReserveUsd < 250_000) {
           warning = "Thin Solana DEX liquidity (<$250K reserve).";
         }
@@ -1681,7 +1702,7 @@ export class StockForensicsService {
       const warnings: string[] = [];
       if (ev.lens3.depegSeverity === "SEVERE") {
         warnings.push(
-          `Severe spread/drift (${Math.max(ev.lens3.parity.maxSpreadBps, Math.abs(ev.lens3.parity.offHoursDriftBps ?? 0))} bps)`
+          `Severe cross-issuer spread (${ev.lens3.parity.maxSpreadBps} bps)`
         );
       }
       if (estimatedExitImpactBps !== null && estimatedExitImpactBps >= 100) {
