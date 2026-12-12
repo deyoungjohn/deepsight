@@ -75,6 +75,27 @@ export class TtlCache<T = unknown> {
     return promise;
   }
 
+  /**
+   * Re-fetches and atomically replaces a cache entry while keeping any existing
+   * warm value readable during the background refresh.
+   */
+  async refresh(key: string, loader: () => Promise<T>, ttlMs = this.defaultTtlMs): Promise<T> {
+    const existing = this.inFlight.get(key);
+    if (existing) return existing;
+
+    const promise = loader()
+      .then((val) => {
+        this.set(key, val, ttlMs);
+        return val;
+      })
+      .finally(() => {
+        this.inFlight.delete(key);
+      });
+
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+
   clear(): void {
     this.store.clear();
     this.inFlight.clear();

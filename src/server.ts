@@ -661,6 +661,7 @@ const isDirectRun =
   (process.argv[1].endsWith("/server.js") || process.argv[1].endsWith("\\server.js"));
 
 const HOST = process.env.HOST ?? "127.0.0.1";
+export const CACHE_WARMER_INTERVAL_MS = 4 * 60_000;
 
 if (isDirectRun) {
   const liveStockService = new StockForensicsService(process.env.COINGECKO_PRO_API_KEY);
@@ -672,10 +673,10 @@ if (isDirectRun) {
     if (liveStockService.isLiveConfigured) {
       setTimeout(() => {
         void liveStockService.warmTopTickersCache();
-      }, 1_500).unref();
+      }, 500).unref();
       setInterval(() => {
         void liveStockService.warmTopTickersCache();
-      }, 4.5 * 60_000).unref();
+      }, CACHE_WARMER_INTERVAL_MS).unref();
     }
   });
 }

@@ -198,6 +198,31 @@ export function bindGlassTabs(container, id, onValueChange) {
   });
 }
 
+export function setGlassTabsValue(container, id, nextVal) {
+  const root = container?.querySelector?.(`[data-lg-tabs="${id}"]`);
+  if (!root) return false;
+  const lens = root.querySelector(`[data-lg-lens="${id}"]`);
+  const items = Array.from(root.querySelectorAll(".lg-tab-item"));
+  const normalized = nextVal === null || nextVal === undefined ? "" : String(nextVal).trim().toLowerCase();
+  let activeBtn = null;
+  items.forEach((btn) => {
+    const val = String(btn.getAttribute("data-lg-tab-value") ?? "").trim().toLowerCase();
+    const isSel = Boolean(normalized) && val === normalized;
+    btn.classList.toggle("is-selected", isSel);
+    btn.setAttribute("aria-checked", isSel ? "true" : "false");
+    btn.setAttribute("tabindex", isSel ? "0" : "-1");
+    if (isSel) activeBtn = btn;
+  });
+  if (activeBtn) {
+    positionGlassLens(root, id, true);
+    return true;
+  }
+  if (items[0]) items[0].setAttribute("tabindex", "0");
+  if (lens) lens.style.opacity = "0";
+  tabLensPositions.delete(id);
+  return false;
+}
+
 /* ==========================================================================
    2. GLASS SELECT (liquidglass.onemorethink.dev/docs/select)
    ========================================================================== */

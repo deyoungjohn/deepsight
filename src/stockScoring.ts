@@ -110,11 +110,17 @@ export function computeCrossIssuerParity(
   referenceCloseUsd: number | null,
   session?: TradingSession
 ): CrossIssuerParity {
-  const tradable = wrappers.filter((w) => {
+  const strictTradable = wrappers.filter((w) => {
     if (w.priceUsd <= 0) return false;
     const totalRes = w.topPools.reduce((acc, p) => acc + p.reserveUsd, 0);
-    return totalRes >= 5_000 || w.volume24hUsd > 0;
+    return totalRes >= 5_000 && w.volume24hUsd >= 100;
   });
+  const looseTradable = wrappers.filter((w) => {
+    if (w.priceUsd <= 0) return false;
+    const totalRes = w.topPools.reduce((acc, p) => acc + p.reserveUsd, 0);
+    return totalRes >= 5_000 || w.volume24hUsd >= 100;
+  });
+  const tradable = strictTradable.length > 0 ? strictTradable : looseTradable;
   const poolForSpread = tradable.length >= 2 ? tradable : tradable.length === 1 ? tradable : wrappers;
   const priced = poolForSpread.filter((w) => w.priceUsd > 0).sort((a, b) => a.priceUsd - b.priceUsd);
   if (priced.length === 0) {
@@ -691,11 +697,12 @@ export function scoreStockLens3(
     }
   }
 
-  const isRth = classifyTradingSession(nowIso) === "US_RTH";
-  const absDrift = isRth ? 0 : Math.abs(parity.offHoursDriftBps ?? 0);
-  const worstBps = Math.max(parity.maxSpreadBps, absDrift);
+  // Cross-issuer depeg severity strictly reflects live spread across competing wrappers.
+  // Off-hours drift vs. prior U.S. RTH close is reported separately so single-wrapper
+  // (0 bps spread) or tight-parity tickers are never badged as cross-issuer depegs.
+  const effectiveSpreadBps = parity.wrapperCount >= 2 ? parity.maxSpreadBps : 0;
   const depegSeverity: StockLens3Score["depegSeverity"] =
-    worstBps >= 150 ? "SEVERE" : worstBps >= 50 ? "ELEVATED" : "NORMAL";
+    effectiveSpreadBps >= 150 ? "SEVERE" : effectiveSpreadBps >= 50 ? "ELEVATED" : "NORMAL";
 
   const wrappersList = bundles.map((b) => b.wrapper);
   const exitSlippageTiers = computeExitSlippageTiers(wrappersList);

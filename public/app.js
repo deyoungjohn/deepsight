@@ -19,6 +19,7 @@ import {
   escapeHtml,
   bindGlassSelect,
   bindGlassTabs,
+  setGlassTabsValue,
   renderGlassSearchHtml,
   renderGlassSelectHtml,
   renderGlassTabsHtml,
@@ -1822,10 +1823,18 @@ async function renderStockDetailPage(ticker) {
           { label: "24h Turnover", hideMobile: true },
           { label: "Primary Venue", hideMobile: true },
         ],
-        rows: ev.wrappers.map((w) => {
+        rows: (() => {
+          const hasStrictLiquid = ev.wrappers.some((wr) => {
+            const res = (wr.topPools || []).reduce((a, p) => a + p.reserveUsd, 0);
+            return res >= 5_000 && Number(wr.volume24hUsd || 0) >= 100;
+          });
+          return ev.wrappers.map((w) => {
           const spreadBps = cheapestPrice > 0 ? Math.round(((w.priceUsd - cheapestPrice) / cheapestPrice) * 10_000) : 0;
-          const reserve = w.topPools.reduce((a, p) => a + p.reserveUsd, 0);
-          const isLiquid = reserve >= 5_000 || Number(w.volume24hUsd || 0) > 0;
+          const reserve = (w.topPools || []).reduce((a, p) => a + p.reserveUsd, 0);
+          const vol24h = Number(w.volume24hUsd || 0);
+          const isLiquid = hasStrictLiquid
+            ? reserve >= 5_000 && vol24h >= 100
+            : reserve >= 5_000 || vol24h >= 100;
           const primaryDex = w.topPools[0]?.dexId || "solana";
           const spreadColor = !isLiquid ? "var(--muted)" : spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)";
           const spreadLabel = !isLiquid ? "Illiquid" : spreadBps === 0 ? "Cheapest" : `${spreadBps > 0 ? "+" : ""}${spreadBps} bps`;
@@ -1842,7 +1851,8 @@ async function renderStockDetailPage(ticker) {
               `<span class="kpi-chip chip-amber">${escapeHtml(primaryDex)}</span>`,
             ],
           };
-        }),
+        });
+        })(),
       })}
     </section>
 
@@ -4060,8 +4070,9 @@ async function renderEmbedWidgetPage() {
   const inlineSymEl = document.getElementById("embed-demo-inline-sym");
   const standaloneBtn = document.getElementById("btn-demo-open-standalone");
 
-  const syncWidget = (ticker, theme) => {
+  const syncWidget = (ticker, theme, pillValue = appState.embedDemoSymbol || ticker) => {
     appState.embedDemoTicker = (ticker || "NVDA").trim();
+    appState.embedDemoSymbol = String(pillValue || appState.embedDemoTicker).trim().toUpperCase();
     appState.embedDemoTheme = theme || "auto";
     const url = buildEmbedUrl(appState.embedDemoTicker, appState.embedDemoTheme);
     if (iframeEl) {
@@ -4069,20 +4080,21 @@ async function renderEmbedWidgetPage() {
       iframeEl.dataset.embedTheme = appState.embedDemoTheme;
     }
     if (codeEl) codeEl.textContent = buildSnippet(appState.embedDemoTicker, appState.embedDemoTheme);
-    if (inlineSymEl) inlineSymEl.textContent = appState.embedDemoTicker.toUpperCase();
+    if (inlineSymEl) inlineSymEl.textContent = appState.embedDemoSymbol;
     if (standaloneBtn) standaloneBtn.href = url;
+    setGlassTabsValue(rootEl, "embed-demo-ticker-tabs", appState.embedDemoSymbol);
   };
 
-  syncWidget(appState.embedDemoTicker, appState.embedDemoTheme);
+  syncWidget(appState.embedDemoTicker, appState.embedDemoTheme, appState.embedDemoSymbol || appState.embedDemoTicker);
 
   bindGlassTabs(rootEl, "embed-demo-ticker-tabs", (val) => {
     const inp = document.getElementById("embed-demo-search-input");
     if (inp) inp.value = "";
-    syncWidget(val, appState.embedDemoTheme);
+    syncWidget(val, appState.embedDemoTheme, val);
   });
 
   bindGlassTabs(rootEl, "embed-demo-theme-tabs", (val) => {
-    syncWidget(appState.embedDemoTicker, val);
+    syncWidget(appState.embedDemoTicker, val, appState.embedDemoSymbol || appState.embedDemoTicker);
   });
 
   const knownMarkets = await fetchKnownMarkets().catch(() => []);
@@ -4093,19 +4105,7 @@ async function renderEmbedWidgetPage() {
     markets: knownMarkets,
     onValidSubmit: (matched) => {
       const symUpper = String(matched.symbol || "").toUpperCase();
-      const tabGroup = rootEl.querySelector('#embed-demo-ticker-tabs');
-      if (tabGroup) {
-        let matchedPill = false;
-        tabGroup.querySelectorAll('input[type="radio"]').forEach((radio) => {
-          const isMatch = String(radio.value || "").toUpperCase() === symUpper;
-          radio.checked = isMatch;
-          if (isMatch) matchedPill = true;
-        });
-        if (!matchedPill) {
-          tabGroup.dataset.activeValue = "";
-        }
-      }
-      syncWidget(matched.rwaId || matched.symbol, appState.embedDemoTheme);
+      syncWidget(matched.rwaId || matched.symbol, appState.embedDemoTheme, symUpper || matched.rwaId);
     },
   });
 
