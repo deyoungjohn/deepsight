@@ -341,6 +341,28 @@ test("Modern Web Guidance: color-scheme meta, native dialog, interpolate-size, n
   assert.ok(!lgJs.includes('.innerHTML = ""') && lgJs.includes(".replaceChildren()"), "liquid-glass.js must use replaceChildren() instead of innerHTML = ''");
 });
 
+test("Web3 Judge Audit: canonical eval cache key, zero-liquidity turnover guard, issuer disambiguation, demo wallet, and UI polish", () => {
+  const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
+  assert.ok(stockSvc.includes("const cacheKey = curatedMatch ? curatedMatch.symbol.toLowerCase() : key;"), "evaluateStock must canonicalize rwaId and symbol to the same warm cache key");
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(appJs.includes('DEMO_AUDIT_WALLET = "m7VmSjdSN6isudY6PVRa7GuZbG8rPBpB2X2DGHR5awz"'), "Wallet audit must wire the demo whale wallet");
+  assert.ok(appJs.includes('id="btn-audit-demo-wallet"'), "Wallet audit empty state must expose 1-click sample whale audit button");
+  assert.ok(appJs.includes('data-action="open-wallet-modal"'), "Sidebar must provide a global Connect Wallet button");
+  assert.ok(appJs.includes("m?.underlyingSymbol || m?.symbol"), "Parity radar must read symbol fallback so all 98 tracked RWAs are scannable");
+  assert.ok(appJs.includes('{ label: "Parity" }'), "Parity radar status column must be labeled Parity");
+  assert.ok(appJs.includes("Active Trader"), "Graph legend must document cyan Active Trader nodes");
+  assert.ok(appJs.includes("shortIssuerTag"), "Duplicate wrapper symbols in force graph must include issuer tag");
+  assert.ok(appJs.includes("reserve > 0 && vol24h > 0"), "Zero-reserve/zero-volume wrappers must not borrow another wrapper's turnover");
+  assert.ok(appJs.includes('id="landing-l1-rows"') && appJs.includes('id="landing-l2-bars"'), "Landing page Lens 1 & Lens 2 sections must render live mini visuals");
+  assert.ok(appJs.includes('id="btn-demo-copy-inline"'), "Embed widget must include inline Copy <iframe> button next to code box");
+  assert.ok(!appJs.includes("Preview Sample 2026 Wrapped Video ▶"), "Wrapped demo button must use SVG icon instead of Unicode triangle");
+
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  assert.ok(css.includes(".di-basis-stats {\n  display: flex;\n  flex-wrap: wrap;"), "30d basis stat pills must wrap instead of clipping off-card");
+  assert.ok(css.includes("white-space: nowrap;\n  flex-shrink: 0;"), "Mobile heatmap tier tabs must stay single-line");
+});
+
 test("Session 53: Embed card uses TradingView-style static Live pill (#42bda8 / #d3eeea) with zero beaming animation", () => {
   const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
   assert.ok(

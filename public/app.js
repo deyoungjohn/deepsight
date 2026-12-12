@@ -48,6 +48,7 @@ function safeHttpUrl(raw) {
   return "";
 }
 const TABLE_PAGE_SIZE = 10;
+const DEMO_AUDIT_WALLET = "m7VmSjdSN6isudY6PVRa7GuZbG8rPBpB2X2DGHR5awz";
 const rootEl = document.getElementById("root");
 
 const MAIN_NAV = [
@@ -489,13 +490,27 @@ function buildStockGraphForCanvas(ev) {
   const nodeIds = new Set();
 
   // Wrapper Pool Nodes (act as primary "both" hubs)
+  const symCounts = new Map();
+  for (const w of ev.wrappers) {
+    const s = String(w.tokenSymbol || "").toUpperCase();
+    symCounts.set(s, (symCounts.get(s) || 0) + 1);
+  }
+  const shortIssuerTag = (issuer) => {
+    const raw = String(issuer || "").trim();
+    if (!raw) return "";
+    const first = raw.split(/[\s(]/)[0];
+    return first.slice(0, 8);
+  };
   for (const w of ev.wrappers) {
     const reserve = w.topPools.reduce((a, p) => a + p.reserveUsd, 0);
     const id = `wrapper:${w.mint}`;
+    const symKey = String(w.tokenSymbol || "").toUpperCase();
+    const issuerTag = (symCounts.get(symKey) || 0) > 1 ? shortIssuerTag(w.issuer) : "";
+    const shortLabel = issuerTag ? `${w.tokenSymbol} · ${issuerTag}` : w.tokenSymbol;
     nodeIds.add(id);
     nodes.push({
       id,
-      shortAddress: w.tokenSymbol,
+      shortAddress: shortLabel,
       label: `${w.tokenSymbol} (${w.issuer})`,
       nodeType: "both",
       clusterId: "C1",
@@ -525,7 +540,7 @@ function buildStockGraphForCanvas(ev) {
       label: isCrossArb ? `Cross-Issuer Arb (${shortAddr})` : shortAddr,
       nodeType: sw.tier === "SMART_MONEY" ? "ghost" : "holder",
       clusterId: isCrossArb ? "C1" : null,
-      supplyPct: 0,
+      supplyPct: sw.tier === "SMART_MONEY" ? 0 : 3.5,
       holdingUsd: Math.max(0, sw.totalUnrealizedPnlUsd || 0),
       realizedPnlUsd: sw.totalRealizedPnlUsd,
       unrealizedPnlUsd: sw.totalUnrealizedPnlUsd,
@@ -797,11 +812,15 @@ function renderLandingPage() {
             </p>
             <a href="/app/stocks/NVDA" data-link class="btn-primary">Inspect NVDA Terminal</a>
           </div>
-          <div class="feature-visual hero-preview-frame">
-            <div class="preview-subcard">
-              <span class="kpi-label">Lens 1 · Ticker → Wrapper → Smart-Money Graph</span>
-              <strong style="font-size:1.15rem;">Profitable Whales &amp; Cross-Issuer Arbitrageurs</strong>
-              <p class="muted" style="font-size:0.82rem;">Scores large equity prints against historical Solana wallet realized PnL to separate smart-money accumulation from retail noise.</p>
+          <div class="feature-visual hero-preview-frame" id="landing-lens1-visual">
+            <div class="preview-subcard" style="gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="kpi-label">Lens 1 · Live Wrapper Tape</span>
+                <span class="kpi-chip chip-amber" id="landing-l1-spread">Live spread</span>
+              </div>
+              <div class="landing-mini-table" id="landing-l1-rows">
+                <div class="landing-mini-row"><span><strong>NVDAX</strong> <span class="muted">xStocks</span></span><span class="muted">Loading live quotes…</span></div>
+              </div>
             </div>
           </div>
         </section>
@@ -814,11 +833,15 @@ function renderLandingPage() {
             </p>
             <a href="/app/session-xray" data-link class="btn-primary">Open 24/7 Session X-Ray</a>
           </div>
-          <div class="feature-visual hero-preview-frame">
-            <div class="preview-subcard">
-              <span class="kpi-label">Lens 2 · 24/7 Session &amp; Arb/Wash X-Ray</span>
-              <strong style="font-size:1.15rem;color:var(--positive);">DST-Aware ET Session Attribution</strong>
-              <p class="muted" style="font-size:0.82rem;">Tracks buy/sell net flow and anomalous swap share across every global trading session.</p>
+          <div class="feature-visual hero-preview-frame" id="landing-lens2-visual">
+            <div class="preview-subcard" style="gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="kpi-label" id="landing-l2-title">Lens 2 · 24/7 Session Flow</span>
+                <span class="kpi-chip chip-positive" id="landing-l2-badge">ET Attribution</span>
+              </div>
+              <div class="landing-session-mini" id="landing-l2-bars">
+                <div class="muted" style="font-size:0.8rem;">Loading 24/7 session breakdown…</div>
+              </div>
             </div>
           </div>
         </section>
@@ -899,6 +922,54 @@ function renderLandingPage() {
         flowTitle.textContent = `${fmtUsd(topFlow.lens2?.totalVolumeUsd || 0)} sampled · ${orgPct.toFixed(0)}% organic flow`;
         flowOrg.style.width = `${orgPct}%`;
         flowAnom.style.width = `${anomPct}%`;
+      }
+
+      // Hydrate Lens 1 mini wrapper spread table
+      const l1Rows = document.getElementById("landing-l1-rows");
+      const l1Spread = document.getElementById("landing-l1-spread");
+      const l1Stock = stocks.find((s) => (s.wrappers || []).length >= 2) || topSpread;
+      if (l1Stock && l1Rows) {
+        const bps = Number(l1Stock.lens3?.parity?.maxSpreadBps || 0);
+        if (l1Spread) l1Spread.textContent = `${l1Stock.underlyingSymbol} · ${bps} bps`;
+        const cheapest = Math.min(...(l1Stock.wrappers || []).map((w) => w.priceUsd).filter((p) => p > 0));
+        l1Rows.innerHTML = (l1Stock.wrappers || [])
+          .slice(0, 4)
+          .map((w) => {
+            const diff = cheapest > 0 ? Math.round(((w.priceUsd - cheapest) / cheapest) * 10_000) : 0;
+            const badge = diff === 0 ? `<span style="color:var(--positive);font-weight:600;">Cheapest</span>` : `<span style="color:var(--accent-text);font-weight:600;">+${diff} bps</span>`;
+            return `<div class="landing-mini-row">
+              <span><strong>${escapeHtml(w.tokenSymbol)}</strong> <span class="muted">${escapeHtml(w.issuer)}</span></span>
+              <span style="display:inline-flex;gap:10px;align-items:baseline;"><span>${fmtPrice(w.priceUsd)}</span>${badge}</span>
+            </div>`;
+          })
+          .join("");
+      }
+
+      // Hydrate Lens 2 mini 5-session buy/sell imbalance bars
+      const l2Bars = document.getElementById("landing-l2-bars");
+      const l2Title = document.getElementById("landing-l2-title");
+      const l2Badge = document.getElementById("landing-l2-badge");
+      if (topFlow && l2Bars) {
+        if (l2Title) l2Title.textContent = `Lens 2 · ${topFlow.underlyingSymbol} 24/7 Session Flow`;
+        if (l2Badge) l2Badge.textContent = `${topFlow.lens2?.offHoursVolumeSharePct ?? 0}% off-hours`;
+        const buckets = topFlow.lens2?.sessions || [];
+        const maxVol = Math.max(1, ...buckets.map((b) => (b.buyVolumeUsd || 0) + (b.sellVolumeUsd || 0)));
+        l2Bars.innerHTML = buckets
+          .map((b) => {
+            const tot = (b.buyVolumeUsd || 0) + (b.sellVolumeUsd || 0);
+            const buyW = Math.max(tot > 0 ? 4 : 0, Math.round(((b.buyVolumeUsd || 0) / maxVol) * 100));
+            const sellW = Math.max(tot > 0 && b.sellVolumeUsd > 0 ? 4 : 0, Math.round(((b.sellVolumeUsd || 0) / maxVol) * 100));
+            const net = (b.buyVolumeUsd || 0) - (b.sellVolumeUsd || 0);
+            return `<div class="landing-session-row">
+              <span class="landing-session-lbl">${escapeHtml(SESSION_LABELS[b.session] || b.session)}</span>
+              <div class="landing-session-track">
+                <span style="width:${buyW}%;background:var(--positive);"></span>
+                <span style="width:${sellW}%;background:var(--danger);"></span>
+              </div>
+              <span class="landing-session-net" style="color:${net >= 0 ? "var(--positive)" : "var(--danger)"};">${net >= 0 ? "+" : "-"}${fmtUsd(Math.abs(net))}</span>
+            </div>`;
+          })
+          .join("");
       }
     })
     .catch(() => {});
@@ -1171,6 +1242,13 @@ function renderSidebarBody(pathname, isMobile = false) {
     </div>
 
     <div class="sidebar-footer">
+      <button type="button" class="sidebar-wallet-btn" data-action="open-wallet-modal" title="Connect or manage Solana wallet">
+        ${ICONS.audit}
+        <span class="sidebar-text" data-global-wallet-label>${(() => {
+          const s = getConnectedSolanaWallet();
+          return s?.address ? `${escapeHtml(s.address.slice(0, 4))}…${escapeHtml(s.address.slice(-4))}` : "Connect Wallet";
+        })()}</span>
+      </button>
       ${isMobile ? "" : themeRowHtml()}
       <ul class="nav-list">${footerItemsHtml}</ul>
       <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" class="attribution-pill">Data by CoinGecko API</a>
@@ -1482,7 +1560,11 @@ async function renderBasisHeatmapPage() {
           : `<span class="tm-monogram">${escapeHtml(String(it.symbol || "").slice(0, 2))}</span>`;
 
         const sparkHtml =
-          !isTiny && r.heightPct >= (isMobileViewport ? 7.0 : 17) && Array.isArray(it.sparkline7d) && it.sparkline7d.length >= 2
+          !isTiny &&
+          r.heightPct >= (isMobileViewport ? 8.5 : 22) &&
+          r.widthPct >= (isMobileViewport ? 30 : 14) &&
+          Array.isArray(it.sparkline7d) &&
+          it.sparkline7d.length >= 2
             ? renderSparklineSvg(it.sparkline7d, colors.stroke)
             : "";
 
@@ -1500,7 +1582,7 @@ async function renderBasisHeatmapPage() {
                   ${!isTiny ? iconHtml : ""}
                   <span class="tm-sym">${escapeHtml(it.symbol)}</span>
                 </div>
-                ${isTop3 ? `<span class="tm-rank tm-rank-${it.rank}">${it.rank}</span>` : isMedium ? `<span class="tm-rank-sub">#${it.rank}</span>` : ""}
+                ${isTop3 ? `<span class="tm-rank tm-rank-${it.rank}">#${it.rank}</span>` : isMedium ? `<span class="tm-rank-sub">#${it.rank}</span>` : ""}
               </div>
               <div class="tm-metric">${pctLabel}</div>
               ${isLarge && it.effectivePrice ? `<div class="tm-sub">${fmtPrice(it.effectivePrice)} · ${it.effectiveMcap > 0 ? fmtUsd(it.effectiveMcap) : escapeHtml(it.name)}</div>` : isMedium && it.effectiveMcap > 0 ? `<div class="tm-sub">${fmtUsd(it.effectiveMcap)}</div>` : ""}
@@ -1743,6 +1825,7 @@ async function renderStockDetailPage(ticker) {
           <div class="canvas-legend" id="exp-legend">
             <span><i class="dot" style="background:var(--positive)"></i> Wrapper Pool</span>
             <span><i class="dot" style="border:2px dashed var(--accent)"></i> Smart Money</span>
+            <span><i class="dot" style="background:var(--info)"></i> Active Trader</span>
             <span><i class="legend-line"></i> Active Wrapper Flow</span>
             <span><i class="legend-line is-arb"></i> Cross-Issuer Arb Link</span>
             <span><i class="legend-line is-healthy"></i> Healthy Flow (Lens 2)</span>
@@ -1759,7 +1842,7 @@ async function renderStockDetailPage(ticker) {
         </section>
 
         <section class="section-card" style="padding:16px;">
-          <h2 class="section-title">DEX Liquidity Breakdown (${ev.lens3.dexBreakdown.length})</h2>
+          <h2 class="section-title">DEX Liquidity Breakdown (${(ev.lens3.dexBreakdown || []).filter((d) => Number(d.reserveUsd) > 0).length || (ev.lens3.dexBreakdown || []).length})</h2>
           <div id="dex-breakdown-slot"></div>
         </section>
       </div>
@@ -1838,7 +1921,10 @@ async function renderStockDetailPage(ticker) {
           const primaryDex = w.topPools[0]?.dexId || "solana";
           const spreadColor = !isLiquid ? "var(--muted)" : spreadBps >= 100 ? "var(--danger)" : spreadBps > 0 ? "var(--accent-text)" : "var(--positive)";
           const spreadLabel = !isLiquid ? "Illiquid" : spreadBps === 0 ? "Cheapest" : `${spreadBps > 0 ? "+" : ""}${spreadBps} bps`;
-          const vel = (ev.lens3.wrapperVelocities || []).find((v) => v.mint === w.mint || v.tokenSymbol === w.tokenSymbol) || null;
+          const vel =
+            reserve > 0 && vol24h > 0
+              ? (ev.lens3.wrapperVelocities || []).find((v) => v.mint === w.mint) || null
+              : null;
           return {
             cells: [
               `<strong>${escapeHtml(w.tokenSymbol)}</strong>`,
@@ -1943,7 +2029,9 @@ async function renderStockDetailPage(ticker) {
   const renderDexBreakdown = () => {
     const slot = document.getElementById("dex-breakdown-slot");
     if (!slot) return;
-    const all = ev.lens3.dexBreakdown || [];
+    const rawAll = ev.lens3.dexBreakdown || [];
+    const funded = rawAll.filter((d) => Number(d.reserveUsd) > 0);
+    const all = funded.length > 0 ? funded : rawAll;
     if (all.length === 0) {
       slot.innerHTML = `<p class="muted" style="font-size:0.82rem;">No DEX pools indexed.</p>`;
       return;
@@ -2356,7 +2444,7 @@ async function renderParityRadarPage() {
     const loaded = new Set(getMergedParityStocks().map((s) => String(s.underlyingSymbol || "").toUpperCase()));
     const out = [];
     for (const m of catalogList) {
-      const sym = String(m?.underlyingSymbol || "").toUpperCase();
+      const sym = String(m?.underlyingSymbol || m?.symbol || "").toUpperCase();
       if (sym && !loaded.has(sym) && !out.includes(sym)) out.push(sym);
     }
     return out;
@@ -2553,7 +2641,7 @@ async function renderParityRadarPage() {
           { label: "Spread" },
           { label: "Off-Hours Drift", hideMobile: true },
           { label: "$100K Exit", hideMobile: true },
-          { label: "Status" },
+          { label: "Parity" },
           { label: "", detailLabel: "Terminal", hideMobile: true },
         ],
         rows: pageRows.map((s) => {
@@ -2732,9 +2820,12 @@ async function renderWalletAuditPage() {
         ? renderWalletAuditSkeleton()
         : `<section class="section-card" style="padding:28px;text-align:center;">
             <h2 class="section-title" style="margin-bottom:8px;">Ready to Audit Any Solana Wallet</h2>
-            <p class="muted" style="max-width:520px;margin:0 auto;font-size:0.88rem;line-height:1.5;">
+            <p class="muted" style="max-width:520px;margin:0 auto 18px;font-size:0.88rem;line-height:1.5;">
               Connect any Solana wallet above (Phantom, Solflare, Backpack, OKX, Coinbase, Trust, Glow, and more), or paste a Solana wallet address to inspect its tokenized stock exposure, issuer concentration, Solana realized PnL, and active depeg warnings.
             </p>
+            <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn-primary" id="btn-audit-demo-wallet">Audit Sample Whale Wallet (${DEMO_AUDIT_WALLET.slice(0, 4)}…${DEMO_AUDIT_WALLET.slice(-4)})</button>
+            </div>
           </section>`
     }</div>
   `;
@@ -3331,6 +3422,13 @@ async function renderWalletAuditPage() {
   walletInput?.addEventListener("input", syncWalletValidation);
   syncWalletValidation();
 
+  document.getElementById("btn-audit-demo-wallet")?.addEventListener("click", () => {
+    if (walletInput) walletInput.value = DEMO_AUDIT_WALLET;
+    syncWalletValidation();
+    appState.auditWallet = DEMO_AUDIT_WALLET;
+    runAudit(DEMO_AUDIT_WALLET);
+  });
+
   const connectBtn = document.getElementById("btn-connect-wallet");
   const syncConnectBtn = () => {
     if (!connectBtn) return;
@@ -3464,7 +3562,6 @@ async function renderWrapped2026Page() {
         <p class="page-header-desc">Paste any Solana wallet or .sol name to generate a 9:16 FOMO-style video with audio of your 2026 tokenized stock PnL, biggest buys, and year-end holdings.</p>
       </div>
       <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" id="btn-wrapped-demo" class="btn-secondary">Watch Sample Demo</button>
         <button type="button" id="btn-wrapped-connect" class="btn-primary">Connect Solana Wallet</button>
       </div>
     </div>
@@ -3479,16 +3576,18 @@ async function renderWrapped2026Page() {
         submitLabel: "Generate 2026 Wrapped",
         showIcon: false,
       })}
-      <div id="wrapped-wallet-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain — or click "Watch Sample Demo" above.</div>
+      <div id="wrapped-wallet-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain — or preview the sample video below.</div>
     </section>
 
     <div id="wrapped-stage-slot">
       <section class="section-card" style="padding:32px;text-align:center;">
         <h2 class="section-title" style="margin-bottom:8px;">Build Your 2026 Solana Equities Wrapped Video</h2>
-        <p class="muted" style="max-width:560px;margin:0 auto 16px;font-size:0.9rem;line-height:1.55;">
+        <p class="muted" style="max-width:560px;margin:0 auto 18px;font-size:0.9rem;line-height:1.55;">
           Powered by CoinGecko's Analyst+ Wallet PnL, Trades &amp; Balances APIs. DeepSight turns your 2026 tokenized stock trades into a 9:16 60fps video with audio recorded automatically on first playback.
         </p>
-        <button type="button" class="btn-primary" id="btn-wrapped-demo-empty">Preview Sample 2026 Wrapped Video ▶</button>
+        <div style="display:flex;justify-content:center;">
+          <button type="button" class="btn-primary" id="btn-wrapped-demo-empty" style="width:auto;">${ICONS.wrapped}<span>Preview Sample 2026 Wrapped Video</span></button>
+        </div>
       </section>
     </div>
   `;
@@ -4005,7 +4104,13 @@ async function renderEmbedWidgetPage() {
             })}
             <div id="embed-demo-hint" class="input-validation-hint muted">Loading verified CoinGecko tokenized equity catalog…</div>
           </div>
-          <pre class="embed-code-box" id="embed-demo-code"></pre>
+          <div class="embed-code-wrap">
+            <div class="embed-code-bar">
+              <span class="muted" style="font-size:0.75rem;">Embed HTML (&lt;iframe&gt;)</span>
+              <button type="button" class="pill-btn" id="btn-demo-copy-inline" style="padding:4px 10px;font-size:0.75rem;">Copy &lt;iframe&gt;</button>
+            </div>
+            <pre class="embed-code-box" id="embed-demo-code"></pre>
+          </div>
         </section>
 
         <section class="section-card" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;">
@@ -4109,13 +4214,16 @@ async function renderEmbedWidgetPage() {
     },
   });
 
-  document.getElementById("btn-demo-copy-iframe")?.addEventListener("click", async (evBtn) => {
+  const handleCopyEmbedSnippet = async (evBtn) => {
     try {
       await navigator.clipboard.writeText(buildSnippet(appState.embedDemoTicker, appState.embedDemoTheme));
+      const orig = evBtn.target.textContent;
       evBtn.target.textContent = "Copied";
-      setTimeout(() => { evBtn.target.textContent = "Copy <iframe> Code"; }, 1400);
+      setTimeout(() => { evBtn.target.textContent = orig; }, 1400);
     } catch (_) {}
-  });
+  };
+  document.getElementById("btn-demo-copy-iframe")?.addEventListener("click", handleCopyEmbedSnippet);
+  document.getElementById("btn-demo-copy-inline")?.addEventListener("click", handleCopyEmbedSnippet);
 
   const pasteInput = document.getElementById("embed-paste-input");
   const pasteHint = document.getElementById("embed-paste-hint");
@@ -4473,6 +4581,27 @@ document.addEventListener("click", (ev) => {
     appState.publicMenuOpen = false;
     document.querySelector(".public-drawer-root")?.remove();
     document.querySelector(".public-menu-btn")?.setAttribute("aria-expanded", "false");
+  } else if (action === "open-wallet-modal") {
+    const syncGlobalWalletLabels = () => {
+      const s = getConnectedSolanaWallet();
+      const label = s?.address ? `${s.address.slice(0, 4)}…${s.address.slice(-4)}` : "Connect Wallet";
+      document.querySelectorAll("[data-global-wallet-label]").forEach((el) => {
+        el.textContent = label;
+      });
+    };
+    openSolanaWalletModal({
+      onConnect: (session) => {
+        syncGlobalWalletLabels();
+        if (session?.address) {
+          appState.auditWallet = session.address;
+          window.dispatchEvent(new CustomEvent("deepsight:wallet-change", { detail: { session } }));
+        }
+      },
+      onDisconnect: () => {
+        syncGlobalWalletLabels();
+        window.dispatchEvent(new CustomEvent("deepsight:wallet-change", { detail: { session: null } }));
+      },
+    });
   }
 });
 
