@@ -279,8 +279,8 @@ export interface WalletRiskPillar {
 }
 
 export interface WalletRiskScorecard {
-  grade: "A" | "B" | "C" | "D" | "F";
-  score: number;
+  grade: "A" | "B" | "C" | "D" | "F" | "N/A";
+  score: number | null;
   hhi: number;
   pillars: WalletRiskPillar[];
   flags: string[];

@@ -1289,7 +1289,17 @@ export class StockForensicsService {
     issuerConcentration: Array<{ issuer: string; sharePct: number; valueUsd: number }>,
     lpAlertTickers: string[]
   ): WalletRiskScorecard {
-    const totalVal = Math.max(1, holdings.reduce((s, h) => s + h.valueUsd, 0));
+    const rawTotalVal = holdings.reduce((s, h) => s + Math.max(0, h.valueUsd), 0);
+    if (holdings.length === 0 || rawTotalVal <= 0) {
+      return {
+        grade: "N/A",
+        score: null,
+        hhi: 0,
+        pillars: [],
+        flags: [],
+      };
+    }
+    const totalVal = Math.max(1, rawTotalVal);
 
     // Pillar 1: Issuer Concentration (HHI: 0..10000)
     const hhi = Math.round(

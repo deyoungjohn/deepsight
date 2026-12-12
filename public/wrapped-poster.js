@@ -884,19 +884,7 @@ export async function renderWrappedPosterCanvas(
   ctx.fillStyle = "#08090B";
   ctx.fillRect(0, 0, spec.width, spec.height);
 
-  // Subtle radial glow tinted to theme shadow
-  const glow = ctx.createRadialGradient(
-    spec.width * 0.5,
-    spec.height * 0.14,
-    20,
-    spec.width * 0.5,
-    spec.height * 0.48,
-    spec.width * 0.72
-  );
-  glow.addColorStop(0, theme.outline);
-  glow.addColorStop(1, "rgba(8, 9, 11, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, spec.width, spec.height);
+  // Clean flat obsidian backdrop (zero radial glow/gradient)
 
   // Giant outlined "2026" background numerals
   ctx.save();
