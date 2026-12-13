@@ -847,3 +847,18 @@ test("Session 63: Reject HFT/arb bots from Featured Wrapped Whales and rename si
     'Sidebar tab must be renamed to "2026 Stocks Wrapped"'
   );
 });
+
+test("Session 64: Mobile hero 50/50 CTAs, visible hamburger SVG, ecosystem marquee, graph touch-cancel/clamp, 50/50 stock & DeFi buttons, Parity 20 default, and bordered mobile wallet input", () => {
+  const css = fs.readFileSync(path.resolve(process.cwd(), "public", "styles.css"), "utf8");
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  const geJs = fs.readFileSync(path.resolve(process.cwd(), "public", "graph-engine.js"), "utf8");
+
+  assert.ok(css.includes(".icon-btn svg {\n  width: 20px;\n  height: 20px;"), "icon-btn SVG must have explicit 20x20 size so mobile hamburger never collapses");
+  assert.ok(css.includes("@keyframes ecosystemMarquee"), "Ecosystem 6 pills must use animated marquee");
+  assert.ok(appJs.includes("ecosystem-marquee-track") && appJs.includes("feature-cta-row"), "Landing page must use ecosystem marquee and centered feature CTAs");
+  assert.ok(css.includes(".stock-header-actions {\n    display: grid;\n    grid-template-columns: 1fr 1fr;"), "Stock header 4 buttons must be 50/50 grid on mobile/tablet");
+  assert.ok(css.includes(".sq-toggle {\n  display: grid;\n  grid-template-columns: 1fr 1fr;"), "Hub & Spoke and Liquidity vs Volume buttons must be 50/50 width");
+  assert.ok(css.includes("border: 1px solid var(--border-strong);") && css.includes(".lg-search-field:focus-within"), "Mobile wallet search input must look like a real bordered input");
+  assert.ok(geJs.includes('window.addEventListener("pointercancel", this._onUp)') && geJs.includes("_activePointerId"), "Graph engine must handle pointercancel, track active pointerId, and clamp dragged nodes inside canvas");
+  assert.ok(appJs.includes("const PARITY_PAGE_SIZE = 20;") && appJs.includes("currentMergedCount < 20"), "Cross-Issuer Parity Monitor must load and paginate 20 RWAs by default");
+});

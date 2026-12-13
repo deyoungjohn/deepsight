@@ -293,6 +293,13 @@ input {
   transition: color 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
 }
 
+.icon-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
+
 .icon-btn:hover {
   color: var(--text);
   background: var(--surface-2);
@@ -1926,7 +1933,9 @@ input {
     display: none;
   }
   .public-menu-btn {
-    display: inline-flex;
+    display: inline-grid;
+    place-items: center;
+    color: var(--text);
   }
 }
 
@@ -6595,5 +6604,191 @@ body,
   }
   .explorer-toolbar--centered .explorer-toolbar-attr {
     justify-self: center;
+  }
+}
+
+
+/* ==========================================================================
+   SESSION 64: MOBILE UX POLISH, MARQUEE, CENTERED CTAS, 50/50 BUTTONS & INPUTS
+   ========================================================================== */
+
+/* Animated infinite marquee for landing ecosystem pills */
+.ecosystem-marquee {
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+}
+
+.ecosystem-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 12px;
+  animation: ecosystemMarquee 26s linear infinite;
+  will-change: transform;
+}
+
+.ecosystem-marquee:hover .ecosystem-marquee-track {
+  animation-play-state: paused;
+}
+
+.ecosystem-marquee-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.ecosystem-marquee .eco-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@keyframes ecosystemMarquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-50% - 6px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ecosystem-marquee {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .ecosystem-marquee-track {
+    animation: none;
+    width: 100%;
+    justify-content: center;
+  }
+  .ecosystem-marquee-group {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .ecosystem-marquee-group[aria-hidden="true"] {
+    display: none;
+  }
+}
+
+/* Center-aligned CTAs on succeeding landing sections */
+.feature-cta-row {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.amber-banner-cta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Prevent mobile touch-scroll from pulling graph nodes out of view */
+.graph-canvas {
+  touch-action: none;
+}
+
+/* Stock detail header 4 action buttons */
+.stock-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Stock-Quoted DeFi Pools: Hub & Spoke + Liquidity vs Volume 50/50 width */
+.sq-header {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.sq-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.sq-toggle .pill-btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Mobile & Tablet: Stock detail 4 buttons 50/50 grid */
+@media (max-width: 1024px) {
+  .stock-header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .stock-header-actions > .pill-btn,
+  .stock-header-actions > a.pill-btn,
+  .stock-header-actions > button.pill-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .amber-banner {
+    text-align: center;
+    justify-content: center;
+  }
+
+  .amber-banner-cta {
+    width: 100%;
+  }
+}
+
+/* Mobile <= 640px: 50/50 Hero CTAs + real bordered wallet/search input */
+@media (max-width: 640px) {
+  .hero-cta-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .hero-cta-row > a {
+    width: 100%;
+    padding: 11px 8px;
+    font-size: 0.8rem;
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .lg-search-wrap:not(.lg-search-compact):has(.lg-search-submit) .lg-search-head {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .lg-search-wrap:not(.lg-search-compact):has(.lg-search-submit) .lg-search-icon {
+    display: none;
+  }
+
+  .lg-search-wrap:not(.lg-search-compact):has(.lg-search-submit) .lg-search-field {
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  }
+
+  .lg-search-wrap:not(.lg-search-compact):has(.lg-search-submit) .lg-search-field:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  .lg-search-wrap:not(.lg-search-compact):has(.lg-search-submit) .lg-search-input {
+    font-size: 0.92rem;
+    padding: 10px 0;
   }
 }
