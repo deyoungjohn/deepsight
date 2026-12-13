@@ -224,25 +224,28 @@ async function fetchKnownMarkets() {
 }
 
 async function fetchFeaturedWhales() {
-  if (Array.isArray(appState.featuredWhalesCache) && appState.featuredWhalesCache.length > 0) {
+  if (Array.isArray(appState.featuredWhalesCache) && appState.featuredWhalesCache.length >= 4) {
     return appState.featuredWhalesCache;
   }
   if (appState.featuredWhalesPromise) return appState.featuredWhalesPromise;
   appState.featuredWhalesPromise = (async () => {
+    let best = [];
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const resp = await fetch("/api/stocks/wrapped/whales");
         if (!resp.ok) continue;
         const json = await resp.json();
         const whales = Array.isArray(json?.whales) ? json.whales : [];
-        if (whales.length > 0) {
+        if (whales.length > best.length) best = whales;
+        if (whales.length >= 4) {
           appState.featuredWhalesCache = whales;
           return whales;
         }
       } catch (_) {}
-      if (attempt === 0) await new Promise((r) => setTimeout(r, 900));
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
     }
-    return [];
+    if (best.length >= 4) appState.featuredWhalesCache = best;
+    return best;
   })().finally(() => {
     appState.featuredWhalesPromise = null;
   });

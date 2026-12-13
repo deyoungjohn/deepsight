@@ -954,3 +954,14 @@ test("Session 66: Wrapped audio from git-wrapped.mp4, landing hero & screenshots
   assert.ok(appJs.includes('id="landing-wrapped-section"') && appJs.includes('src="/landing-stocks-wrapped.png"'), "Landing page must include 2026 Stocks Wrapped section with screenshot");
   assert.ok(appJs.includes("landing-reveal") && appJs.includes("IntersectionObserver"), "Landing sections must have smooth fade-in + translate-up scroll reveal");
 });
+
+
+test("Session 67: Featured Whales scanner never starves against minDelayMs or caches 1-card partial results for 60m", () => {
+  const stockServiceTs = fs.readFileSync(path.join(process.cwd(), "src/stockService.ts"), "utf8");
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+
+  assert.ok(stockServiceTs.includes("PARTIAL_CACHE_TTL_MS = 15_000"), "Partial (<5) featured whale lists must expire in 15s instead of poisoning a 60m cache");
+  assert.ok(stockServiceTs.includes("VERIFY_BUDGET_MS = 28_000"), "Candidate verification must have its own 28s budget separate from holder discovery");
+  assert.ok(stockServiceTs.includes("i += 4") && stockServiceTs.includes("withTimeout(verifyCandidate(addr, meta), 8_000, null)"), "Candidate batches must run 4-at-a-time with 8s timeout to avoid minDelayMs starvation");
+  assert.ok(appJs.includes("appState.featuredWhalesCache.length >= 4"), "Client must not permanently cache partial (<4) featured whale lists");
+});
