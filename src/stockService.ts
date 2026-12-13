@@ -578,17 +578,6 @@ export class StockForensicsService {
   private readonly walletBalancesCache = new TtlCache<Array<{ network: string; tokenAddress: string; symbol: string; name: string; valueUsd: number }>>(2 * 60_000);
   private readonly walletTradesCache = new TtlCache<Array<{ timestamp: string; kind: "buy" | "sell"; fromTokenAddress: string; toTokenAddress: string; volumeUsd: number; priceToUsd: number; priceFromUsd: number; dex: string; txHash: string }>>(2 * 60_000);
   private readonly quotedPoolsCache = new TtlCache<StockQuotedPool[]>(2 * 60_000);
-  private readonly featuredWhalesCache = new TtlCache<Array<{
-    walletAddress: string;
-    shortAddress: string;
-    label: string;
-    topTickers: string[];
-    realizedPnlUsd: number;
-    currentHoldingsUsd: number;
-    activePositions: number;
-    equityTrades: number;
-    tier: "WHALE" | "SMART_MONEY";
-  }>>(60 * 60_000);
   private lastKnownFeaturedWhales: Array<{
     walletAddress: string;
     shortAddress: string;
@@ -600,6 +589,18 @@ export class StockForensicsService {
     equityTrades: number;
     tier: "WHALE" | "SMART_MONEY";
   }> | null = null;
+  private featuredWhalesUpdatedAt = 0;
+  private featuredWhalesInflight: Promise<Array<{
+    walletAddress: string;
+    shortAddress: string;
+    label: string;
+    topTickers: string[];
+    realizedPnlUsd: number;
+    currentHoldingsUsd: number;
+    activePositions: number;
+    equityTrades: number;
+    tier: "WHALE" | "SMART_MONEY";
+  }>> | null = null;
   private readonly reserveBaseline = new Map<string, number>();
 
   constructor(apiKey?: string | null) {
@@ -1045,7 +1046,19 @@ export class StockForensicsService {
       tier: "WHALE" | "SMART_MONEY";
     }>
   > {
-    return this.featuredWhalesCache.getOrSet("featured_wrapped_whales", async () => {
+    const FULL_CACHE_TTL_MS = 60 * 60_000;
+    const PARTIAL_CACHE_TTL_MS = 15_000;
+    if (this.lastKnownFeaturedWhales && this.lastKnownFeaturedWhales.length > 0) {
+      const ttl = this.lastKnownFeaturedWhales.length >= 5 ? FULL_CACHE_TTL_MS : PARTIAL_CACHE_TTL_MS;
+      if (Date.now() - this.featuredWhalesUpdatedAt < ttl) {
+        return this.lastKnownFeaturedWhales;
+      }
+    }
+    if (this.featuredWhalesInflight) {
+      return this.featuredWhalesInflight;
+    }
+
+    const compute = async () => {
       const short = (addr: string) =>
         addr.length > 10 ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : addr;
 
@@ -1079,18 +1092,17 @@ export class StockForensicsService {
         return [flagshipDefault];
       }
 
-      const startedAt = Date.now();
-      const TIME_BUDGET_MS = 9_000;
+      const VERIFY_BUDGET_MS = 28_000;
       const withTimeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
         Promise.race([p, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 
       // Build unified RWA lookup for strict equity-only verification (using already-warmed core tickers)
       const knownByMint = this.buildKnownWrapperMap();
       const [markets, evals] = await Promise.all([
-        withTimeout(this.listRwaStocks().catch(() => []), 3_500, []),
+        withTimeout(this.listRwaStocks().catch(() => []), 6_000, []),
         Promise.all(
-          ["NVDA", "TSLA", "SPY", "QQQ", "CRCL", "MSTR"].map((t) =>
-            withTimeout(this.evaluateStock(t).catch(() => null), 4_000, null)
+          ["NVDA", "TSLA", "SPY", "QQQ", "CRCL", "MSTR", "AAPL", "GOOGL"].map((t) =>
+            withTimeout(this.evaluateStock(t).catch(() => null), 8_000, null)
           )
         ),
       ]);
@@ -1110,10 +1122,10 @@ export class StockForensicsService {
       }
 
       const holderBatches = await Promise.all(
-        primaryMints.slice(0, 5).map(async ({ mint, symbol }) => {
+        primaryMints.slice(0, 8).map(async ({ mint, symbol }) => {
           const res = await withTimeout(
             this.baseClient!.getTopHolders(mint).catch(() => ({ holders: [] })),
-            3_500,
+            8_000,
             { holders: [] }
           );
           return { symbol, holders: res.holders || [] };
@@ -1240,13 +1252,15 @@ export class StockForensicsService {
         }
       };
 
+      const verifyStartedAt = Date.now();
       const verified: FeaturedWhaleRow[] = [];
       const candidates = [...candidateMeta.entries()].slice(0, 60);
-      for (let i = 0; i < candidates.length && verified.length < 4; i += 8) {
-        if (Date.now() - startedAt > TIME_BUDGET_MS) break;
-        const batch = candidates.slice(i, i + 8);
+      // Batch by 4 (8 CoinGecko calls per batch, matching minDelayMs: 180) with 8s timeout so candidates never starve
+      for (let i = 0; i < candidates.length && verified.length < 4; i += 4) {
+        if (Date.now() - verifyStartedAt > VERIFY_BUDGET_MS) break;
+        const batch = candidates.slice(i, i + 4);
         const results = await Promise.all(
-          batch.map(([addr, meta]) => withTimeout(verifyCandidate(addr, meta), 3_000, null))
+          batch.map(([addr, meta]) => withTimeout(verifyCandidate(addr, meta), 8_000, null))
         );
         for (const r of results) {
           if (r) verified.push(r);
@@ -1261,12 +1275,19 @@ export class StockForensicsService {
       );
 
       const finalRows = [flagshipDefault, ...verified.slice(0, 4)].slice(0, 5);
-      if (finalRows.length >= 2) {
+      if (finalRows.length >= (this.lastKnownFeaturedWhales?.length || 0)) {
         this.lastKnownFeaturedWhales = finalRows;
+        this.featuredWhalesUpdatedAt = Date.now();
         return finalRows;
       }
+      this.featuredWhalesUpdatedAt = Date.now();
       return this.lastKnownFeaturedWhales || finalRows;
+    };
+
+    this.featuredWhalesInflight = compute().finally(() => {
+      this.featuredWhalesInflight = null;
     });
+    return this.featuredWhalesInflight;
   }
 
   async getHeatmapSummaries(tickers?: string[]): Promise<StockEvaluation[]> {
