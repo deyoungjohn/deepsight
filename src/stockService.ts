@@ -588,7 +588,18 @@ export class StockForensicsService {
     activePositions: number;
     equityTrades: number;
     tier: "WHALE" | "SMART_MONEY";
-  }>>(30 * 60_000);
+  }>>(60 * 60_000);
+  private lastKnownFeaturedWhales: Array<{
+    walletAddress: string;
+    shortAddress: string;
+    label: string;
+    topTickers: string[];
+    realizedPnlUsd: number;
+    currentHoldingsUsd: number;
+    activePositions: number;
+    equityTrades: number;
+    tier: "WHALE" | "SMART_MONEY";
+  }> | null = null;
   private readonly reserveBaseline = new Map<string, number>();
 
   constructor(apiKey?: string | null) {
@@ -1068,13 +1079,18 @@ export class StockForensicsService {
         return [flagshipDefault];
       }
 
-      // Build unified RWA lookup for strict equity-only verification
+      const startedAt = Date.now();
+      const TIME_BUDGET_MS = 9_000;
+      const withTimeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
+        Promise.race([p, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+
+      // Build unified RWA lookup for strict equity-only verification (using already-warmed core tickers)
       const knownByMint = this.buildKnownWrapperMap();
       const [markets, evals] = await Promise.all([
-        this.listRwaStocks().catch(() => []),
+        withTimeout(this.listRwaStocks().catch(() => []), 3_500, []),
         Promise.all(
-          ["NVDA", "TSLA", "SPY", "QQQ", "CRCL", "MSTR", "COIN", "AAPL", "META", "GOOGL"].map((t) =>
-            this.evaluateStock(t).catch(() => null)
+          ["NVDA", "TSLA", "SPY", "QQQ", "CRCL", "MSTR"].map((t) =>
+            withTimeout(this.evaluateStock(t).catch(() => null), 4_000, null)
           )
         ),
       ]);
@@ -1094,8 +1110,12 @@ export class StockForensicsService {
       }
 
       const holderBatches = await Promise.all(
-        primaryMints.slice(0, 8).map(async ({ mint, symbol }) => {
-          const res = await this.baseClient!.getTopHolders(mint).catch(() => ({ holders: [] }));
+        primaryMints.slice(0, 5).map(async ({ mint, symbol }) => {
+          const res = await withTimeout(
+            this.baseClient!.getTopHolders(mint).catch(() => ({ holders: [] })),
+            3_500,
+            { holders: [] }
+          );
           return { symbol, holders: res.holders || [] };
         })
       );
@@ -1223,8 +1243,11 @@ export class StockForensicsService {
       const verified: FeaturedWhaleRow[] = [];
       const candidates = [...candidateMeta.entries()].slice(0, 60);
       for (let i = 0; i < candidates.length && verified.length < 4; i += 8) {
+        if (Date.now() - startedAt > TIME_BUDGET_MS) break;
         const batch = candidates.slice(i, i + 8);
-        const results = await Promise.all(batch.map(([addr, meta]) => verifyCandidate(addr, meta)));
+        const results = await Promise.all(
+          batch.map(([addr, meta]) => withTimeout(verifyCandidate(addr, meta), 3_000, null))
+        );
         for (const r of results) {
           if (r) verified.push(r);
         }
@@ -1237,7 +1260,12 @@ export class StockForensicsService {
           (a.currentHoldingsUsd + Math.max(0, a.realizedPnlUsd))
       );
 
-      return [flagshipDefault, ...verified.slice(0, 4)].slice(0, 5);
+      const finalRows = [flagshipDefault, ...verified.slice(0, 4)].slice(0, 5);
+      if (finalRows.length >= 2) {
+        this.lastKnownFeaturedWhales = finalRows;
+        return finalRows;
+      }
+      return this.lastKnownFeaturedWhales || finalRows;
     });
   }
 
