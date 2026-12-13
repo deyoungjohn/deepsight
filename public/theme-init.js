@@ -11,3 +11,4 @@
     (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   document.documentElement.setAttribute("data-theme", resolved);
 })();
+try { document.documentElement.dataset.routeKind = window.location.pathname.startsWith("/app") ? "app" : "public"; } catch (_) {}

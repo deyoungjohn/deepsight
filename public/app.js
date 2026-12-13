@@ -152,6 +152,8 @@ const appState = {
   quotedPoolsCache: null,
   walletAuditCache: new Map(),
   wrappedCache: new Map(),
+  featuredWhalesCache: null,
+  featuredWhalesPromise: null,
   lastWrappedKey: null,
 };
 
@@ -219,6 +221,75 @@ async function fetchKnownMarkets() {
     appState.knownMarketsPromise = null;
   });
   return appState.knownMarketsPromise;
+}
+
+async function fetchFeaturedWhales() {
+  if (Array.isArray(appState.featuredWhalesCache) && appState.featuredWhalesCache.length > 0) {
+    return appState.featuredWhalesCache;
+  }
+  if (appState.featuredWhalesPromise) return appState.featuredWhalesPromise;
+  appState.featuredWhalesPromise = (async () => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const resp = await fetch("/api/stocks/wrapped/whales");
+        if (!resp.ok) continue;
+        const json = await resp.json();
+        const whales = Array.isArray(json?.whales) ? json.whales : [];
+        if (whales.length > 0) {
+          appState.featuredWhalesCache = whales;
+          return whales;
+        }
+      } catch (_) {}
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 900));
+    }
+    return [];
+  })().finally(() => {
+    appState.featuredWhalesPromise = null;
+  });
+  return appState.featuredWhalesPromise;
+}
+
+async function hydrateWhaleCardsGrid(containerEl, { maxCards = 5, selectedWallet = "", onSelect } = {}) {
+  if (!containerEl) return;
+  try {
+    const whales = (await fetchFeaturedWhales()).slice(0, maxCards);
+    if (whales.length === 0) {
+      containerEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">Featured whale wallets are warming up.</p>`;
+      return;
+    }
+    containerEl.innerHTML = whales
+      .map((w) => {
+        const isSelected = String(selectedWallet || "") === w.walletAddress;
+        const tickers = (w.topTickers || []).slice(0, 3).join(" · ") || "Solana RWAs";
+        const pnlVal = Number(w.realizedPnlUsd || 0);
+        const chipClass = pnlVal >= 0 ? "chip-positive" : "chip-danger";
+        const chipText = `${pnlVal >= 0 ? "+" : "-"}${fmtUsd(Math.abs(pnlVal))}`;
+        const heldPrefix = w.currentHoldingsUsd > 0 ? `${fmtUsd(w.currentHoldingsUsd)} held · ` : "";
+        return `
+          <button type="button" class="wrapped-whale-card ${isSelected ? "is-active" : ""}" data-whale-wallet="${escapeHtml(w.walletAddress)}">
+            <div class="wrapped-whale-top">
+              <span class="wrapped-whale-addr">${escapeHtml(w.shortAddress)}</span>
+              <span class="kpi-chip ${chipClass}">${chipText}</span>
+            </div>
+            <div class="wrapped-whale-label">${escapeHtml(w.label)}</div>
+            <div class="wrapped-whale-tickers">${escapeHtml(heldPrefix + tickers)}</div>
+          </button>
+        `;
+      })
+      .join("");
+
+    containerEl.querySelectorAll("[data-whale-wallet]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const addr = btn.getAttribute("data-whale-wallet");
+        if (!addr) return;
+        containerEl.querySelectorAll(".wrapped-whale-card").forEach((c) => c.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        if (typeof onSelect === "function") onSelect(addr);
+      });
+    });
+  } catch (_) {
+    containerEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">Unable to load featured whale wallets right now.</p>`;
+  }
 }
 
 function resolveKnownMarket(rawQuery, markets) {
@@ -465,10 +536,10 @@ function renderBouncyAccordionHtml() {
     <div class="bouncy-accordion" id="faq-bouncy-accordion">
       ${FAQ_ITEMS.map(
         (item, index) => `
-        <details class="bouncy-row-card" data-faq-card="${item.id}"${index === 0 ? " open" : ""}>
+        <details class="bouncy-row-card" data-faq-card="${item.id}" data-starts-group="${index <= 1 ? "true" : "false"}" data-ends-group="${index === 0 || index === FAQ_ITEMS.length - 1 ? "true" : "false"}" data-separated="${index === 1 ? "true" : "false"}"${index === 0 ? " open" : ""}>
           <summary class="bouncy-trigger">
-            <span class="bouncy-chevron" aria-hidden="true">${ICONS.chevron}</span>
             <span class="bouncy-title">${item.title}</span>
+            <span class="bouncy-chevron" aria-hidden="true">${ICONS.chevron}</span>
           </summary>
           <div class="bouncy-content-inner">${item.description}</div>
         </details>`
@@ -477,7 +548,42 @@ function renderBouncyAccordionHtml() {
   `;
 }
 
-function updateBouncyAccordionInPlace() {}
+function updateBouncyAccordionInPlace() {
+  const root = document.getElementById("faq-bouncy-accordion");
+  if (!root) return;
+  const cards = Array.from(root.querySelectorAll("details.bouncy-row-card"));
+  const syncGroups = () => {
+    const activeIndex = cards.findIndex((c) => c.open);
+    cards.forEach((card, index) => {
+      const isOpen = card.open;
+      const previousIsOpen = activeIndex !== -1 && activeIndex === index - 1;
+      const nextIsOpen = activeIndex !== -1 && activeIndex === index + 1;
+      const startsGroup = isOpen || index === 0 || previousIsOpen;
+      const endsGroup = isOpen || index === cards.length - 1 || nextIsOpen;
+      const separatedFromPrevious = index > 0 && (isOpen || previousIsOpen);
+      card.dataset.startsGroup = startsGroup ? "true" : "false";
+      card.dataset.endsGroup = endsGroup ? "true" : "false";
+      card.dataset.separated = separatedFromPrevious ? "true" : "false";
+    });
+  };
+
+  if (root.dataset.bouncyBound !== "true") {
+    root.dataset.bouncyBound = "true";
+    cards.forEach((card) => {
+      const summary = card.querySelector("summary.bouncy-trigger");
+      summary?.addEventListener("click", (e) => {
+        e.preventDefault();
+        const willOpen = !card.open;
+        cards.forEach((other) => {
+          if (other !== card && other.open) other.open = false;
+        });
+        card.open = willOpen;
+        syncGroups();
+      });
+    });
+  }
+  syncGroups();
+}
 
 /* ==========================================================================
    CONVERT StockEvaluation -> GraphCanvasController PAYLOAD
@@ -736,9 +842,9 @@ function renderLandingPage() {
     <div class="public-shell">
       ${renderPublicNav("/")}
       <main id="main-content" class="public-container animate-page-in">
-        <section class="hero-grid">
+        <section class="hero-grid landing-reveal is-visible">
           <div>
-            <h1 class="hero-title">Live Spreads, Off-Hours Flow &amp; Wallet Risk for Solana Tokenized Stocks</h1>
+            <h1 class="hero-title">Deep Insights and Analytics for Tokenized Stocks Traders on Solana</h1>
             <p class="hero-sub">
               Built for Solana arb traders, equity holders, and market writers. DeepSight compares competing SPL stock wrappers (xStocks, Ondo, Remora), tracks 24/7 off-hours drift vs. 16:00 ET close, and audits wallet issuer risk in one terminal.
             </p>
@@ -789,10 +895,25 @@ function renderLandingPage() {
                 <div class="split-anomalous" id="landing-flow-anomalous" style="width:35%"></div>
               </div>
             </div>
+            <div class="preview-subcard">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
+                <span class="kpi-label">Live Solana Equities Tape</span>
+                <span class="kpi-chip chip-positive" id="landing-tape-count">98+ RWAs</span>
+              </div>
+              <div class="landing-hero-tape" id="landing-hero-tape">
+                <div class="landing-hero-tape-row"><span><strong>NVDA</strong> <span class="muted">NVIDIA</span></span><span class="muted">Loading…</span></div>
+                <div class="landing-hero-tape-row"><span><strong>TSLA</strong> <span class="muted">Tesla</span></span><span class="muted">Loading…</span></div>
+                <div class="landing-hero-tape-row"><span><strong>SPY</strong> <span class="muted">S&amp;P 500</span></span><span class="muted">Loading…</span></div>
+              </div>
+              <div class="landing-hero-foot">
+                <span>xStocks · Ondo · Remora · Backpack</span>
+                <span id="landing-hero-reserve">Solana DEX Liquidity</span>
+              </div>
+            </div>
           </div>
         </section>
 
-        <section class="ecosystem-strip">
+        <section class="ecosystem-strip landing-reveal">
           <p class="muted" style="font-size:0.875rem;font-weight:500;">Built natively for Solana tokenized equities &amp; RWA liquidity</p>
           <div class="ecosystem-marquee" aria-label="Solana tokenized equities ecosystem">
             <div class="ecosystem-marquee-track">
@@ -816,7 +937,7 @@ function renderLandingPage() {
           </div>
         </section>
 
-        <section class="feature-split">
+        <section class="feature-split landing-reveal">
           <div>
             <h2 class="feature-title">Compare competing stock wrappers under one consolidated tape</h2>
             <p class="feature-body">
@@ -837,7 +958,7 @@ function renderLandingPage() {
           </div>
         </section>
 
-        <section class="feature-split reverse">
+        <section class="feature-split reverse landing-reveal">
           <div>
             <h2 class="feature-title">X-ray 24/7 off-hours price discovery when Wall Street is closed</h2>
             <p class="feature-body">
@@ -858,15 +979,33 @@ function renderLandingPage() {
           </div>
         </section>
 
-        <section class="amber-banner">
-          <div>
-            <h2>Audit any Solana wallet's tokenized equity exposure in seconds.</h2>
-            <p style="opacity:0.92;font-size:0.95rem;margin-top:4px;">Check issuer concentration, live depeg severity, and thin-pool warnings across all holdings.</p>
+        <section class="amber-banner amber-banner-showcase landing-reveal">
+          <div class="amber-banner-head">
+            <div>
+              <h2>Audit any Solana wallet's tokenized equity exposure in seconds.</h2>
+              <p style="opacity:0.92;font-size:0.95rem;margin-top:6px;">Check issuer concentration, live depeg severity, and thin-pool warnings across all holdings.</p>
+            </div>
+            <div class="amber-banner-cta"><a href="/app/wallet-audit" data-link class="btn-light">Run Wallet Audit</a></div>
           </div>
-          <div class="amber-banner-cta"><a href="/app/wallet-audit" data-link class="btn-light">Run Wallet Audit</a></div>
+          <div class="amber-banner-shot-wrap">
+            <img src="/landing-wallet-audit.png" alt="DeepSight Wallet Equity Audit dashboard preview" class="landing-showcase-shot" loading="lazy" />
+          </div>
         </section>
 
-        <section>
+        <section class="feature-split landing-reveal" id="landing-wrapped-section">
+          <div>
+            <h2 class="feature-title">Relive your year with 2026 Solana Stocks Wrapped</h2>
+            <p class="feature-body">
+              Turn any Solana wallet or featured equity whale into a 9:16 FOMO-style recap video with audio—highlighting 2026 equity PnL, biggest stock buys, longest trading streak, and top convictions.
+            </p>
+            <div class="feature-cta-row"><a href="/app/wrapped" data-link class="btn-primary">Open 2026 Stocks Wrapped</a></div>
+          </div>
+          <div class="feature-visual landing-shot-frame">
+            <img src="/landing-stocks-wrapped.png" alt="2026 Solana Stock Trading Wrapped preview" class="landing-showcase-shot" loading="lazy" />
+          </div>
+        </section>
+
+        <section class="landing-reveal">
           <h2 class="feature-title" style="text-align:center;margin-bottom:24px;">Got Questions? We've Got Answers</h2>
           ${renderBouncyAccordionHtml()}
         </section>
@@ -875,6 +1014,26 @@ function renderLandingPage() {
     </div>
   `;
   updateBouncyAccordionInPlace();
+
+  // Smooth scroll reveal (fade-in + translate-up) for all landing sections
+  const revealEls = Array.from(document.querySelectorAll(".landing-reveal:not(.is-visible)"));
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion || typeof IntersectionObserver === "undefined") {
+    revealEls.forEach((el) => el.classList.add("is-visible"));
+  } else {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            io.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -36px 0px" }
+    );
+    revealEls.forEach((el) => io.observe(el));
+  }
 
   // Hydrate landing preview card with live /api/stocks/heatmap telemetry
   fetchHeatmap()
@@ -934,6 +1093,40 @@ function renderLandingPage() {
         flowTitle.textContent = `${fmtUsd(topFlow.lens2?.totalVolumeUsd || 0)} sampled · ${orgPct.toFixed(0)}% organic flow`;
         flowOrg.style.width = `${orgPct}%`;
         flowAnom.style.width = `${anomPct}%`;
+      }
+
+      // Hydrate Hero Live Solana Equities Tape
+      const heroTape = document.getElementById("landing-hero-tape");
+      const heroCount = document.getElementById("landing-tape-count");
+      const heroRes = document.getElementById("landing-hero-reserve");
+      if (heroTape) {
+        const preferred = ["NVDA", "TSLA", "SPY", "CRCL", "QQQ"];
+        const picked = [];
+        for (const sym of preferred) {
+          const found = stocks.find((s) => String(s.underlyingSymbol || "").toUpperCase() === sym);
+          if (found && picked.length < 3) picked.push(found);
+        }
+        for (const st of stocks) {
+          if (picked.length >= 3) break;
+          if (!picked.includes(st)) picked.push(st);
+        }
+        const totalRes = stocks.reduce((acc, s) => acc + Number(s.lens3?.totalSolanaReserveUsd || 0), 0);
+        if (heroCount) heroCount.textContent = `${stocks.length} Live Tickers`;
+        if (heroRes && totalRes > 0) heroRes.textContent = `${fmtUsd(totalRes)} Solana DEX TVL`;
+        heroTape.innerHTML = picked
+          .map((st) => {
+            const p = Number(st.lens3?.parity?.medianPriceUsd || st.wrappers?.[0]?.priceUsd || 0);
+            const bps = Number(st.lens3?.parity?.maxSpreadBps || 0);
+            const wLen = (st.wrappers || []).length;
+            return `<div class="landing-hero-tape-row">
+              <span><strong>${escapeHtml(st.underlyingSymbol)}</strong> <span class="muted">${wLen} wrapper${wLen === 1 ? "" : "s"}</span></span>
+              <span style="display:inline-flex;gap:10px;align-items:baseline;">
+                <span style="font-weight:600;">${fmtPrice(p)}</span>
+                <span style="color:${bps > 50 ? "var(--accent-text)" : "var(--positive)"};font-weight:600;">${bps} bps</span>
+              </span>
+            </div>`;
+          })
+          .join("");
       }
 
       // Hydrate Lens 1 mini wrapper spread table
@@ -2855,6 +3048,18 @@ async function renderWalletAuditPage() {
       <div id="wallet-audit-hint" class="input-validation-hint muted">Enter a valid Solana Base58 address (32–44 chars) or .sol / .sns domain.</div>
     </section>
 
+    <section class="section-card" id="audit-whales-section">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div>
+          <h2 class="section-title" style="margin-bottom:2px;">Featured 2026 Solana Equity Whales</h2>
+          <p class="muted" style="font-size:0.82rem;margin:0;">Click any whale wallet card to immediately audit their tokenized equity exposure.</p>
+        </div>
+      </div>
+      <div id="audit-whale-cards" class="wrapped-whale-grid audit-whale-grid">
+        <div class="wrapped-whale-card is-loading">Loading featured whale wallets…</div>
+      </div>
+    </section>
+
     <div id="wallet-audit-results">${
       initialWallet
         ? renderWalletAuditSkeleton()
@@ -3490,6 +3695,27 @@ async function renderWalletAuditPage() {
     runAudit(DEMO_AUDIT_WALLET);
   });
 
+  // Hydrate 4 clickable Featured Whale Wallet cards on Wallet Audit
+  void hydrateWhaleCardsGrid(document.getElementById("audit-whale-cards"), {
+    maxCards: 4,
+    selectedWallet: appState.auditWallet,
+    onSelect: (addr) => {
+      if (walletInput) {
+        walletInput.value = addr;
+        walletInput.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      syncWalletValidation();
+      appState.auditWallet = addr;
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("wallet", addr);
+        window.history.replaceState(null, "", `${u.pathname}${u.search}`);
+      } catch (_) {}
+      document.getElementById("wallet-audit-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      runAudit(addr);
+    },
+  });
+
   const connectBtn = document.getElementById("btn-connect-wallet");
   const syncConnectBtn = () => {
     if (!connectBtn) return;
@@ -3997,64 +4223,25 @@ async function renderWrapped2026Page() {
   document.getElementById("btn-wrapped-demo")?.addEventListener("click", runSampleDemo);
   document.getElementById("btn-wrapped-demo-empty")?.addEventListener("click", runSampleDemo);
 
-  // Hydrate 5 clickable Featured Whale Wallet cards (always visible to everyone on /app/wrapped)
-  const whaleGridEl = document.getElementById("wrapped-whale-cards");
-  const hydrateWhaleCards = async () => {
-    if (!whaleGridEl) return;
-    try {
-      const resp = await fetch("/api/stocks/wrapped/whales");
-      const json = resp.ok ? await resp.json() : { whales: [] };
-      const whales = Array.isArray(json.whales) ? json.whales.slice(0, 5) : [];
-      if (whales.length === 0) {
-        whaleGridEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">Featured whale wallets are warming up.</p>`;
-        return;
+  // Hydrate clickable Featured Whale Wallet cards (always visible to everyone on /app/wrapped)
+  void hydrateWhaleCardsGrid(document.getElementById("wrapped-whale-cards"), {
+    maxCards: 5,
+    selectedWallet: appState.wrappedWallet,
+    onSelect: (addr) => {
+      if (wInput) {
+        wInput.value = addr;
+        wInput.dispatchEvent(new Event("input", { bubbles: true }));
       }
-      whaleGridEl.innerHTML = whales
-        .map((w) => {
-          const isSelected = String(appState.wrappedWallet || "") === w.walletAddress;
-          const tickers = (w.topTickers || []).slice(0, 3).join(" · ") || "Solana RWAs";
-          const pnlVal = Number(w.realizedPnlUsd || 0);
-          const chipClass = pnlVal >= 0 ? "chip-positive" : "chip-danger";
-          const chipText = `${pnlVal >= 0 ? "+" : "-"}${fmtUsd(Math.abs(pnlVal))}`;
-          const heldPrefix = w.currentHoldingsUsd > 0 ? `${fmtUsd(w.currentHoldingsUsd)} held · ` : "";
-          return `
-            <button type="button" class="wrapped-whale-card ${isSelected ? "is-active" : ""}" data-whale-wallet="${escapeHtml(w.walletAddress)}">
-              <div class="wrapped-whale-top">
-                <span class="wrapped-whale-addr">${escapeHtml(w.shortAddress)}</span>
-                <span class="kpi-chip ${chipClass}">${chipText}</span>
-              </div>
-              <div class="wrapped-whale-label">${escapeHtml(w.label)}</div>
-              <div class="wrapped-whale-tickers">${escapeHtml(heldPrefix + tickers)}</div>
-            </button>
-          `;
-        })
-        .join("");
-
-      whaleGridEl.querySelectorAll("[data-whale-wallet]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const addr = btn.getAttribute("data-whale-wallet");
-          if (!addr) return;
-          whaleGridEl.querySelectorAll(".wrapped-whale-card").forEach((c) => c.classList.remove("is-active"));
-          btn.classList.add("is-active");
-          if (wInput) {
-            wInput.value = addr;
-            wInput.dispatchEvent(new Event("input", { bubbles: true }));
-          }
-          appState.wrappedWallet = addr;
-          try {
-            const u = new URL(window.location.href);
-            u.searchParams.set("wallet", addr);
-            window.history.replaceState(null, "", `${u.pathname}${u.search}`);
-          } catch (_) {}
-          document.getElementById("wrapped-stage-slot")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          loadWrapped(addr);
-        });
-      });
-    } catch (_) {
-      whaleGridEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">Unable to load featured whale wallets right now.</p>`;
-    }
-  };
-  void hydrateWhaleCards();
+      appState.wrappedWallet = addr;
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("wallet", addr);
+        window.history.replaceState(null, "", `${u.pathname}${u.search}`);
+      } catch (_) {}
+      document.getElementById("wrapped-stage-slot")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      loadWrapped(addr);
+    },
+  });
 
   const connectBtn = document.getElementById("btn-wrapped-connect");
   const syncConnect = () => {

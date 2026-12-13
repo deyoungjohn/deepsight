@@ -910,3 +910,47 @@ test("Session 65: Profitable-only human equity whales (5 cards via deeper holder
     "Parity Monitor must auto-load 20 RWAs and paginate at 10 per page so pagination controls appear immediately"
   );
 });
+
+
+test("Session 66: Wrapped audio from git-wrapped.mp4, landing hero & screenshots, bouncy-accordion FAQ physics, route-aware boot skeletons, and fast featured whales on Wallet Audit", () => {
+  const indexHtml = fs.readFileSync(path.join(process.cwd(), "public/index.html"), "utf8");
+  const themeInitJs = fs.readFileSync(path.join(process.cwd(), "public/theme-init.js"), "utf8");
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(process.cwd(), "public/styles.css"), "utf8");
+  const serverTs = fs.readFileSync(path.join(process.cwd(), "src/server.ts"), "utf8");
+  const stockServiceTs = fs.readFileSync(path.join(process.cwd(), "src/stockService.ts"), "utf8");
+
+  // 1. Extracted wrapped audio + landing showcase PNG assets exist and server serves .png
+  assert.ok(fs.existsSync(path.join(process.cwd(), "public/wrapped-audio.mp3")), "public/wrapped-audio.mp3 must exist");
+  assert.ok(fs.statSync(path.join(process.cwd(), "public/wrapped-audio.mp3")).size > 100_000, "public/wrapped-audio.mp3 must contain extracted audio");
+  assert.ok(fs.existsSync(path.join(process.cwd(), "public/landing-wallet-audit.png")), "public/landing-wallet-audit.png must exist");
+  assert.ok(fs.existsSync(path.join(process.cwd(), "public/landing-stocks-wrapped.png")), "public/landing-stocks-wrapped.png must exist");
+  assert.ok(serverTs.includes('".png": "image/png"'), "server.ts STATIC_MIME must serve .png assets");
+
+  // 2. Desktop left-aligned CTAs, mobile-only center alignment
+  assert.ok(stylesCss.includes(".feature-cta-row {\n  display: flex;\n  justify-content: flex-start;"), ".feature-cta-row must be left-aligned on desktop");
+  assert.ok(stylesCss.includes("@media (max-width: 768px) {\n  .feature-cta-row {\n    justify-content: center;"), ".feature-cta-row must center-align only on mobile");
+
+  // 3. Fast & pre-warmed Featured Whales + 4 whale cards on Wallet Audit
+  assert.ok(serverTs.includes("getFeaturedWrappedWhales()"), "server.ts cache warmer must pre-warm featured whales");
+  assert.ok(stockServiceTs.includes("lastKnownFeaturedWhales"), "stockService.ts must retain lastKnownFeaturedWhales fallback");
+  assert.ok(appJs.includes('id="audit-whale-cards"') && appJs.includes("maxCards: 4"), "Wallet Audit must render 4 featured whale cards");
+  assert.ok(appJs.includes("async function fetchFeaturedWhales()"), "app.js must share cached fetchFeaturedWhales across Wrapped and Wallet Audit");
+
+  // 4. Route-aware boot skeleton split + big content card below 4 KPI cards on AppShell skeleton
+  assert.ok(themeInitJs.includes("routeKind"), "theme-init.js must stamp data-route-kind before first paint");
+  assert.ok(indexHtml.includes("boot-skeleton-public") && indexHtml.includes("boot-skeleton-app"), "index.html must split public vs app boot skeletons");
+  assert.ok(indexHtml.includes("min-height:360px"), "AppShell boot skeleton must include a large content div below the 4 KPI cards");
+  assert.ok(stylesCss.includes('html[data-route-kind="public"] .boot-skeleton-app'), "styles.css must hide AppShell skeleton on public routes");
+
+  // 5. Bouncy accordion FAQ group-splitting & single-open wiring
+  assert.ok(appJs.includes("data-starts-group") && appJs.includes("data-ends-group") && appJs.includes("data-separated"), "Bouncy accordion must wire startsGroup/endsGroup/separatedFromPrevious");
+  assert.ok(stylesCss.includes("border-top-left-radius: 28px") && stylesCss.includes("margin-top: 12px"), "styles.css must apply 28px group radii and 12px open separation");
+
+  // 6. Hero H1 rewrite, taller hero card, Wallet Audit screenshot, 2026 Stocks Wrapped section, and scroll reveal
+  assert.ok(appJs.includes("Deep Insights and Analytics for Tokenized Stocks Traders on Solana"), "Landing hero H1 must match requested headline verbatim");
+  assert.ok(appJs.includes('id="landing-hero-tape"'), "Landing hero right card must include live equities tape rows");
+  assert.ok(appJs.includes('src="/landing-wallet-audit.png"'), "Wallet Audit landing section must embed rounded mocked screenshot");
+  assert.ok(appJs.includes('id="landing-wrapped-section"') && appJs.includes('src="/landing-stocks-wrapped.png"'), "Landing page must include 2026 Stocks Wrapped section with screenshot");
+  assert.ok(appJs.includes("landing-reveal") && appJs.includes("IntersectionObserver"), "Landing sections must have smooth fade-in + translate-up scroll reveal");
+});

@@ -29,6 +29,7 @@ const STATIC_MIME: Record<string, string> = {
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
   ".mp3": "audio/mpeg",
 };
 
@@ -684,10 +685,14 @@ if (isDirectRun) {
     );
     if (liveStockService.isLiveConfigured) {
       setTimeout(() => {
-        void liveStockService.warmTopTickersCache();
+        void liveStockService
+          .warmTopTickersCache()
+          .then(() => liveStockService.getFeaturedWrappedWhales().catch(() => {}));
       }, 500).unref();
       setInterval(() => {
-        void liveStockService.warmTopTickersCache();
+        void liveStockService
+          .warmTopTickersCache()
+          .then(() => liveStockService.getFeaturedWrappedWhales().catch(() => {}));
       }, CACHE_WARMER_INTERVAL_MS).unref();
     }
   });

@@ -1526,30 +1526,54 @@ input {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
 }
 
 .bouncy-row-card {
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--card-radius);
+  border-radius: 0;
+  margin-top: 0;
   box-shadow: var(--card-shadow);
-  transition: border-color 180ms var(--ease-out);
+  transition:
+    border-radius 550ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    margin-top 550ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 180ms var(--ease-out);
+}
+
+.bouncy-row-card[data-starts-group="true"] {
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+}
+
+.bouncy-row-card[data-ends-group="true"] {
+  border-bottom-left-radius: 28px;
+  border-bottom-right-radius: 28px;
+}
+
+.bouncy-row-card[data-separated="true"] {
+  margin-top: 12px;
+}
+
+.bouncy-row-card[data-separated="false"] + .bouncy-row-card[data-separated="false"] {
+  border-top-width: 0;
 }
 
 .bouncy-row-card[open] {
   border-color: var(--border-strong);
+  border-top-width: 1px;
 }
 
 .bouncy-trigger {
   list-style: none;
   display: flex;
-  min-height: 56px;
+  min-height: 60px;
   width: 100%;
   align-items: center;
-  gap: 12px;
-  padding: 14px 20px;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 24px;
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -6673,10 +6697,10 @@ body,
   }
 }
 
-/* Center-aligned CTAs on succeeding landing sections */
+/* Desktop: left-aligned CTAs on landing sections; centered only on mobile */
 .feature-cta-row {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   width: 100%;
 }
 
@@ -6790,5 +6814,177 @@ body,
   .lg-search-wrap:not(.lg-search-compact):has(.lg-search-submit) .lg-search-input {
     font-size: 0.92rem;
     padding: 10px 0;
+  }
+}
+
+
+/* ==========================================================================
+   SESSION 66: BOOT SKELETON ROUTE SPLIT, LANDING REVEAL & SHOWCASE SHOTS
+   ========================================================================== */
+
+html[data-route-kind="public"] .boot-skeleton-app {
+  display: none !important;
+}
+
+html[data-route-kind="app"] .boot-skeleton-public {
+  display: none !important;
+}
+
+.boot-skeleton-public {
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.boot-skeleton-public-nav {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.boot-skeleton-public-hero {
+  max-width: 1200px;
+  margin: 24px auto 0;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 32px;
+  align-items: start;
+}
+
+.boot-skeleton-app-main-card {
+  width: 100%;
+  min-height: 360px;
+  border-radius: 16px;
+  margin-top: 18px;
+}
+
+/* Landing section scroll reveal (fade-in + translate-up) */
+.landing-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.landing-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Hero taller live tape rows */
+.landing-hero-tape {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.landing-hero-tape-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+
+.landing-hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.76rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+/* Mocked landing showcase screenshots (Wallet Audit & 2026 Stocks Wrapped) */
+.landing-shot-frame {
+  padding: 12px;
+  border-radius: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--card-shadow);
+}
+
+.landing-showcase-shot {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24);
+}
+
+.amber-banner-showcase {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 24px;
+}
+
+.amber-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.amber-banner-shot-wrap {
+  width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(15, 17, 23, 0.2);
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.audit-whale-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1024px) {
+  .audit-whale-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .feature-cta-row {
+    justify-content: center;
+  }
+
+  .amber-banner-head {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .boot-skeleton-public-hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .audit-whale-grid {
+    grid-template-columns: 1fr;
   }
 }
