@@ -598,8 +598,11 @@ export class GraphCanvasController {
     this._didDrag = false;
     this._downHit = null;
     this._pointerDownInCanvas = false;
+    this._activePointerId = null;
 
     this._onDown = (ev) => {
+      if (this._activePointerId !== null) return;
+      this._activePointerId = ev.pointerId;
       this._pointerDownInCanvas = true;
       this._downPos = { x: ev.clientX, y: ev.clientY };
       this._didDrag = false;
@@ -616,22 +619,43 @@ export class GraphCanvasController {
     };
 
     this._onMove = (ev) => {
+      if (this._activePointerId !== null && ev.pointerId !== this._activePointerId) return;
+      const rect = this.canvas.getBoundingClientRect();
       if (this._downPos) {
         const moved = Math.hypot(ev.clientX - this._downPos.x, ev.clientY - this._downPos.y);
-        if (moved > 4) this._didDrag = true;
+        if (moved > 6) this._didDrag = true;
       }
       if (this.dragNode) {
-        const w = this.screenToWorld(ev.clientX, ev.clientY);
+        // On touch devices, leaving the canvas (e.g. scrolling outside) cancels drag instead of pulling the node away
+        if (
+          ev.pointerType === "touch" &&
+          (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom)
+        ) {
+          this._onUp(ev);
+          return;
+        }
+        if (!this._didDrag) return;
+        const pad = Math.max(20, (this.dragNode.r || 18) * this.camera.zoom + 8);
+        const clampedX = Math.max(rect.left + pad, Math.min(rect.right - pad, ev.clientX));
+        const clampedY = Math.max(rect.top + pad, Math.min(rect.bottom - pad, ev.clientY));
+        const w = this.screenToWorld(clampedX, clampedY);
         this.dragNode.x = w.x;
         this.dragNode.y = w.y;
         return;
       }
       if (this.panning) {
+        if (
+          ev.pointerType === "touch" &&
+          (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom)
+        ) {
+          this._onUp(ev);
+          return;
+        }
+        if (!this._didDrag) return;
         this.camera.x = ev.clientX - this.panStart.x;
         this.camera.y = ev.clientY - this.panStart.y;
         return;
       }
-      const rect = this.canvas.getBoundingClientRect();
       if (
         ev.clientX < rect.left ||
         ev.clientX > rect.right ||
@@ -669,10 +693,15 @@ export class GraphCanvasController {
       }
     };
 
-    this._onUp = () => {
+    this._onUp = (ev) => {
+      if (ev && typeof ev.pointerId === "number" && this._activePointerId !== null && ev.pointerId !== this._activePointerId) {
+        return;
+      }
+      const isCancel = Boolean(ev && (ev.type === "pointercancel" || ev.type === "blur"));
       const wasInCanvas = this._pointerDownInCanvas;
       this._pointerDownInCanvas = false;
-      if (wasInCanvas && !this._didDrag) {
+      this._activePointerId = null;
+      if (wasInCanvas && !this._didDrag && !isCancel) {
         if (this._downHit) {
           if (this.selectedNodeId === this._downHit.id) {
             this.selectedNodeId = null;
@@ -702,6 +731,8 @@ export class GraphCanvasController {
     this.canvas.addEventListener("pointerdown", this._onDown);
     window.addEventListener("pointermove", this._onMove);
     window.addEventListener("pointerup", this._onUp);
+    window.addEventListener("pointercancel", this._onUp);
+    window.addEventListener("blur", this._onUp);
     this.canvas.addEventListener("wheel", this._onWheel, { passive: false });
   }
 
@@ -719,6 +750,8 @@ export class GraphCanvasController {
     this.canvas.removeEventListener("pointerdown", this._onDown);
     window.removeEventListener("pointermove", this._onMove);
     window.removeEventListener("pointerup", this._onUp);
+    window.removeEventListener("pointercancel", this._onUp);
+    window.removeEventListener("blur", this._onUp);
     this.canvas.removeEventListener("wheel", this._onWheel);
   }
 }

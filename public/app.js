@@ -794,13 +794,25 @@ function renderLandingPage() {
 
         <section class="ecosystem-strip">
           <p class="muted" style="font-size:0.875rem;font-weight:500;">Built natively for Solana tokenized equities &amp; RWA liquidity</p>
-          <div class="ecosystem-logos">
-            <span class="eco-pill">CoinGecko API</span>
-            <span class="eco-pill">Backed (xStocks)</span>
-            <span class="eco-pill">Ondo Global Markets</span>
-            <span class="eco-pill">Raydium &amp; Orca</span>
-            <span class="eco-pill">Meteora DAMM v2</span>
-            <span class="eco-pill">Solana Blinks</span>
+          <div class="ecosystem-marquee" aria-label="Solana tokenized equities ecosystem">
+            <div class="ecosystem-marquee-track">
+              <div class="ecosystem-marquee-group">
+                <span class="eco-pill">CoinGecko API</span>
+                <span class="eco-pill">Backed (xStocks)</span>
+                <span class="eco-pill">Ondo Global Markets</span>
+                <span class="eco-pill">Raydium &amp; Orca</span>
+                <span class="eco-pill">Meteora DAMM v2</span>
+                <span class="eco-pill">Solana Blinks</span>
+              </div>
+              <div class="ecosystem-marquee-group" aria-hidden="true">
+                <span class="eco-pill">CoinGecko API</span>
+                <span class="eco-pill">Backed (xStocks)</span>
+                <span class="eco-pill">Ondo Global Markets</span>
+                <span class="eco-pill">Raydium &amp; Orca</span>
+                <span class="eco-pill">Meteora DAMM v2</span>
+                <span class="eco-pill">Solana Blinks</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -810,7 +822,7 @@ function renderLandingPage() {
             <p class="feature-body">
               NVDA, TSLA, SPY, and AAPL trade simultaneously across multiple Solana issuers and DEX pools. DeepSight calculates live cross-issuer basis spreads in basis points and identifies the cheapest wrapper and deepest pool instantaneously.
             </p>
-            <a href="/app/stocks/NVDA" data-link class="btn-primary">Inspect NVDA Terminal</a>
+            <div class="feature-cta-row"><a href="/app/stocks/NVDA" data-link class="btn-primary">Inspect NVDA Terminal</a></div>
           </div>
           <div class="feature-visual hero-preview-frame" id="landing-lens1-visual">
             <div class="preview-subcard" style="gap:10px;">
@@ -831,7 +843,7 @@ function renderLandingPage() {
             <p class="feature-body">
               Tokenized stocks never close. DeepSight buckets every Solana equity swap into U.S. Regular Trading Hours, After-Hours, Asia Overnight, Europe Pre-Market, and Weekend regimes—revealing who moves prices before the NYSE opening bell.
             </p>
-            <a href="/app/session-xray" data-link class="btn-primary">Open 24/7 Session X-Ray</a>
+            <div class="feature-cta-row"><a href="/app/session-xray" data-link class="btn-primary">Open 24/7 Session X-Ray</a></div>
           </div>
           <div class="feature-visual hero-preview-frame" id="landing-lens2-visual">
             <div class="preview-subcard" style="gap:10px;">
@@ -851,7 +863,7 @@ function renderLandingPage() {
             <h2>Audit any Solana wallet's tokenized equity exposure in seconds.</h2>
             <p style="opacity:0.92;font-size:0.95rem;margin-top:4px;">Check issuer concentration, live depeg severity, and thin-pool warnings across all holdings.</p>
           </div>
-          <a href="/app/wallet-audit" data-link class="btn-light">Run Wallet Audit</a>
+          <div class="amber-banner-cta"><a href="/app/wallet-audit" data-link class="btn-light">Run Wallet Audit</a></div>
         </section>
 
         <section>
@@ -1753,7 +1765,7 @@ async function renderStockDetailPage(ticker) {
           <span class="muted" style="font-size:0.78rem;">Median ${fmtPrice(ev.lens3.parity.medianPriceUsd)} · Ref Close ${ev.lens3.parity.referenceCloseUsd ? fmtPrice(ev.lens3.parity.referenceCloseUsd) : "N/A"}</span>
         </div>
       </div>
-      <div class="page-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="page-header-actions stock-header-actions">
         <button type="button" class="pill-btn" id="btn-share-stock-png">Share Card (PNG)</button>
         <a href="/blink/stock/${encodeURIComponent(ev.underlyingSymbol)}" data-link class="pill-btn">Open Blink</a>
         <button type="button" class="pill-btn" id="btn-copy-blink">Copy Blink URL</button>
@@ -2590,10 +2602,11 @@ async function renderParityRadarPage() {
       return true;
     });
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
+    const PARITY_PAGE_SIZE = 20;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PARITY_PAGE_SIZE));
     appState.parityPage = Math.min(totalPages, Math.max(1, appState.parityPage));
-    const start = (appState.parityPage - 1) * TABLE_PAGE_SIZE;
-    const pageRows = filtered.slice(start, start + TABLE_PAGE_SIZE);
+    const start = (appState.parityPage - 1) * PARITY_PAGE_SIZE;
+    const pageRows = filtered.slice(start, start + PARITY_PAGE_SIZE);
 
     if (filtered.length === 0) {
       const exactCatalogMatch = q
@@ -2771,6 +2784,34 @@ async function renderParityRadarPage() {
       });
 
       renderParityMonitorTable();
+
+      // Auto-load up to 20 RWAs by default on Cross-Issuer Parity Monitor
+      const currentMergedCount = getMergedParityStocks().length;
+      if (currentMergedCount < 20 && !scanningBatch) {
+        const needed = 20 - currentMergedCount;
+        const initialExtra = getUnscannedCatalogSymbols().slice(0, needed);
+        if (initialExtra.length > 0) {
+          scanningBatch = true;
+          const scanBtnInit = document.getElementById("btn-parity-scan-more");
+          if (scanBtnInit) {
+            scanBtnInit.disabled = true;
+            scanBtnInit.textContent = `Loading ${currentMergedCount + initialExtra.length} RWAs…`;
+          }
+          fetch(`/api/stocks/heatmap?tickers=${encodeURIComponent(initialExtra.join(","))}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((batch) => {
+              for (const st of batch?.stocks || []) {
+                appState.parityExtraStocks.push(st);
+                appState.stockCache.set(st.underlyingSymbol.toUpperCase(), st);
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              scanningBatch = false;
+              renderParityMonitorTable();
+            });
+        }
+      }
     }
   };
 
