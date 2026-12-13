@@ -860,5 +860,53 @@ test("Session 64: Mobile hero 50/50 CTAs, visible hamburger SVG, ecosystem marqu
   assert.ok(css.includes(".sq-toggle {\n  display: grid;\n  grid-template-columns: 1fr 1fr;"), "Hub & Spoke and Liquidity vs Volume buttons must be 50/50 width");
   assert.ok(css.includes("border: 1px solid var(--border-strong);") && css.includes(".lg-search-field:focus-within"), "Mobile wallet search input must look like a real bordered input");
   assert.ok(geJs.includes('window.addEventListener("pointercancel", this._onUp)') && geJs.includes("_activePointerId"), "Graph engine must handle pointercancel, track active pointerId, and clamp dragged nodes inside canvas");
-  assert.ok(appJs.includes("const PARITY_PAGE_SIZE = 20;") && appJs.includes("currentMergedCount < 20"), "Cross-Issuer Parity Monitor must load and paginate 20 RWAs by default");
+  assert.ok(appJs.includes("currentMergedCount < 20"), "Cross-Issuer Parity Monitor must auto-load 20 RWAs by default");
+});
+
+test("Session 65: Profitable-only human equity whales (5 cards via deeper holder scan) and Parity Monitor 10/page pagination over 20 loaded", async () => {
+  const { isVerifiedHumanEquityWhale } = await import("../src/stockService.js");
+
+  // Negative PnL whale like DrAR...bCUs (-$27.6K) must be excluded from Featured Whales
+  assert.equal(
+    isVerifiedHumanEquityWhale({
+      walletAddress: "DrARSomeNegativeWhale11111111111111111111111",
+      totalRealizedPnlUsd: -27_600,
+      totalTokensTraded: 20,
+      equityTrades: 45,
+      allTrades: 120,
+      currentEquityWorthUsd: 1_960_000,
+      activeEquityPositions: 3,
+      equityPnlUsd: -27_600,
+    }),
+    false,
+    "Negative equity PnL whale must not appear in Featured Wrapped Whales"
+  );
+
+  // Profitable human whale with $15K held and +$8K equity PnL must pass
+  assert.equal(
+    isVerifiedHumanEquityWhale({
+      walletAddress: "7xKpProfitableHumanWhale22222222222222222222",
+      totalRealizedPnlUsd: 8_500,
+      totalTokensTraded: 30,
+      equityTrades: 64,
+      allTrades: 180,
+      currentEquityWorthUsd: 15_200,
+      activeEquityPositions: 2,
+      equityPnlUsd: 8_500,
+    }),
+    true,
+    "Profitable human equity whale must pass verification"
+  );
+
+  const stockSvc = fs.readFileSync(path.resolve(process.cwd(), "src", "stockService.ts"), "utf8");
+  assert.ok(
+    stockSvc.includes("const maxRank = 40;") && stockSvc.includes("slice(0, 60)"),
+    "getFeaturedWrappedWhales must scan deeper top-40 holders across 60 candidates to fill all 5 profitable whale slots"
+  );
+
+  const appJs = fs.readFileSync(path.resolve(process.cwd(), "public", "app.js"), "utf8");
+  assert.ok(
+    appJs.includes("Math.ceil(filtered.length / TABLE_PAGE_SIZE)") && appJs.includes("currentMergedCount < 20"),
+    "Parity Monitor must auto-load 20 RWAs and paginate at 10 per page so pagination controls appear immediately"
+  );
 });

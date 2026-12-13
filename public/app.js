@@ -2602,11 +2602,10 @@ async function renderParityRadarPage() {
       return true;
     });
 
-    const PARITY_PAGE_SIZE = 20;
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PARITY_PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil(filtered.length / TABLE_PAGE_SIZE));
     appState.parityPage = Math.min(totalPages, Math.max(1, appState.parityPage));
-    const start = (appState.parityPage - 1) * PARITY_PAGE_SIZE;
-    const pageRows = filtered.slice(start, start + PARITY_PAGE_SIZE);
+    const start = (appState.parityPage - 1) * TABLE_PAGE_SIZE;
+    const pageRows = filtered.slice(start, start + TABLE_PAGE_SIZE);
 
     if (filtered.length === 0) {
       const exactCatalogMatch = q
