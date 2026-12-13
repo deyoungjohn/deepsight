@@ -98,11 +98,11 @@ export function isVerifiedHumanEquityWhale(m: HumanEquityWhaleMetrics): boolean 
   ) {
     return false;
   }
-  if (!Number.isFinite(m.equityTrades) || m.equityTrades < 1 || m.equityTrades > 2_500) return false;
-  if (!Number.isFinite(m.allTrades) || m.allTrades > 10_000) return false;
-  if (!Number.isFinite(m.currentEquityWorthUsd) || m.currentEquityWorthUsd < 5_000) return false;
+  if (!Number.isFinite(m.equityTrades) || m.equityTrades < 1 || m.equityTrades > 3_500) return false;
+  if (!Number.isFinite(m.allTrades) || m.allTrades > 15_000) return false;
+  if (!Number.isFinite(m.currentEquityWorthUsd) || m.currentEquityWorthUsd < 2_500) return false;
   if (!Number.isFinite(m.activeEquityPositions) || m.activeEquityPositions < 1) return false;
-  if (!Number.isFinite(m.equityPnlUsd) || Math.abs(m.equityPnlUsd) > 10_000_000) return false;
+  if (!Number.isFinite(m.equityPnlUsd) || m.equityPnlUsd <= 0 || m.equityPnlUsd > 10_000_000) return false;
   return true;
 }
 
@@ -1073,7 +1073,7 @@ export class StockForensicsService {
       const [markets, evals] = await Promise.all([
         this.listRwaStocks().catch(() => []),
         Promise.all(
-          ["NVDA", "TSLA", "SPY", "QQQ", "CRCL", "MSTR", "COIN", "AAPL"].map((t) =>
+          ["NVDA", "TSLA", "SPY", "QQQ", "CRCL", "MSTR", "COIN", "AAPL", "META", "GOOGL"].map((t) =>
             this.evaluateStock(t).catch(() => null)
           )
         ),
@@ -1083,7 +1083,8 @@ export class StockForensicsService {
         if (m.symbol) rwaBySymbol.set(m.symbol.toUpperCase(), m);
       }
 
-      // 1. Gather real human whale candidates from top holders of liquid equity wrappers (holders actually own stock!)
+      // 1. Gather real human whale candidates from deeper top-40 holders of liquid equity wrappers
+      //    (top 1-5 are often DEX pools/custody vaults >15% supply, while ranks 5-40 contain real human whales)
       const candidateMeta = new Map<string, { label?: string | null; hintTicker?: string }>();
       const primaryMints: Array<{ mint: string; symbol: string }> = [];
       for (const ev of evals) {
@@ -1093,14 +1094,19 @@ export class StockForensicsService {
       }
 
       const holderBatches = await Promise.all(
-        primaryMints.slice(0, 6).map(async ({ mint, symbol }) => {
+        primaryMints.slice(0, 8).map(async ({ mint, symbol }) => {
           const res = await this.baseClient!.getTopHolders(mint).catch(() => ({ holders: [] }));
           return { symbol, holders: res.holders || [] };
         })
       );
-      for (const { symbol, holders } of holderBatches) {
-        for (const h of holders.slice(0, 12)) {
-          if (!h.address || h.address.length < 32 || h.address === flagship) continue;
+
+      // Interleave candidates across tickers (round-robin) so we sample diverse human whales quickly
+      const maxRank = 40;
+      for (let rankIdx = 0; rankIdx < maxRank; rankIdx++) {
+        for (const { symbol, holders } of holderBatches) {
+          const h = holders[rankIdx];
+          if (!h || !h.address || h.address.length < 32 || h.address === flagship) continue;
+          if (Number(h.percentage || 0) > 15) continue; // Skip >15% supply issuer/DEX vaults
           if (isExcludedInfraWallet(h.address, 0, { label: h.label })) continue;
           if (!candidateMeta.has(h.address)) {
             candidateMeta.set(h.address, { label: h.label, hintTicker: symbol });
@@ -1108,7 +1114,7 @@ export class StockForensicsService {
         }
       }
 
-      // 2. Also add non-bot smart money wallets from stock evaluations
+      // 2. Also add non-bot smart money wallets and active large equity traders from stock evaluations
       for (const ev of evals) {
         if (!ev) continue;
         for (const sw of ev.lens1.topSmartMoneyWallets || []) {
@@ -1215,9 +1221,9 @@ export class StockForensicsService {
       };
 
       const verified: FeaturedWhaleRow[] = [];
-      const candidates = [...candidateMeta.entries()].slice(0, 18);
-      for (let i = 0; i < candidates.length && verified.length < 6; i += 6) {
-        const batch = candidates.slice(i, i + 6);
+      const candidates = [...candidateMeta.entries()].slice(0, 60);
+      for (let i = 0; i < candidates.length && verified.length < 4; i += 8) {
+        const batch = candidates.slice(i, i + 8);
         const results = await Promise.all(batch.map(([addr, meta]) => verifyCandidate(addr, meta)));
         for (const r of results) {
           if (r) verified.push(r);
