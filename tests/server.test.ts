@@ -28,7 +28,7 @@ describe("DeepSight Equities Full-Stack HTTP Server & Multi-Route Terminal", () 
         "/app/stocks",
         "/app/stocks/NVDA",
         "/app/stocks/TSLA",
-        "/app/session-xray",
+        "/app/session-radar",
         "/app/parity-radar",
         "/app/wallet-audit",
         "/embed-widget",

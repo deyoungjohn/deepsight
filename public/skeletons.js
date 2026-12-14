@@ -147,7 +147,7 @@ export function renderStockDetailSkeleton(ticker = "") {
   `;
 }
 
-/* 3. /app/session-xray */
+/* 3. /app/session-radar */
 export function renderSessionXraySkeleton() {
   return `
     <div class="ds-sk-page" aria-busy="true" aria-label="Loading Session Radar">
