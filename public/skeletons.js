@@ -150,7 +150,7 @@ export function renderStockDetailSkeleton(ticker = "") {
 /* 3. /app/session-xray */
 export function renderSessionXraySkeleton() {
   return `
-    <div class="ds-sk-page" aria-busy="true" aria-label="Loading 24/7 Session X-Ray">
+    <div class="ds-sk-page" aria-busy="true" aria-label="Loading Session Radar">
       <div class="page-header-card">
         <div style="display:flex;flex-direction:column;gap:10px;flex:1;max-width:560px;">
           ${sk("260px", "28px", 8)}

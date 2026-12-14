@@ -53,7 +53,7 @@ const rootEl = document.getElementById("root");
 
 const MAIN_NAV = [
   { href: "/app/stocks", label: "Equities Heatmap", icon: "heatmap" },
-  { href: "/app/session-xray", label: "24/7 Session X-Ray", icon: "session" },
+  { href: "/app/session-xray", label: "Session Radar", icon: "session" },
   { href: "/app/parity-radar", label: "Parity & DeFi Radar", icon: "parity" },
   { href: "/app/wallet-audit", label: "Wallet Equity Audit", icon: "audit" },
   { href: "/app/wrapped", label: "2026 Stocks Wrapped", icon: "wrapped" },
@@ -974,7 +974,7 @@ function renderLandingPage() {
             <p class="feature-body">
               Tokenized stocks never close. DeepSight buckets every Solana equity swap into U.S. Regular Trading Hours, After-Hours, Asia Overnight, Europe Pre-Market, and Weekend regimes—revealing who moves prices before the NYSE opening bell.
             </p>
-            <div class="feature-cta-row"><a href="/app/session-xray" data-link class="btn-primary">Open 24/7 Session X-Ray</a></div>
+            <div class="feature-cta-row"><a href="/app/session-xray" data-link class="btn-primary">Open Session Radar</a></div>
           </div>
           <div class="feature-visual hero-preview-frame" id="landing-lens2-visual">
             <div class="preview-subcard" style="gap:10px;">
@@ -2413,7 +2413,7 @@ async function renderSessionXrayPage() {
   const shellHtml = `
     <div class="page-header-card">
       <div>
-        <h1 class="page-header-title">24/7 Equity Session X-Ray</h1>
+        <h1 class="page-header-title">Session Radar</h1>
         <p class="page-header-desc">Buy/sell flow attribution across U.S. RTH, After-Hours, Asia Overnight, Europe Pre-Market, and Weekend sessions.</p>
       </div>
       <div class="page-header-actions" style="flex-wrap:wrap;gap:10px;justify-content:flex-end;">
@@ -2434,7 +2434,7 @@ async function renderSessionXrayPage() {
         inputId: "session-xray-search-input",
         value: STARTER_TICKERS.includes(currentTicker) ? "" : currentTicker,
         placeholder: "Type a verified tokenized stock ticker (e.g. PLTR, HOOD, AMZN, TSM, TTWO)...",
-        ariaLabel: "Search any tokenized stock for 24/7 Session X-Ray",
+        ariaLabel: "Search any tokenized stock for Session Radar",
         submitLabel: "X-Ray Ticker",
       })}
       <div id="session-xray-hint" class="input-validation-hint muted">Loading verified CoinGecko tokenized equity catalog…</div>
@@ -4828,7 +4828,7 @@ function renderRoute() {
   if (blinkMatch) { setPageTitle(`${blinkMatch[1].toUpperCase()} Solana Blink`); return renderBlinkPage(blinkMatch[1]); }
   const embedMatch = pathname.match(/^\/embed\/stock\/([A-Za-z0-9._-]{1,80})$/);
   if (embedMatch) { setPageTitle(`${embedMatch[1].toUpperCase()} Live Embed`); return renderEmbedStockCard(embedMatch[1]); }
-  if (pathname === "/app/session-xray") { setPageTitle("24/7 Session X-Ray"); return renderSessionXrayPage(); }
+  if (pathname === "/app/session-xray") { setPageTitle("Session Radar"); return renderSessionXrayPage(); }
   if (pathname === "/app/parity-radar") { setPageTitle("Cross-Issuer Parity Radar"); return renderParityRadarPage(); }
   if (pathname === "/app/wallet-audit") { setPageTitle("Wallet Equity Audit"); return renderWalletAuditPage(); }
   if (pathname === "/app/wrapped") { setPageTitle("2026 Solana Stocks Wrapped"); return renderWrapped2026Page(); }
