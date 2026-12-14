@@ -921,20 +921,20 @@ function renderLandingPage() {
           <div class="ecosystem-marquee" aria-label="Solana tokenized equities ecosystem">
             <div class="ecosystem-marquee-track">
               <div class="ecosystem-marquee-group">
-                <span class="eco-pill">CoinGecko API</span>
-                <span class="eco-pill">Backed (xStocks)</span>
-                <span class="eco-pill">Ondo Global Markets</span>
-                <span class="eco-pill">Raydium &amp; Orca</span>
-                <span class="eco-pill">Meteora DAMM v2</span>
-                <span class="eco-pill">Solana Blinks</span>
+                <span class="eco-pill"><img src="/logos/coingecko.png" alt="CoinGecko" class="eco-pill-logo" />CoinGecko API</span>
+                <span class="eco-pill"><img src="/logos/xstocks.png" alt="Backed xStocks" class="eco-pill-logo" />Backed (xStocks)</span>
+                <span class="eco-pill"><img src="/logos/ondo.png" alt="Ondo Global Markets" class="eco-pill-logo is-light-bg" />Ondo Global Markets</span>
+                <span class="eco-pill"><span class="eco-pill-logo-pair"><img src="/logos/raydium.png" alt="Raydium" class="eco-pill-logo" /><img src="/logos/orca.png" alt="Orca" class="eco-pill-logo" /></span>Raydium &amp; Orca</span>
+                <span class="eco-pill"><img src="/logos/meteora.png" alt="Meteora" class="eco-pill-logo" />Meteora DAMM v2</span>
+                <span class="eco-pill"><img src="/logos/solana.png" alt="Solana" class="eco-pill-logo" />Solana Blinks</span>
               </div>
               <div class="ecosystem-marquee-group" aria-hidden="true">
-                <span class="eco-pill">CoinGecko API</span>
-                <span class="eco-pill">Backed (xStocks)</span>
-                <span class="eco-pill">Ondo Global Markets</span>
-                <span class="eco-pill">Raydium &amp; Orca</span>
-                <span class="eco-pill">Meteora DAMM v2</span>
-                <span class="eco-pill">Solana Blinks</span>
+                <span class="eco-pill"><img src="/logos/coingecko.png" alt="CoinGecko" class="eco-pill-logo" />CoinGecko API</span>
+                <span class="eco-pill"><img src="/logos/xstocks.png" alt="Backed xStocks" class="eco-pill-logo" />Backed (xStocks)</span>
+                <span class="eco-pill"><img src="/logos/ondo.png" alt="Ondo Global Markets" class="eco-pill-logo is-light-bg" />Ondo Global Markets</span>
+                <span class="eco-pill"><span class="eco-pill-logo-pair"><img src="/logos/raydium.png" alt="Raydium" class="eco-pill-logo" /><img src="/logos/orca.png" alt="Orca" class="eco-pill-logo" /></span>Raydium &amp; Orca</span>
+                <span class="eco-pill"><img src="/logos/meteora.png" alt="Meteora" class="eco-pill-logo" />Meteora DAMM v2</span>
+                <span class="eco-pill"><img src="/logos/solana.png" alt="Solana" class="eco-pill-logo" />Solana Blinks</span>
               </div>
             </div>
           </div>
@@ -991,7 +991,8 @@ function renderLandingPage() {
             <div class="amber-banner-cta"><a href="/app/wallet-audit" data-link class="btn-light">Run Wallet Audit</a></div>
           </div>
           <div class="amber-banner-shot-wrap">
-            <img src="/landing-wallet-audit.png" alt="DeepSight Wallet Equity Audit dashboard preview" class="landing-showcase-shot" loading="lazy" />
+            <img src="/landing-wallet-audit.png" alt="DeepSight Wallet Equity Audit dashboard preview" class="landing-showcase-shot landing-audit-shot-light" loading="lazy" />
+            <img src="/landing-wallet-audit-dark.png" alt="DeepSight Wallet Equity Audit dashboard preview" class="landing-showcase-shot landing-audit-shot-dark" loading="lazy" />
           </div>
         </section>
 
