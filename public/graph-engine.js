@@ -557,10 +557,16 @@ export class GraphCanvasController {
         else if (node.supplyPct > 0) tag = `${node.supplyPct.toFixed(1)}%`;
 
         let fontSize = Math.min(10, Math.max(8, Math.floor(node.r * 0.48)));
+        const minFont = String(node.id).startsWith("wrapper:") ? 6 : 7;
         ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
-        while (fontSize > 7 && ctx.measureText(tag).width > node.r * 1.78) {
+        while (fontSize > minFont && ctx.measureText(tag).width > node.r * 1.78) {
           fontSize -= 1;
           ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+        }
+        if (String(node.id).startsWith("wrapper:") && ctx.measureText(tag).width > node.r * 1.85) {
+          while (tag.length > 3 && ctx.measureText(tag).width > node.r * 1.85) {
+            tag = tag.slice(0, -1);
+          }
         }
         if (ctx.measureText(tag).width <= node.r * 1.85) {
           ctx.fillStyle =
