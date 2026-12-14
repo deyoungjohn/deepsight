@@ -607,15 +607,22 @@ function buildStockGraphForCanvas(ev) {
   const shortIssuerTag = (issuer) => {
     const raw = String(issuer || "").trim();
     if (!raw) return "";
+    const low = raw.toLowerCase();
+    if (low.includes("backpack")) return "BP";
+    if (low.includes("securitize")) return "SEC";
+    if (low.includes("ondo")) return "ONDO";
+    if (low.includes("xstocks") || low.includes("backed")) return "XS";
+    if (low.includes("prestocks")) return "PRE";
+    if (low.includes("remora")) return "REM";
     const first = raw.split(/[\s(]/)[0];
-    return first.slice(0, 8);
+    return first.slice(0, 3).toUpperCase();
   };
   for (const w of ev.wrappers) {
     const reserve = w.topPools.reduce((a, p) => a + p.reserveUsd, 0);
     const id = `wrapper:${w.mint}`;
     const symKey = String(w.tokenSymbol || "").toUpperCase();
     const issuerTag = (symCounts.get(symKey) || 0) > 1 ? shortIssuerTag(w.issuer) : "";
-    const shortLabel = issuerTag ? `${w.tokenSymbol} · ${issuerTag}` : w.tokenSymbol;
+    const shortLabel = issuerTag ? `${w.tokenSymbol}·${issuerTag}` : w.tokenSymbol;
     nodeIds.add(id);
     nodes.push({
       id,
