@@ -1,46 +1,32 @@
+import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, it } from "node:test";
 
-/**
- * Temporary pre-submission stealth guard (remove on 2026-12-14 before publishing
- * the final judge-facing README.md). Fails CI if sensitive hackathon or strategy
- * keywords slip into public README.md while building in public.
- */
-const FORBIDDEN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
-  { label: "coingecko", regex: /\bcoin\s*gecko\b/i },
-  { label: "geckoterminal", regex: /\bgecko\s*terminal\b/i },
-  { label: "longtail", regex: /\blong\s*-?\s*tail\b/i },
-  { label: "superteam", regex: /\bsuperteam\b/i },
-  { label: "hackathon", regex: /\bhackathon\b/i },
-  { label: "bubblemaps", regex: /\bbubble\s*maps?\b/i },
-  { label: "ghost-bubble / ghost cabal", regex: /\bghost[\s-]*(bubble|cabal)\b/i },
-  { label: "shadow cabal", regex: /\bshadow[\s-]*cabal\b/i },
-  { label: "wash ring", regex: /\bwash[\s-]*ring\b/i },
-  { label: "lp choreography", regex: /\blp[\s-]*choreography\b/i },
-  { label: "pumpswap", regex: /\bpumpswap\b/i },
-  { label: "meteora", regex: /\bmeteora\b/i },
-  { label: "golden specimen", regex: /\bgolden[\s-]*specimen/i },
-  { label: "blueprint", regex: /\bblueprint\b/i },
-];
-
-describe("Stealth README Guard", () => {
-  it("README.md contains zero forbidden pre-submission keywords", () => {
+describe("Submission README & Attribution Guard", () => {
+  test("README.md includes required hackathon sections, 6 screenshots, and zero leaked keys", () => {
     const readmePath = path.resolve(process.cwd(), "README.md");
     const content = fs.readFileSync(readmePath, "utf8");
-    const hits: string[] = [];
+    const lower = content.toLowerCase();
 
-    for (const rule of FORBIDDEN_PATTERNS) {
-      if (rule.regex.test(content)) {
-        hits.push(rule.label);
-      }
+    assert.ok(lower.includes("how coingecko api is used"), "Missing CoinGecko API usage section");
+    assert.ok(lower.includes("how solana is used"), "Missing Solana usage section");
+    assert.ok(lower.includes(".env.example"), "Missing .env.example setup instructions");
+    assert.ok(lower.includes("coingecko.com/en/api"), "Missing CoinGecko attribution link");
+
+    // Ensure no prohibited endorsement claims
+    assert.ok(!lower.includes("endorsed by coingecko"), "README must not imply CoinGecko endorsement");
+    assert.ok(!lower.includes("official data partner"), "README must not imply official partnership");
+
+    // Ensure no leaked real CoinGecko keys
+    assert.ok(!/CG-[A-Za-z0-9]{15,}/.test(content), "README must not contain real API keys");
+
+    // Ensure all 6 screenshots referenced in README exist on disk
+    const imgMatches = [...content.matchAll(/!\[[^\]]*\]\((docs\/screenshots\/[^)]+)\)/g)];
+    assert.equal(imgMatches.length, 6, "README should embed all 6 screenshots");
+    for (const m of imgMatches) {
+      const imgPath = path.resolve(process.cwd(), m[1]);
+      assert.ok(fs.existsSync(imgPath), `Missing screenshot file: ${m[1]}`);
     }
-
-    assert.deepEqual(
-      hits,
-      [],
-      `Forbidden stealth keywords found in README.md: ${hits.join(", ")}`
-    );
   });
 });

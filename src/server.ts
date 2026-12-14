@@ -39,7 +39,7 @@ const SPA_ROUTES = new Set([
   "/docs",
   "/app",
   "/app/stocks",
-  "/app/session-xray",
+  "/app/session-radar",
   "/app/parity-radar",
   "/app/wallet-audit",
   "/app/wrapped",
