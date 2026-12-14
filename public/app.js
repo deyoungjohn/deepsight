@@ -153,6 +153,7 @@ const appState = {
   walletAuditCache: new Map(),
   wrappedCache: new Map(),
   featuredWhalesCache: null,
+  featuredWhalesFetchedAt: 0,
   featuredWhalesPromise: null,
   lastWrappedKey: null,
 };
@@ -224,7 +225,12 @@ async function fetchKnownMarkets() {
 }
 
 async function fetchFeaturedWhales() {
-  if (Array.isArray(appState.featuredWhalesCache) && appState.featuredWhalesCache.length >= 4) {
+  const FEATURED_WHALES_CLIENT_TTL_MS = 90_000;
+  if (
+    Array.isArray(appState.featuredWhalesCache) &&
+    appState.featuredWhalesCache.length >= 4 &&
+    Date.now() - appState.featuredWhalesFetchedAt < FEATURED_WHALES_CLIENT_TTL_MS
+  ) {
     return appState.featuredWhalesCache;
   }
   if (appState.featuredWhalesPromise) return appState.featuredWhalesPromise;
@@ -239,12 +245,13 @@ async function fetchFeaturedWhales() {
         if (whales.length > best.length) best = whales;
         if (whales.length >= 4) {
           appState.featuredWhalesCache = whales;
+          appState.featuredWhalesFetchedAt = Date.now();
           return whales;
         }
       } catch (_) {}
       if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
     }
-    if (best.length >= 4) appState.featuredWhalesCache = best;
+    if (best.length >= 4) { appState.featuredWhalesCache = best; appState.featuredWhalesFetchedAt = Date.now(); }
     return best;
   })().finally(() => {
     appState.featuredWhalesPromise = null;
@@ -293,6 +300,43 @@ async function hydrateWhaleCardsGrid(containerEl, { maxCards = 5, selectedWallet
   } catch (_) {
     containerEl.innerHTML = `<p class="muted" style="font-size:0.84rem;">Unable to load featured whale wallets right now.</p>`;
   }
+}
+
+function syncFeaturedWhaleCardLive(walletAddress, { pnlUsd, holdingsUsd } = {}) {
+  if (!walletAddress) return;
+  const hasPnl = Number.isFinite(Number(pnlUsd));
+  const hasHoldings = Number.isFinite(Number(holdingsUsd)) && Number(holdingsUsd) >= 0;
+  if (!hasPnl && !hasHoldings) return;
+
+  if (Array.isArray(appState.featuredWhalesCache)) {
+    const cached = appState.featuredWhalesCache.find((w) => w.walletAddress === walletAddress);
+    if (cached) {
+      if (hasPnl) cached.realizedPnlUsd = Math.round(Number(pnlUsd));
+      if (hasHoldings) cached.currentHoldingsUsd = Math.round(Number(holdingsUsd));
+    }
+  }
+
+  document.querySelectorAll(".wrapped-whale-card[data-whale-wallet]").forEach((card) => {
+    if (card.getAttribute("data-whale-wallet") !== walletAddress) return;
+    if (hasPnl) {
+      const val = Number(pnlUsd);
+      const chip = card.querySelector(".kpi-chip");
+      if (chip) {
+        chip.classList.remove("chip-positive", "chip-danger");
+        chip.classList.add(val >= 0 ? "chip-positive" : "chip-danger");
+        chip.textContent = `${val >= 0 ? "+" : "-"}${fmtUsd(Math.abs(val))}`;
+      }
+    }
+    if (hasHoldings) {
+      const tickerEl = card.querySelector(".wrapped-whale-tickers");
+      if (tickerEl) {
+        const raw = tickerEl.textContent || "";
+        const rest = raw.includes(" held · ") ? raw.split(" held · ").slice(1).join(" held · ") : raw;
+        const heldPrefix = Number(holdingsUsd) > 0 ? `${fmtUsd(Number(holdingsUsd))} held · ` : "";
+        tickerEl.textContent = `${heldPrefix}${rest}`;
+      }
+    }
+  });
 }
 
 function resolveKnownMarket(rawQuery, markets) {
@@ -3456,6 +3500,7 @@ async function renderWalletAuditPage() {
       const issuerConc = risk?.issuerConcentration || core.issuerConcentration || [];
       const eqPnl = Number(core.equityTotalPnlUsd || 0);
       const eqPnlColor = eqPnl >= 0 ? "var(--positive)" : "var(--danger)";
+      syncFeaturedWhaleCardLive(core.walletAddress, { pnlUsd: eqPnl, holdingsUsd: core.totalEquityValueUsd });
       const grade = risk?.riskScorecard?.grade || null;
       const score = risk?.riskScorecard?.score ?? null;
       const isUngraded = grade === "N/A" || (grade !== null && score === null);
@@ -3909,6 +3954,12 @@ async function renderWrapped2026Page() {
   renderAppShell("/app/wrapped", html);
 
   const renderWrappedStage = (data) => {
+    if (data?.walletAddress) {
+      syncFeaturedWhaleCardLive(data.walletAddress, {
+        pnlUsd: data.totalStockPnlUsd,
+        holdingsUsd: data.currentHoldingsValueUsd,
+      });
+    }
     const slot = document.getElementById("wrapped-stage-slot");
     if (!slot) return;
 
@@ -4143,7 +4194,7 @@ async function renderWrapped2026Page() {
     appState.lastWrappedKey = cacheKey;
 
     const cached = appState.wrappedCache.get(cacheKey);
-    if (cached) {
+    if (cached && cached._fetchedAt && Date.now() - cached._fetchedAt < 60_000) {
       renderWrappedStage(cached);
       return;
     }
@@ -4171,6 +4222,7 @@ async function renderWrapped2026Page() {
       setWrappedPipelineStep(6);
       await new Promise((r) => setTimeout(r, 180));
 
+      data._fetchedAt = Date.now();
       appState.wrappedCache.set(cacheKey, data);
       renderWrappedStage(data);
     } catch (err) {
