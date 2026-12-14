@@ -1247,6 +1247,7 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
   const ctx = canvas.getContext("2d");
 
   let rafId = null;
+  let recordHeartbeatId = null;
   let startTs = 0;
   let elapsed = 0;
   let isMuted = false;
@@ -1257,11 +1258,19 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
   let mediaStreamDest = null;
 
   let hasAutoRecorded = false;
+  let didScrubOrPause = false;
   let activeRecorder = null;
   let recordedResult = null;
   let recordingPromise = null;
 
   const slug = String(data.displayLabel || "wallet").replace(/[^a-z0-9._-]/gi, "").slice(0, 20) || "wallet";
+
+  const clearRecordHeartbeat = () => {
+    if (recordHeartbeatId) {
+      clearInterval(recordHeartbeatId);
+      recordHeartbeatId = null;
+    }
+  };
 
   const stopAudio = () => {
     if (audioSource) {
@@ -1271,11 +1280,27 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
     }
   };
 
+  const abortActiveRecorder = () => {
+    clearRecordHeartbeat();
+    if (activeRecorder) {
+      const rec = activeRecorder;
+      activeRecorder = null;
+      rec.ondataavailable = null;
+      rec.onstop = null;
+      rec.onerror = null;
+      if (rec.state !== "inactive") {
+        try { rec.stop(); } catch (_) {}
+      }
+    }
+    recordingPromise = null;
+  };
+
   const stopLoop = () => {
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    clearRecordHeartbeat();
     stopAudio();
   };
 
@@ -1294,8 +1319,9 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
       if (audioCtx.state === "suspended") {
         await audioCtx.resume().catch(() => {});
       }
+      if (audioCtx.state !== "running") return null;
       const buf = await preloadAudioBuffer(audioCtx);
-      if (!buf) return mediaStreamDest?.stream ?? null;
+      if (!buf) return null;
 
       audioSource = audioCtx.createBufferSource();
       audioSource.buffer = buf;
@@ -1313,20 +1339,21 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
     if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
       return;
     }
+    // Prefer widely-supported WebM codecs before experimental MP4 so MediaRecorder never stalls
     const mimeCandidates = [
-      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-      "video/mp4",
       "video/webm;codecs=vp9,opus",
       "video/webm;codecs=vp8,opus",
       "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
       "video/webm",
+      "video/mp4",
     ];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
     const ext = mimeType.includes("mp4") ? "mp4" : "webm";
 
-    const videoStream = canvas.captureStream(60);
+    const videoStream = canvas.captureStream(30);
     const tracks = [...videoStream.getVideoTracks()];
-    if (audioStream) {
+    if (audioStream && audioCtx && audioCtx.state === "running") {
       const aTracks = audioStream.getAudioTracks();
       if (aTracks.length > 0) tracks.push(aTracks[0]);
     }
@@ -1335,7 +1362,7 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
     try {
       const recorder = new MediaRecorder(
         combinedStream,
-        mimeType ? { mimeType, videoBitsPerSecond: 4_500_000 } : { videoBitsPerSecond: 4_500_000 }
+        mimeType ? { mimeType, videoBitsPerSecond: 4_000_000 } : { videoBitsPerSecond: 4_000_000 }
       );
       const chunks = [];
       recorder.ondataavailable = (ev) => {
@@ -1343,44 +1370,81 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
       };
       activeRecorder = recorder;
       recordingPromise = new Promise((resolve) => {
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          clearRecordHeartbeat();
+          if (activeRecorder === recorder) activeRecorder = null;
+          resolve(val);
+        };
         recorder.onstop = () => {
           const finalType = mimeType || "video/webm";
           const blob = new Blob(chunks, { type: finalType });
-          recordedResult = {
-            blob,
-            ext,
-            mimeType: finalType,
-            filename: `deepsight-2026-wrapped-${slug}.${ext}`,
-          };
-          activeRecorder = null;
-          onRecordingReady?.(recordedResult);
-          resolve(recordedResult);
+          if (blob.size > 0) {
+            recordedResult = {
+              blob,
+              ext,
+              mimeType: finalType,
+              filename: `deepsight-2026-wrapped-${slug}.${ext}`,
+            };
+            onRecordingReady?.(recordedResult);
+            finish(recordedResult);
+          } else {
+            finish(null);
+          }
         };
-        recorder.onerror = () => {
-          activeRecorder = null;
-          resolve(null);
-        };
+        recorder.onerror = () => finish(null);
       });
-      recorder.start(120);
+      recorder.start(250);
     } catch (_) {
       activeRecorder = null;
+      recordingPromise = null;
     }
   };
 
-  const finishRecordingIfActive = () => {
-    if (activeRecorder && activeRecorder.state === "recording") {
-      setTimeout(() => {
-        if (activeRecorder && activeRecorder.state === "recording") {
-          try { activeRecorder.stop(); } catch (_) {}
-        }
-      }, 220);
+  const finishRecordingIfActive = (immediate = false) => {
+    clearRecordHeartbeat();
+    const rec = activeRecorder;
+    if (!rec || rec.state !== "recording") return;
+    const doStop = () => {
+      if (rec.state === "recording") {
+        try { rec.requestData?.(); } catch (_) {}
+        try { rec.stop(); } catch (_) {}
+      }
+    };
+    if (immediate) doStop();
+    else setTimeout(doStop, 180);
+  };
+
+  const advanceFrame = (now) => {
+    if (!startTs) startTs = now - elapsed;
+    elapsed = Math.min(DURATION_MS, now - startTs);
+    renderWrappedFrame(ctx, data, elapsed);
+    onProgress?.(elapsed / DURATION_MS);
+    onSlideChange?.(getCurrentSlideIndex(), SLIDE_DURATIONS_MS.length);
+
+    if (elapsed >= DURATION_MS) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      clearRecordHeartbeat();
+      stopAudio();
+      finishRecordingIfActive(false);
+      onComplete?.();
+      return true;
     }
+    return false;
   };
 
   const play = async (fromStart = true) => {
     stopLoop();
     await preloadLogo();
-    if (fromStart) elapsed = 0;
+    if (fromStart) {
+      elapsed = 0;
+      didScrubOrPause = false;
+    }
     startTs = 0;
 
     renderWrappedFrame(ctx, data, elapsed);
@@ -1392,20 +1456,22 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
       startAutoRecording(audioStream);
     }
 
-    const step = (now) => {
-      if (!startTs) startTs = now - elapsed;
-      elapsed = Math.min(DURATION_MS, now - startTs);
-      renderWrappedFrame(ctx, data, elapsed);
-      onProgress?.(elapsed / DURATION_MS);
-      onSlideChange?.(getCurrentSlideIndex(), SLIDE_DURATIONS_MS.length);
+    // Fallback interval heartbeat keeps frames advancing during recording even if tab is backgrounded
+    if (activeRecorder && activeRecorder.state === "recording") {
+      clearRecordHeartbeat();
+      recordHeartbeatId = setInterval(() => {
+        if (!activeRecorder || activeRecorder.state !== "recording") {
+          clearRecordHeartbeat();
+          return;
+        }
+        advanceFrame(performance.now());
+      }, 50);
+    }
 
-      if (elapsed < DURATION_MS) {
+    const step = (now) => {
+      const done = advanceFrame(now);
+      if (!done) {
         rafId = requestAnimationFrame(step);
-      } else {
-        rafId = null;
-        stopAudio();
-        finishRecordingIfActive();
-        onComplete?.();
       }
     };
 
@@ -1414,8 +1480,8 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
 
   const seekToSlide = (idx, { endOfSlide = false } = {}) => {
     const safeIdx = Math.max(0, Math.min(SLIDE_STARTS_MS.length - 1, idx));
+    didScrubOrPause = true;
     if (endOfSlide) {
-      // Show the completed last frame of the slide and pause so it doesn't immediately auto-advance
       stopLoop();
       elapsed = SLIDE_STARTS_MS[safeIdx] + SLIDE_DURATIONS_MS[safeIdx] - 40;
       startTs = performance.now() - elapsed;
@@ -1454,20 +1520,30 @@ export function createWrappedVideoPlayer(canvas, data, { onProgress, onSlideChan
   });
 
   const getRecordedVideo = async () => {
-    if (recordedResult) return recordedResult;
-    if (!recordingPromise) {
+    if (recordedResult?.blob && recordedResult.blob.size > 0) return recordedResult;
+    const isCleanlyRecording =
+      Boolean(recordingPromise) &&
+      Boolean(activeRecorder && activeRecorder.state === "recording") &&
+      Boolean(rafId || recordHeartbeatId) &&
+      !didScrubOrPause;
+
+    if (!isCleanlyRecording) {
+      abortActiveRecorder();
+      recordedResult = null;
       hasAutoRecorded = false;
+      didScrubOrPause = false;
       await play(true);
     }
     if (!recordingPromise) return null;
-    // Safety guard so Download Video never hangs indefinitely if tab was backgrounded
+
+    const currentPromise = recordingPromise;
     const timeoutId = setTimeout(() => {
       if (!recordedResult && activeRecorder && activeRecorder.state === "recording") {
-        stopAutoRecording();
+        finishRecordingIfActive(true);
       }
-    }, DURATION_MS + 12_000);
+    }, DURATION_MS + 6_000);
     try {
-      return await recordingPromise;
+      return await currentPromise;
     } finally {
       clearTimeout(timeoutId);
     }

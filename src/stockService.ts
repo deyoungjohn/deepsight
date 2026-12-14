@@ -1033,6 +1033,14 @@ export class StockForensicsService {
    * Always leads with the verified flagship equity whale and harvests live top smart-money wallets
    * from warmed evaluations (with curated fallbacks so 5 cards are always available).
    */
+  private syncFeaturedWhaleLiveSnapshot(walletAddress: string, pnlUsd: number, holdingsUsd: number): void {
+    if (!this.lastKnownFeaturedWhales || !walletAddress) return;
+    const row = this.lastKnownFeaturedWhales.find((w) => w.walletAddress === walletAddress);
+    if (!row) return;
+    if (Number.isFinite(pnlUsd)) row.realizedPnlUsd = Math.round(pnlUsd);
+    if (Number.isFinite(holdingsUsd) && holdingsUsd >= 0) row.currentHoldingsUsd = Math.round(holdingsUsd);
+  }
+
   async getFeaturedWrappedWhales(): Promise<
     Array<{
       walletAddress: string;
@@ -1046,7 +1054,7 @@ export class StockForensicsService {
       tier: "WHALE" | "SMART_MONEY";
     }>
   > {
-    const FULL_CACHE_TTL_MS = 60 * 60_000;
+    const FULL_CACHE_TTL_MS = 3 * 60_000;
     const PARTIAL_CACHE_TTL_MS = 15_000;
     if (this.lastKnownFeaturedWhales && this.lastKnownFeaturedWhales.length > 0) {
       const ttl = this.lastKnownFeaturedWhales.length >= 5 ? FULL_CACHE_TTL_MS : PARTIAL_CACHE_TTL_MS;
@@ -2742,6 +2750,7 @@ export class StockForensicsService {
     }));
 
     const sign = totalStockPnlUsd >= 0 ? "+" : "-";
+    this.syncFeaturedWhaleLiveSnapshot(walletAddress, totalStockPnlUsd, currentHoldingsValueUsd);
     const summaryHeadline = `${displayLabel} finished 2026 at ${sign}$${Math.abs(totalStockPnlUsd).toLocaleString()} (${totalStockPnlPct >= 0 ? "+" : ""}${totalStockPnlPct}%) across ${matchedStats.length} Solana tokenized stock(s), currently holding $${currentHoldingsValueUsd.toLocaleString()}.`;
 
     return {
