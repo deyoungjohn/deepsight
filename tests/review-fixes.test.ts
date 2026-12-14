@@ -965,3 +965,18 @@ test("Session 67: Featured Whales scanner never starves against minDelayMs or ca
   assert.ok(stockServiceTs.includes("i += 4") && stockServiceTs.includes("withTimeout(verifyCandidate(addr, meta), 8_000, null)"), "Candidate batches must run 4-at-a-time with 8s timeout to avoid minDelayMs starvation");
   assert.ok(appJs.includes("appState.featuredWhalesCache.length >= 4"), "Client must not permanently cache partial (<4) featured whale lists");
 });
+
+
+test("Session 68: Ecosystem marquee logos and theme-aware dark/light Wallet Audit landing screenshot", () => {
+  const appJs = fs.readFileSync(path.join(process.cwd(), "public/app.js"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(process.cwd(), "public/styles.css"), "utf8");
+
+  for (const logo of ["coingecko.png", "xstocks.png", "ondo.png", "raydium.png", "orca.png", "meteora.png", "solana.png"]) {
+    assert.ok(fs.existsSync(path.join(process.cwd(), "public/logos", logo)), `public/logos/${logo} must exist`);
+    assert.ok(appJs.includes(`/logos/${logo}`), `Ecosystem marquee must render /logos/${logo}`);
+  }
+
+  assert.ok(fs.existsSync(path.join(process.cwd(), "public/landing-wallet-audit-dark.png")), "public/landing-wallet-audit-dark.png must exist");
+  assert.ok(appJs.includes("landing-audit-shot-light") && appJs.includes("landing-audit-shot-dark"), "Landing Wallet Audit section must include light and dark screenshots");
+  assert.ok(stylesCss.includes('html[data-theme="dark"] .landing-audit-shot-light') && stylesCss.includes('html[data-theme="light"] .landing-audit-shot-dark'), "styles.css must switch Wallet Audit screenshot by theme");
+});

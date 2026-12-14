@@ -6988,3 +6988,47 @@ html[data-route-kind="app"] .boot-skeleton-public {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   SESSION 68: MARQUEE ECOSYSTEM LOGOS & THEME-AWARE AUDIT SCREENSHOT
+   ========================================================================== */
+
+.ecosystem-marquee .eco-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eco-pill-logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+}
+
+.eco-pill-logo.is-light-bg {
+  background: #ffffff;
+  padding: 2px;
+}
+
+.eco-pill-logo-pair {
+  display: inline-flex;
+  align-items: center;
+}
+
+.eco-pill-logo-pair .eco-pill-logo + .eco-pill-logo {
+  margin-left: -6px;
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+html[data-theme="dark"] .landing-audit-shot-light,
+:root:not([data-theme="light"]) .landing-audit-shot-light {
+  display: none;
+}
+
+html[data-theme="light"] .landing-audit-shot-dark {
+  display: none;
+}
