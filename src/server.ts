@@ -102,11 +102,31 @@ export class SlidingWindowRateLimiter {
   }
 }
 
+const ALLOWED_PROXY_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
+
+const BASE_SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
 function getClientIp(req: http.IncomingMessage): string {
   if (process.env.TRUST_PROXY !== "0") {
     const xff = req.headers["x-forwarded-for"];
-    const first = (Array.isArray(xff) ? xff[0] : xff)?.split(",")[0]?.trim();
-    if (first) return first;
+    const raw = Array.isArray(xff) ? xff[xff.length - 1] : xff;
+    if (raw) {
+      // Use the rightmost entry appended by the trusted reverse proxy (e.g. Caddy)
+      // rather than the attacker-controllable leftmost entry.
+      const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      const proxyAppended = parts[parts.length - 1];
+      if (proxyAppended && proxyAppended.length <= 64) return proxyAppended;
+    }
   }
   return req.socket?.remoteAddress || "unknown";
 }
@@ -166,6 +186,7 @@ function sendJson(
     opts?.cacheControl ?? (status >= 200 && status < 300 ? "public, max-age=30" : "no-store");
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
+    ...BASE_SECURITY_HEADERS,
     ...corsHeadersFor(req, opts?.allowPublicBlink ?? false, opts?.allowedOrigins),
     "Cache-Control": cacheControl,
     ...(opts?.extraHeaders ?? {}),
@@ -201,8 +222,11 @@ function tryServeStatic(res: http.ServerResponse, pathname: string, publicDir: s
 
   const ext = path.extname(realTarget).toLowerCase();
   const mime = STATIC_MIME[ext] ?? "application/octet-stream";
+  const isEmbedRoute = EMBED_STOCK_ROUTE_RE.test(normalized);
   res.writeHead(200, {
     "Content-Type": mime,
+    ...BASE_SECURITY_HEADERS,
+    ...(ext === ".html" && !isEmbedRoute ? { "X-Frame-Options": "SAMEORIGIN" } : {}),
     "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=60",
   });
   res.end(fs.readFileSync(realTarget));
@@ -345,30 +369,32 @@ export function createApiServer(
           const timer = setTimeout(() => ctrl.abort(), 4000);
           const upstream = await fetch(parsedImg.toString(), {
             signal: ctrl.signal,
-            headers: { Accept: "image/png,image/jpeg,image/webp,image/svg+xml,image/*;q=0.8" },
+            redirect: "error",
+            headers: { Accept: "image/png,image/jpeg,image/webp,image/gif,image/avif" },
           });
           clearTimeout(timer);
           if (!upstream.ok) {
-            res.writeHead(404);
+            res.writeHead(404, BASE_SECURITY_HEADERS);
             res.end();
             return;
           }
-          const ct = upstream.headers.get("content-type") || "image/png";
-          if (!ct.toLowerCase().startsWith("image/")) {
-            res.writeHead(415);
+          const rawCt = (upstream.headers.get("content-type") || "").split(";")[0]?.trim().toLowerCase() || "";
+          if (!ALLOWED_PROXY_IMAGE_MIMES.has(rawCt)) {
+            res.writeHead(415, BASE_SECURITY_HEADERS);
             res.end();
             return;
           }
           const buf = Buffer.from(await upstream.arrayBuffer());
           if (buf.length > 512 * 1024) {
-            res.writeHead(413);
+            res.writeHead(413, BASE_SECURITY_HEADERS);
             res.end();
             return;
           }
           res.writeHead(200, {
-            "Content-Type": ct,
+            "Content-Type": rawCt,
             "Cache-Control": "public, max-age=86400",
-            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            ...BASE_SECURITY_HEADERS,
           });
           res.end(buf);
         } catch {

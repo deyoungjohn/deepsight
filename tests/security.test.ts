@@ -203,4 +203,54 @@ describe("Security Audit Remediation Regression Suite", () => {
       server.close();
     }
   });
+
+  it("FINAL-HARDENING: img-proxy blocks redirects & SVG XSS, rate limiter uses rightmost XFF, and direct Node responses include security headers", async () => {
+    const serverSource = fs.readFileSync(path.resolve(process.cwd(), "src/server.ts"), "utf8");
+    assert.ok(serverSource.includes('redirect: "error"'), "/api/img-proxy must disable upstream redirect following");
+    assert.ok(!serverSource.includes('image/svg+xml"\n'), "/api/img-proxy must not allowlist SVG MIME types");
+    assert.ok(
+      serverSource.includes("default-src 'none'; sandbox"),
+      "/api/img-proxy must emit sandboxed CSP"
+    );
+
+    const server = createApiServer(undefined, undefined, new StockForensicsService(null), {
+      apiRateLimitPerMin: 2,
+      heavyRateLimitPerMin: 2,
+    });
+    const port = await listenTempServer(server);
+    try {
+      // 1. img-proxy rejects non-allowlisted host & non-HTTPS
+      const badHost = await fetch(`http://127.0.0.1:${port}/api/img-proxy?url=${encodeURIComponent("https://evil.example/a.png")}`);
+      assert.equal(badHost.status, 403);
+      assert.equal(badHost.headers.get("x-content-type-options"), "nosniff");
+
+      // 2. Direct Node responses include defense-in-depth headers; embed routes omit X-Frame-Options
+      const homeRes = await fetch(`http://127.0.0.1:${port}/`);
+      assert.equal(homeRes.status, 200);
+      assert.equal(homeRes.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(homeRes.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+      assert.equal(homeRes.headers.get("x-frame-options"), "SAMEORIGIN");
+
+      const embedRes = await fetch(`http://127.0.0.1:${port}/embed/stock/NVDA`);
+      assert.equal(embedRes.status, 200);
+      assert.equal(embedRes.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(embedRes.headers.get("x-frame-options"), null);
+
+      // 3. Spoofing leftmost X-Forwarded-For cannot bypass rate limiter when rightmost proxy IP stays constant
+      const r1 = await fetch(`http://127.0.0.1:${port}/api/stocks/markets`, {
+        headers: { "X-Forwarded-For": "1.1.1.1, 203.0.113.99" },
+      });
+      const r2 = await fetch(`http://127.0.0.1:${port}/api/stocks/markets`, {
+        headers: { "X-Forwarded-For": "2.2.2.2, 203.0.113.99" },
+      });
+      const r3 = await fetch(`http://127.0.0.1:${port}/api/stocks/markets`, {
+        headers: { "X-Forwarded-For": "3.3.3.3, 203.0.113.99" },
+      });
+      assert.equal(r1.status, 200);
+      assert.equal(r2.status, 200);
+      assert.equal(r3.status, 429);
+    } finally {
+      server.close();
+    }
+  });
 });

@@ -357,22 +357,33 @@ export function openSolanaWalletModal({ onConnect, onDisconnect } = {}) {
   dialog.setAttribute("closedby", "any");
   dialog.setAttribute("aria-labelledby", "sw-modal-title");
 
+  const safeWalletIconSrc = (raw) => {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https:\/\//i.test(s)) return s;
+    if (/^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    return "";
+  };
+
   const detectedHtml =
     detected.length > 0
       ? detected
           .map(
-            (w) => `
+            (w) => {
+              const iconSrc = safeWalletIconSrc(w.icon);
+              return `
           <button type="button" class="sw-wallet-row" data-sw-wallet="${escapeHtml(w.id)}">
             <span class="sw-wallet-left">
               ${
-                w.icon
-                  ? `<img src="${escapeHtml(w.icon)}" alt="" class="sw-wallet-icon" />`
+                iconSrc
+                  ? `<img src="${escapeHtml(iconSrc)}" alt="" class="sw-wallet-icon" />`
                   : `<span class="sw-wallet-monogram">${escapeHtml(w.badge || w.name.slice(0, 2).toUpperCase())}</span>`
               }
               <span class="sw-wallet-name">${escapeHtml(w.name)}</span>
             </span>
             <span class="sw-wallet-badge is-detected">Detected</span>
-          </button>`
+          </button>`;
+            }
           )
           .join("")
       : `<div class="sw-empty-note">No Solana browser wallets detected. Paste any Solana address or .sol domain directly into the audit bar.</div>`;
